@@ -7,7 +7,7 @@
 
 # Madness Chess (Android)
 
-[![CI](https://github.com/Andreas-Erick/Divine-Gambit/actions/workflows/ci.yml/badge.svg)](https://github.com/Andreas-Erick/Divine-Gambit/actions/workflows/ci.yml)
+[![CI](https://github.com/Andreas-Erick/Madness-Chess/actions/workflows/ci.yml/badge.svg)](https://github.com/Andreas-Erick/Madness-Chess/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-7253c9.svg)](LICENSE)
 [![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-5c5769.svg)](app/build.gradle.kts)
 [![Kotlin & Compose](https://img.shields.io/badge/Kotlin%202.4-Jetpack%20Compose-d9583c.svg)](gradle/libs.versions.toml)
@@ -22,7 +22,7 @@ where a piece can be in two places at once.
 When the queen got her modern move around 1500, Italians called the new game *scacchi alla rabiosa*,
 chess of the maddened queen. She has since discovered time travel.
 
-**[Download the latest APK](https://github.com/Andreas-Erick/Divine-Gambit/releases/latest)**
+**[Download the latest APK](https://github.com/Andreas-Erick/Madness-Chess/releases/latest)**
 
 Inspired by *5D Chess With Multiverse Time Travel*. This is an independent fan project. It is not
 affiliated with or endorsed by the original game's developers, and it uses none of the original
@@ -95,7 +95,7 @@ game's code or assets.
 ## Installing
 
 1. On your phone or tablet (Android 7.0 or newer), open the
-   [latest release](https://github.com/Andreas-Erick/Divine-Gambit/releases/latest) and download the
+   [latest release](https://github.com/Andreas-Erick/Madness-Chess/releases/latest) and download the
    `.apk` file.
 2. Open it, and allow installing from your browser or file manager when Android asks.
 
