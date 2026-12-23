@@ -12,16 +12,17 @@
 // Each player gives a name for the game (1 to 20 characters), shown to the other player.
 //
 // HTTP:
-//   POST /api/rooms           {variant, limit, side, name, inferno} -> {code, token, side, variant, limit, inferno}
-//   GET  /api/rooms/CODE      -> {hostName, side, variant, limit, inferno, full}: the invitation, side being the host's
+//   POST /api/rooms           {variant, limit, side, name, inferno, quantum} -> {code, token, side, variant, limit, inferno, quantum}
+//   GET  /api/rooms/CODE      -> {hostName, side, variant, limit, inferno, quantum, full}: the invitation, side being the host's
 //   POST /api/rooms/CODE/join {name}                       -> the same as creating, for the other seat
 //   GET  /api/rooms/CODE/socket (Authorization: Bearer TOKEN) -> WebSocket
 //   GET  /join/CODE                                        -> invitation page (the shared link)
 //   GET  /.well-known/assetlinks.json                      -> lets /join/ links open the app
 //
 // WebSocket, server to client:
-//   {type: "hello", side, variant, limit, inferno, joined, opponent, names: {WHITE, BLACK}, events: [{side, event}, ...]}
-//   {type: "event", index, side, event} an event was added (also the sender's own, as its receipt)
+//   {type: "hello", side, variant, limit, inferno, quantum, joined, opponent, names: {WHITE, BLACK}, events: [{side, event, roll}, ...]}
+//   {type: "event", index, side, event, roll} an event was added (also the sender's own, as its receipt)
+//   roll: only in a game with the Quantum rule, a random number for what the event's turn measures
 //   {type: "joined", name}              the second player took their seat
 //   {type: "presence", opponent}        the opponent connected or went away
 // client to server:
@@ -35,6 +36,7 @@ import {
   invitationPage,
   opposite,
   randomCode,
+  randomRoll,
   readBoundedJson,
   validCode,
   validEventMessage,
@@ -132,7 +134,7 @@ export class Room extends DurableObject {
     const meta = { ...game, hostName: name, guestName: null, hostToken: crypto.randomUUID(), guestToken: null, count: 0 };
     await this.ctx.storage.put("meta", meta);
     await this.touch();
-    return { token: meta.hostToken, side: meta.side, variant: meta.variant, limit: meta.limit, inferno: meta.inferno === true };
+    return { token: meta.hostToken, side: meta.side, ...rules(meta) };
   }
 
   /** What someone with the code is invited to, or null if there's no such game. */
@@ -142,9 +144,7 @@ export class Room extends DurableObject {
     return {
       hostName: meta.hostName,
       side: meta.side,
-      variant: meta.variant,
-      limit: meta.limit,
-      inferno: meta.inferno === true,
+      ...rules(meta),
       full: meta.guestToken !== null,
     };
   }
@@ -159,7 +159,7 @@ export class Room extends DurableObject {
     await this.ctx.storage.put("meta", meta);
     await this.touch();
     this.broadcast({ type: "joined", name });
-    return { token: meta.guestToken, side: opposite(meta.side), variant: meta.variant, limit: meta.limit, inferno: meta.inferno === true };
+    return { token: meta.guestToken, side: opposite(meta.side), ...rules(meta) };
   }
 
   async fetch(request) {
@@ -180,9 +180,7 @@ export class Room extends DurableObject {
       JSON.stringify({
         type: "hello",
         side: seat === "host" ? meta.side : opposite(meta.side),
-        variant: meta.variant,
-        limit: meta.limit,
-        inferno: meta.inferno === true,
+        ...rules(meta),
         joined: meta.guestToken !== null,
         opponent: this.ctx.getWebSockets(other).length > 0,
         names: { [meta.side]: meta.hostName, [opposite(meta.side)]: meta.guestName },
@@ -208,9 +206,10 @@ export class Room extends DurableObject {
     const seat = this.ctx.getTags(ws)[0];
     const side = seat === "host" ? meta.side : opposite(meta.side);
     meta.count++;
-    await this.ctx.storage.put({ [eventKey(index)]: { side, event }, meta });
+    const entry = meta.quantum === true ? { side, event, roll: randomRoll() } : { side, event };
+    await this.ctx.storage.put({ [eventKey(index)]: entry, meta });
     await this.touch();
-    this.broadcast({ type: "event", index, side, event });
+    this.broadcast({ type: "event", index, ...entry });
   }
 
   /** Counts a message from [ws]; true once it sends more than a player plausibly would. */
@@ -275,6 +274,11 @@ async function allowed(env, request, path) {
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   const { success } = await limiter.limit({ key: ip });
   return success;
+}
+
+/** What a game is played by, for its players and whoever is invited; rules from after a game was made are off in it. */
+function rules(meta) {
+  return { variant: meta.variant, limit: meta.limit, inferno: meta.inferno === true, quantum: meta.quantum === true };
 }
 
 function room(env, code) {
