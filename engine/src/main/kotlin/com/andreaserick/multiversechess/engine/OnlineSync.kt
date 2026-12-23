@@ -24,12 +24,13 @@ data class OnlineSync(
 
     /**
      * Plays the game's event number [index], [text] as sent by [sender]'s player, on [current]:
-     * the game as it stands here, with any moves tried but not sent.
+     * the game as it stands here, with any moves tried but not sent. [roll] is the relay's random
+     * number for it, in a game with the Quantum rule.
      */
-    fun receive(current: GameSession, index: Int, sender: Side, text: String): Received {
+    fun receive(current: GameSession, index: Int, sender: Side, text: String, roll: Long? = null): Received {
         if (index < applied) return Received.Repeated
         if (index > applied) return Received.Missed
-        val next = OnlineEvent.decode(text)?.let { current.applyEvent(it, sender) } ?: return Received.Rejected(BROKEN_RULES)
+        val next = OnlineEvent.decode(text)?.let { current.applyEvent(it, sender, roll) } ?: return Received.Rejected(BROKEN_RULES)
         val claimed = next.outcome is Outcome.Checkmate || next.outcome == Outcome.Stalemate
         val needsConfirming = claimed && current.outcome == Outcome.Ongoing && sender != current.mode.onlineSide
         val sync = OnlineSync(applied + 1, outbox?.takeIf { it.index != applied })

@@ -69,10 +69,16 @@ enum class PieceType(val letter: Char, val value: Int, val displayName: String) 
     /** Moves forward, double-steps, captures en passant and promotes like a pawn. */
     val isPawnLike: Boolean get() = this == PAWN || this == BRAWN
 
+    /** Can split into two halves with the Quantum rule: all but royal pieces and pawns. */
+    val canSplit: Boolean get() = !isRoyal && !isPawnLike
+
     val isFairy: Boolean get() = ordinal > PAWN.ordinal
 }
 
-data class Piece(val type: PieceType, val side: Side, val moved: Boolean = false)
+/** With the Quantum rule, the two halves of a split piece share a [pair] number on their board; a whole piece has 0. */
+data class Piece(val type: PieceType, val side: Side, val moved: Boolean = false, val pair: Int = 0) {
+    val isHalf: Boolean get() = pair != 0
+}
 
 data class Square(val x: Int, val y: Int) {
     override fun toString(): String = "${'a' + x}${y + 1}"
@@ -117,6 +123,8 @@ data class Move(
     /** Square of the pawn captured en passant. */
     val enPassantCapture: Square? = null,
     val doubleStep: Boolean = false,
+    /** With the Quantum rule, where the second half goes when this move splits its piece in two; the first goes to [to]. */
+    val split: Square? = null,
 ) {
     /** True when the piece stays on its own board (ordinary chess move). */
     val isSpatial: Boolean get() = from.l == to.l && from.t == to.t

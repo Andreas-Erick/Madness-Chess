@@ -9,6 +9,7 @@ import {
   escapeHtml,
   invitationPage,
   randomCode,
+  randomRoll,
   readBoundedJson,
   validCode,
   validEventMessage,
@@ -53,11 +54,13 @@ test("validName trims whitespace, counts Unicode code points, and blocks control
 test("validSettings enforces strict schema and resists prototype/type confusion", () => {
   assert.deepEqual(
     validSettings({ variant: "STANDARD", limit: 4, side: "WHITE", name: " Andreas ", inferno: true }),
-    { variant: "STANDARD", limit: 4, side: "WHITE", name: "Andreas", inferno: true },
+    { variant: "STANDARD", limit: 4, side: "WHITE", name: "Andreas", inferno: true, quantum: false },
   );
+  assert.equal(validSettings({ variant: "STANDARD", limit: 4, side: "WHITE", name: "A", quantum: true }).quantum, true);
+  assert.equal(validSettings({ variant: "STANDARD", limit: 4, side: "WHITE", name: "A", quantum: "yes" }).quantum, false);
   assert.deepEqual(
     validSettings({ variant: "ROYAL_QUEENS", limit: null, side: "BLACK", name: "Maria" }),
-    { variant: "ROYAL_QUEENS", limit: null, side: "BLACK", name: "Maria", inferno: false },
+    { variant: "ROYAL_QUEENS", limit: null, side: "BLACK", name: "Maria", inferno: false, quantum: false },
   );
 
   for (const bad of [
@@ -77,6 +80,12 @@ test("validSettings enforces strict schema and resists prototype/type confusion"
   ]) {
     assert.equal(validSettings(bad), null);
   }
+});
+
+test("randomRoll is 16 hexadecimal digits, different each time", () => {
+  const rolls = Array.from({ length: 200 }, randomRoll);
+  for (const roll of rolls) assert.match(roll, /^[0-9a-f]{16}$/);
+  assert.equal(new Set(rolls).size, rolls.length);
 });
 
 test("validEventMessage handles JSON null, primitives, arrays, negative indices, and oversized strings safely", () => {

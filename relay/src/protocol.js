@@ -40,7 +40,17 @@ export function validSettings(body) {
   if (!name) return null;
   // The Inferno rule (taken pieces can be won back); games from before it was offered are without.
   const inferno = body.inferno === true;
-  return { variant, limit, side, name, inferno };
+  // The Quantum rule (pieces split into halves, and the relay rolls for which is real); likewise.
+  const quantum = body.quantum === true;
+  return { variant, limit, side, name, inferno, quantum };
+}
+
+/**
+ * A random 64-bit number as 16 hexadecimal digits, which decides what a turn's measurements find
+ * in a game with the Quantum rule. Made once the turn is in, so no player can know or choose it.
+ */
+export function randomRoll() {
+  return [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 /** [name] trimmed, if it's 1 to 20 characters with no control or formatting characters (save ZWJ inside emojis); otherwise null. */

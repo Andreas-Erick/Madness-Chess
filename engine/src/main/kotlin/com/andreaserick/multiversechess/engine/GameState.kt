@@ -36,6 +36,10 @@ class GameState(
     val sideToMove: Side,
     val turnMoves: List<Move> = emptyList(),
     val timelineLimit: Int? = null,
+    /** Whether pieces can split in two (the Quantum rule, see [settle]). */
+    val quantum: Boolean = false,
+    /** What this turn's moves measure, still open until it's submitted; the boards here show the halves as they were. */
+    internal val measurements: List<Measurement> = emptyList(),
 ) {
     val timelineIndices: List<Int> by lazy { timelines.keys.sorted() }
 
@@ -85,7 +89,33 @@ class GameState(
         return generateMoves(from, capturesOnly = false)
     }
 
-    /** Every move the side to move can make right now. */
+    /**
+     * With the Quantum rule, the empty squares of its own board the piece at [from] can split
+     * onto, any two of them ([splitMove]); empty if it can't split.
+     */
+    fun splitsFrom(from: Pos): List<Square> {
+        if (!quantum) return emptyList()
+        val piece = pieceAt(from) ?: return emptyList()
+        if (piece.isHalf || !piece.type.canSplit) return emptyList()
+        return legalMovesFrom(from).filter { it.isSpatial && pieceAt(it.to) == null }.map { it.to.square }.takeIf { it.size >= 2 }.orEmpty()
+    }
+
+    /** The move that splits the piece at [from] onto [a] and [b], the same whichever comes first, or null if it can't. */
+    fun splitMove(from: Pos, a: Square, b: Square): Move? {
+        val squares = splitsFrom(from)
+        if (a == b || a !in squares || b !in squares) return null
+        val (first, second) = if (Quantum.isFirst(a, b)) a to b else b to a
+        return Move(from, from.copy(x = first.x, y = first.y), split = second)
+    }
+
+    /** The legal move from [from] to [to], splitting onto [split] too if that's given; null if there's none. */
+    fun moveTo(from: Pos, to: Pos, split: Square? = null): Move? = when {
+        split == null -> legalMovesFrom(from).firstOrNull { it.to == to }
+        to.boardId != from.boardId -> null
+        else -> splitMove(from, to.square, split)
+    }
+
+    /** Every move the side to move can make right now, except splitting a piece ([splitsFrom]). */
     fun allMoves(): List<Move> = buildList {
         for (timeline in playableTimelines()) {
             timeline.last.forEachPiece { x, y, piece ->
@@ -101,35 +131,48 @@ class GameState(
         require(source.end == move.from.t && Side.toMoveAt(move.from.t) == sideToMove) { "Board is not playable: $move" }
         val board = source.last
         val piece = requireNotNull(board[move.from.square]) { "No piece at ${move.from}" }
-        val movedPiece = piece.copy(type = move.promotion ?: piece.type, moved = true)
+        val movedPiece = piece.copy(
+            type = move.promotion ?: piece.type,
+            moved = true,
+            pair = if (move.split != null) Quantum.freePair(board) else piece.pair,
+        )
         val updated = timelines.toMutableMap()
+        val left = BoardId(move.from.l, move.from.t + 1)
+        val measured: Measurement?
 
         if (move.isSpatial) {
             val changes = mutableListOf<Pair<Square, Piece?>>(move.from.square to null, move.to.square to movedPiece)
             move.enPassantCapture?.let { changes += it to null }
+            move.split?.let { changes += it to movedPiece }
             move.castleRook?.let { (rookFrom, rookTo) ->
                 changes += rookFrom to null
                 changes += rookTo to board[rookFrom]!!.copy(moved = true)
             }
             val enPassant = if (move.doubleStep) Square(move.from.x, (move.from.y + move.to.y) / 2) else null
             updated[source.index] = source.appended(board.with(changes, enPassant))
+            measured = if (quantum) Quantum.measure(move, board, board, left, left, movedPiece) else null
         } else {
             val destination = timelines.getValue(move.to.l)
-            val arrived = destination.boardAt(move.to.t)!!.with(listOf(move.to.square to movedPiece))
+            val reached = destination.boardAt(move.to.t)!!
+            val arrived = reached.with(listOf(move.to.square to movedPiece))
+            var index = destination.index
             updated[source.index] = source.appended(board.with(listOf(move.from.square to null)))
             if (move.to.l != move.from.l && destination.end == move.to.t) {
                 updated[destination.index] = destination.appended(arrived)
             } else {
-                val index = newTimelineIndex(piece.side)
+                index = newTimelineIndex(piece.side)
                 updated[index] = Timeline(index, move.to.t + 1, listOf(arrived), parent = destination.index)
             }
+            measured = if (quantum) Quantum.measure(move, board, reached, left, BoardId(index, move.to.t + 1), movedPiece) else null
         }
-        return GameState(updated, sideToMove, turnMoves + move, timelineLimit)
+        return GameState(updated, sideToMove, turnMoves + move, timelineLimit, quantum, if (measured == null) measurements else measurements + measured)
     }
 
+    /** Passes the turn. One that measures something needs [settle] instead, to say how that falls. */
     fun submit(): GameState {
         check(canSubmit) { "Turn is not complete" }
-        return GameState(timelines, sideToMove.opponent, timelineLimit = timelineLimit)
+        check(measurements.isEmpty()) { "The turn has open measurements" }
+        return GameState(timelines, sideToMove.opponent, timelineLimit = timelineLimit, quantum = quantum)
     }
 
     /** Whether [side] has created as many timelines as the [timelineLimit] allows. */
@@ -141,7 +184,7 @@ class GameState(
 
     /** Moves by [attacker] (from boards [attacker] could play) that would capture a royal piece. */
     fun kingCaptures(attacker: Side, firstOnly: Boolean = false): List<Move> =
-        captures(attacker, firstOnly) { it.type.isRoyal }
+        if (measurements.isEmpty()) captures(attacker, firstOnly) { it.type.isRoyal } else kingCapturesWhateverFalls(attacker, firstOnly)
 
     /** Moves by [attacker] (from boards [attacker] could play) that would capture a piece matching [target]. */
     internal fun captures(attacker: Side, firstOnly: Boolean = false, target: (Piece) -> Boolean = { true }): List<Move> {
@@ -179,7 +222,7 @@ class GameState(
         require(timeline.end == pos.t) { "Not a latest board: $pos" }
         val board = timeline.last.with(listOf(pos.square to piece), timeline.last.enPassant)
         val updated = Timeline(timeline.index, timeline.start, timeline.boards.dropLast(1) + board, timeline.parent)
-        return GameState(timelines + (pos.l to updated), sideToMove, turnMoves, timelineLimit)
+        return GameState(timelines + (pos.l to updated), sideToMove, turnMoves, timelineLimit, quantum, measurements)
     }
 
     /** True if, were [side] to submit now, the opponent could capture one of [side]'s kings. */
@@ -198,6 +241,7 @@ class GameState(
     internal fun isInCheckAfter(parent: GameState, parentInCheck: Boolean): Boolean {
         if (parentInCheck) return true
         val side = sideToMove
+        if (measurements.isNotEmpty()) return isInCheck(side)
         val attacker = side.opponent
         val added = ArrayList<BoardId>()
         for ((l, timeline) in timelines) {
@@ -241,7 +285,7 @@ class GameState(
             val timeline = passed.getValue(l)
             passed[l] = timeline.appended(timeline.last.with(emptyList()))
         }
-        return GameState(passed, sideToMove, turnMoves, timelineLimit).kingCaptures(sideToMove.opponent)
+        return GameState(passed, sideToMove, turnMoves, timelineLimit, quantum, measurements).kingCaptures(sideToMove.opponent)
     }
 
     /**
@@ -267,7 +311,7 @@ class GameState(
         }
 
     companion object {
-        fun initial(variant: Variant = Variant.STANDARD, timelineLimit: Int? = null): GameState =
-            GameState(mapOf(0 to Timeline(0, 0, listOf(variant.board()))), Side.WHITE, timelineLimit = timelineLimit)
+        fun initial(variant: Variant = Variant.STANDARD, timelineLimit: Int? = null, quantum: Boolean = false): GameState =
+            GameState(mapOf(0 to Timeline(0, 0, listOf(variant.board()))), Side.WHITE, timelineLimit = timelineLimit, quantum = quantum)
     }
 }

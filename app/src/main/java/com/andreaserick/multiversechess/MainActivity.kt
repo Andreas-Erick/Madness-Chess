@@ -146,6 +146,7 @@ private fun GameBoard(
         nextPuzzle = viewModel.nextPuzzle,
         onTap = viewModel::tap,
         onDeselect = viewModel::deselect,
+        onToggleSplit = viewModel::toggleSplit,
         onSubmit = viewModel::submit,
         onUndo = viewModel::undo,
         onResign = viewModel::resign,

@@ -38,6 +38,7 @@ import com.andreaserick.multiversechess.online.RelayClient
 import com.andreaserick.multiversechess.online.RelayConnection
 import com.andreaserick.multiversechess.online.RelayException
 import com.andreaserick.multiversechess.online.RelayMessage
+import com.andreaserick.multiversechess.online.StoredEvent
 import com.andreaserick.multiversechess.online.Ticket
 import java.io.File
 import java.io.IOException
@@ -292,6 +293,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         infernoNotice = null
         update { it.tap(pos) }
     }
+
+    /** Starts choosing where the selected piece splits (the Quantum rule), or goes back to moving it. */
+    fun toggleSplit() = update { it.toggleSplit() }
 
     fun deselect() {
         if (!sync.sending) session = session?.clearSelection()
@@ -738,6 +742,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private var connectJob: Job? = null
     private var retry: (() -> Unit)? = null
     private var onlineJob: Job? = null
+
+    /** Looks at how a turn that measured halves ended ([judgeMeasuredTurn]). */
+    private var judgeJob: Job? = null
     private var connection: RelayConnection? = null
 
     /** Whether events from before are being caught up on, as the game opens or reconnects. */
@@ -755,9 +762,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         private set
 
     /** Opens a game online, with this player, called [name], on [side], and a link to invite a friend to it. */
-    fun inviteFriend(variant: Variant, timelineLimit: Int?, side: Side, name: String, inferno: Boolean) {
+    fun inviteFriend(variant: Variant, timelineLimit: Int?, side: Side, name: String, inferno: Boolean, quantum: Boolean) {
         rememberName(name)
-        openOnline("Creating the game…") { startOnline(relay.create(variant, timelineLimit, side, name, inferno)) }
+        openOnline("Creating the game…") { startOnline(relay.create(variant, timelineLimit, side, name, inferno, quantum)) }
     }
 
     /**
@@ -828,6 +835,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private fun describe(e: IOException): String = when ((e as? RelayException)?.status) {
         404 -> "There's no game with this code. Check it, or ask for a new invitation: games are forgotten after a month."
         409 -> "This game already has two players."
+        RelayException.RULE_UNKNOWN -> "The game server doesn't know the Quantum rule yet. Switch Quantum off to play a friend."
         null -> "Couldn't reach the server. Check your internet connection."
         else -> "The game server had a problem. Try again in a minute."
     }
@@ -876,8 +884,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 replaying = true
                 try {
                     for (index in sync.applied until message.events.size) {
-                        val (sender, event) = message.events[index]
-                        if (!play(index, sender, event)) return
+                        if (!play(index, message.events[index])) return
                     }
                 } finally {
                     replaying = false
@@ -886,8 +893,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 val (caughtUp, resend) = sync.afterCatchingUp()
                 sync = caughtUp
                 resend?.let { message.connection.send(it.index, it.text) }
+                judgeMeasuredTurn()
             }
-            is RelayMessage.Event -> play(message.index, message.sender, message.event)
+            is RelayMessage.Event -> if (play(message.index, message.event)) judgeMeasuredTurn()
             is RelayMessage.Joined -> {
                 online = online?.copy(opponentJoined = true)
                 online?.let { learnNames(mapOf(it.ticket.side.opponent to message.name)) }
@@ -895,6 +903,28 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             is RelayMessage.Presence -> online = online?.copy(opponentPresent = message.opponentPresent)
         }
         online = online?.copy(sending = sync.sending)
+    }
+
+    /**
+     * With the Quantum rule, nobody could tell how a turn that measured halves ended until the
+     * relay rolled for it. Both players' devices look now, and tell the other if the game is over;
+     * the player to move can go on meanwhile, since with a turn to play it isn't.
+     */
+    private fun judgeMeasuredTurn() {
+        judgeJob?.cancel()
+        val measured = session?.takeIf { it.awaitsJudging } ?: return
+        val played = sync.applied
+        judgeJob = viewModelScope.launch {
+            val judged = withContext(Dispatchers.Default) {
+                val job = coroutineContext.job
+                measured.judgeMeasured { !job.isActive }
+            }
+            // Something was played meanwhile (or the game was left): it's about a position that's gone.
+            if (sync.applied != played || sync.sending || session?.mode != measured.mode) return@launch
+            OnlineEvent.between(measured, judged)?.let(::send)
+            // It's only a hint, so not worth disturbing a search that's waiting for this very session.
+            if (judged.undecided && !thinking && !freeing) session = session?.copy(undecided = true)
+        }
     }
 
     /** Shows the players' [names], and keeps the friend's for the menu's Continue button. */
@@ -909,13 +939,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Plays the online game's event number [index], sent by [sender]'s player; false if it can't
+     * Plays the online game's event number [index]; false if it can't
      * be played: it breaks the rules, which stops the game, or events before it were missed, which
      * reconnects. A checkmate or stalemate the friend's app claims is searched for here before it counts.
      */
-    private suspend fun play(index: Int, sender: Side, event: String): Boolean {
+    private suspend fun play(index: Int, event: StoredEvent): Boolean {
         val current = session ?: return false
-        var result = sync.receive(current, index, sender, event)
+        var result = sync.receive(current, index, event.sender, event.text, event.roll)
         if (result is OnlineSync.Received.Played && result.needsConfirming) {
             val played = result
             thinking = true
@@ -958,6 +988,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     /** The online game can't go on: says why, and stops connecting. */
     private fun stopOnline(problem: String) {
         onlineJob?.cancel()
+        judgeJob?.cancel()
         connection?.close()
         connection = null
         sync = sync.copy(outbox = null)
@@ -978,6 +1009,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private fun leaveOnline() {
         onlineJob?.cancel()
         onlineJob = null
+        judgeJob?.cancel()
         connection?.close()
         connection = null
         sync = OnlineSync()

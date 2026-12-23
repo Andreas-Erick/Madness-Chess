@@ -103,7 +103,7 @@ fun MenuScreen(
     playerName: String,
     aiName: String?,
     onAiSettings: () -> Unit,
-    onInvite: (Variant, Int?, Side, String, Boolean) -> Unit,
+    onInvite: (Variant, Int?, Side, String, inferno: Boolean, quantum: Boolean) -> Unit,
     onJoin: (String) -> Unit,
     modifier: Modifier = Modifier,
     /** A newcomer who has never ended a turn: offer a guided first game. */
@@ -122,6 +122,7 @@ fun MenuScreen(
     var showInvite by remember { mutableStateOf(false) }
     var showJoin by remember { mutableStateOf(false) }
     var inferno by rememberSaveable { mutableStateOf(false) }
+    var quantum by rememberSaveable { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var confirmDiscardOnline by remember { mutableStateOf(false) }
     var titleCenter by remember { mutableStateOf<Offset?>(null) }
@@ -216,6 +217,14 @@ fun MenuScreen(
                             onCheckedChange = { inferno = it },
                         )
 
+                        @Composable
+                        fun quantumRow() = ToggleRow(
+                            "Quantum",
+                            "A piece can split and stand in two places at once. Attack one and chance decides which was real.",
+                            checked = quantum,
+                            onCheckedChange = { quantum = it },
+                        )
+
                         when (shown) {
                             MenuPage.HOME -> {
                                 if (resumable != null) {
@@ -270,14 +279,25 @@ fun MenuScreen(
                                     }
                                 }
                                 infernoRow("")
+                                quantumRow()
                                 Spacer(Modifier.height(2.dp))
+                                fun startAgainst(computerSide: Side) = onStart(
+                                    GameMode(
+                                        computerSide = computerSide,
+                                        variant = variant,
+                                        timelineLimit = timelineLimit,
+                                        aiOpponent = againstAi,
+                                        inferno = inferno,
+                                        quantum = quantum,
+                                    ),
+                                )
                                 PrimaryPill(
-                                    onClick = { onStart(GameMode(computerSide = Side.BLACK, variant = variant, timelineLimit = timelineLimit, aiOpponent = againstAi, inferno = inferno)) },
+                                    onClick = { startAgainst(Side.BLACK) },
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { Text("Play as White") }
                                 // One gold call to action; the other side is the quieter choice.
                                 SecondaryPill(
-                                    onClick = { onStart(GameMode(computerSide = Side.WHITE, variant = variant, timelineLimit = timelineLimit, aiOpponent = againstAi, inferno = inferno)) },
+                                    onClick = { startAgainst(Side.WHITE) },
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { Text("Play as Black") }
                             }
@@ -286,9 +306,10 @@ fun MenuScreen(
                                 variantRow()
                                 timelinesRow()
                                 infernoRow("")
+                                quantumRow()
                                 Spacer(Modifier.height(2.dp))
                                 PrimaryPill(
-                                    onClick = { onStart(GameMode(variant = variant, timelineLimit = timelineLimit, inferno = inferno)) },
+                                    onClick = { onStart(GameMode(variant = variant, timelineLimit = timelineLimit, inferno = inferno, quantum = quantum)) },
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { Text("Pass and play") }
                                 if (canPlayOnline) {
@@ -401,10 +422,11 @@ fun MenuScreen(
             variant = variant,
             timelineLimit = timelineLimit,
             inferno = inferno,
+            quantum = quantum,
             playerName = playerName,
             onInvite = { side, name ->
                 showInvite = false
-                onInvite(variant, timelineLimit, side, name, inferno)
+                onInvite(variant, timelineLimit, side, name, inferno, quantum)
             },
             onDismiss = { showInvite = false },
         )
@@ -565,6 +587,7 @@ private fun InviteDialog(
     variant: Variant,
     timelineLimit: Int?,
     inferno: Boolean,
+    quantum: Boolean,
     playerName: String,
     onInvite: (Side, String) -> Unit,
     onDismiss: () -> Unit,
@@ -581,7 +604,7 @@ private fun InviteDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     "You'll get a link to send to your friend, to play on their own phone or tablet. " +
-                        "${variant.displayName}, ${limitLabel(timelineLimit).lowercase()}${if (inferno) ", with the Inferno" else ""}, as chosen under Multiplayer.",
+                        "${variant.displayName}, ${limitLabel(timelineLimit).lowercase()}${listOfNotNull("the Inferno".takeIf { inferno }, "Quantum".takeIf { quantum }).takeIf { it.isNotEmpty() }?.joinToString(" and ", prefix = ", with ").orEmpty()}, as chosen under Multiplayer.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 NameField(name, onChange = { name = it })
@@ -680,6 +703,7 @@ private fun resumeSummary(game: GameSession): String {
     )
     parts += game.mode.variant.displayName
     if (game.mode.inferno) parts += "Inferno"
+    if (game.mode.quantum) parts += "Quantum"
     parts += "turn ${Notation.turnNumber(game.state.present)}"
     if (game.state.timelines.size > 1) parts += "${game.state.timelines.size} timelines"
     return parts.joinToString(" · ")

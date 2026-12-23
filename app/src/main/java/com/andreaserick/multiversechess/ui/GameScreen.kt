@@ -109,6 +109,8 @@ fun GameScreen(
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
     onDeselect: () -> Unit = {},
+    /** With the Quantum rule: starts choosing where the selected piece splits, or goes back to moving it. */
+    onToggleSplit: () -> Unit = {},
     /** With the Inferno rule: the player's pieces waiting there. */
     infernoSouls: List<WaitingSoul> = emptyList(),
     /** Why the Inferno can't be entered now, or null if it can. */
@@ -325,7 +327,7 @@ fun GameScreen(
                         GameKind.ONLINE -> online?.let { "Online · ${it.nameOf(it.ticket.side)} vs ${it.opponentName}" } ?: "Online"
                         GameKind.COMPUTER, GameKind.AI -> "vs ${aiName ?: "computer"}"
                         GameKind.PASS_AND_PLAY -> "Pass and play"
-                    } + if (session.mode.inferno) " · Inferno" else "",
+                    } + ruleNames(session.mode.inferno, session.mode.quantum),
                     style = MaterialTheme.typography.bodySmall,
                     color = Palette.inkSoft,
                     maxLines = 1,
@@ -436,6 +438,10 @@ fun GameScreen(
                                 if (infernoSouls.count { !it.free } > 1) choosingSoul = true else onEnterInferno(null, null)
                             }
                         }
+                        LingeringText(measuredNews(session)) {
+                            Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Palette.travelArrow)
+                        }
+                        if (session.mode.quantum && session.isPlayersTurn && !thinking && !sending) QuantumBar(session, onToggleSplit)
                         LingeringText(aiRemark) {
                             Text(it, style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic, color = Palette.ink)
                         }
@@ -643,6 +649,7 @@ private fun tip(session: GameSession): String? {
     if (!session.isPlayersTurn || session.isExploring) return null
     val boards = state.mandatoryTimelines.size
     return when {
+        session.splitting != null -> null
         session.selected != null && session.targets.isEmpty() ->
             "This piece has nowhere to go. Tap another of your pieces."
         session.selected != null ->
@@ -721,6 +728,43 @@ private fun InfernoBar(souls: List<WaitingSoul>, closed: String?, onPlaced: (Off
         ) { Text("Descend") }
     }
 }
+
+/** What the last turn's measurements found, until the next move, or null if it made none. */
+private fun measuredNews(session: GameSession): String? {
+    if (session.state.turnMoves.isNotEmpty()) return null
+    return session.collapses.joinToString(" ") { collapse ->
+        val piece = "${collapse.piece.side.displayName}'s ${collapse.piece.type.displayName.lowercase()}"
+        if (collapse.found) "$piece really was on ${collapse.tested.square}." else "$piece wasn't on ${collapse.tested.square}: it's on ${collapse.twin}."
+    }.ifEmpty { null }
+}
+
+/** With the Quantum rule: splits the selected piece, saying what to tap for it. */
+@Composable
+private fun QuantumBar(session: GameSession, onToggleSplit: () -> Unit) {
+    val splitting = session.splitting
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(SplitIcon, contentDescription = null, tint = Palette.travelArrow, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Quantum", style = MaterialTheme.typography.titleSmall)
+            Text(
+                when {
+                    splitting == null && session.canSplit -> "Move this piece, or split it onto two squares."
+                    splitting == null -> "Select a piece to split it. Kings, pawns and halves can't."
+                    splitting.first == null -> "Tap a square for the first half."
+                    else -> "Tap a square for the second half."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.inkSoft,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        SecondaryPill(onClick = onToggleSplit, enabled = splitting != null || session.canSplit) { Text(if (splitting == null) "Split" else "Cancel") }
+    }
+}
+
+/** The optional rules a game is played with, to follow its other details in a line. */
+internal fun ruleNames(inferno: Boolean, quantum: Boolean): String = (if (inferno) " · Inferno" else "") + if (quantum) " · Quantum" else ""
 
 /** How the connection to an online game stands, when there's something to say. */
 @Composable

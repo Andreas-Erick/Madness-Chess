@@ -22,7 +22,14 @@ class ComputerPlayer(
     private val replyBudget: Int = 4_000,
     private val threads: Int = Parallel.threads,
 ) {
-    private class Candidate(val moves: List<Move>, val after: GameState, val score: Double)
+    /** A legal turn, the positions it can lead to (one, unless it measures halves), and its [score], averaged over them. */
+    private class Candidate(val moves: List<Move>, val outcomes: List<WeightedState>, val score: Double) {
+        /** How many timelines it leaves: the same whichever way it falls. */
+        val timelines: Int get() = outcomes.first().state.timelines.size
+
+        /** Whether [test] holds however the turn falls. */
+        inline fun always(test: (GameState) -> Boolean): Boolean = outcomes.all { test(it.state) }
+    }
 
     /**
      * A legal turn for the side to move, as this player sees it: [score] is how good the position
@@ -49,9 +56,9 @@ class ComputerPlayer(
         val seeds = List(top.size) { random.nextLong() }
         val ranked = Parallel.map(top.indices.toList(), threads) { i ->
             val candidate = top[i]
-            val branches = candidate.after.timelines.size - state.timelines.size
-            val mates = candidate.after.threats().isNotEmpty() && !late() && isMated(candidate.after, MATE_BUDGET, late)
-            val score = if (mates) MATE else if (late()) candidate.score else worstReply(candidate.after, me, Random(seeds[i]), late) - BRANCH_COST * branches
+            val branches = candidate.timelines - state.timelines.size
+            val mates = candidate.always { it.threats().isNotEmpty() && !late() && isMated(it, MATE_BUDGET, late) }
+            val score = if (mates) MATE else if (late()) candidate.score else worstReply(candidate, me, Random(seeds[i]), late) - BRANCH_COST * branches
             RankedTurn(candidate.moves, score, mates)
         }
         return ranked.sortedWith(compareByDescending<RankedTurn> { it.mates }.thenByDescending { it.score }).take(size)
@@ -62,10 +69,12 @@ class ComputerPlayer(
         val me = state.sideToMove
         val found = ArrayList<Candidate>()
         try {
-            TurnWalker(nodeBudget, maxOptionalMoves = 1, order = { s, moves -> ordered(s, moves, random) }, stop = late).walk(state) { turn ->
-                val after = turn.submit()
-                val branches = after.timelines.size - state.timelines.size
-                found += Candidate(turn.turnMoves, after, score(after, me) - BRANCH_COST * branches)
+            TurnWalker(
+                nodeBudget, maxOptionalMoves = 1, extraMoves = { someSplits(it, random) }, order = { s, moves -> ordered(s, moves, random) }, stop = late,
+            ).walk(state) { turn ->
+                val outcomes = turn.submitOutcomes()
+                val branches = turn.timelines.size - state.timelines.size
+                found += Candidate(turn.turnMoves, outcomes, outcomes.average { score(it, me) } - BRANCH_COST * branches)
                 found.size >= candidates
             }
         } catch (_: BudgetExceeded) {
@@ -92,7 +101,7 @@ class ComputerPlayer(
         // Take any checkmate on offer.
         for (candidate in found) {
             if (late()) break
-            if (candidate.after.threats().isNotEmpty() && isMated(candidate.after, MATE_BUDGET, late)) return candidate.moves
+            if (candidate.always { it.threats().isNotEmpty() && isMated(it, MATE_BUDGET, late) }) return candidate.moves
         }
 
         // Look at the opponent's best answer to the most promising turns, a batch at a time (one
@@ -110,7 +119,7 @@ class ComputerPlayer(
             val indices = (next until minOf(next + batch, sorted.size)).toList()
             val scores = Parallel.map(indices, threads) { i ->
                 val candidate = sorted[i]
-                worstReply(candidate.after, me, Random(seeds[i]), late) - BRANCH_COST * (candidate.after.timelines.size - state.timelines.size) + noise[i]
+                worstReply(candidate, me, Random(seeds[i]), late) - BRANCH_COST * (candidate.timelines - state.timelines.size) + noise[i]
             }
             // A look cut short by the deadline doesn't count.
             if (late() && next > 0) break
@@ -125,6 +134,31 @@ class ComputerPlayer(
         return best.moves
     }
 
+    /** [worstReply] to [turn], averaged over the positions it can lead to. */
+    private fun worstReply(turn: Candidate, me: Side, random: Random, stop: () -> Boolean): Double =
+        turn.outcomes.average { worstReply(it, me, random, stop) }
+
+    private inline fun List<WeightedState>.average(value: (GameState) -> Double): Double = sumOf { it.chance * value(it.state) }
+
+    /**
+     * With the Quantum rule, a few splits to consider on each board to play: there are far too many
+     * to look at them all.
+     */
+    private fun someSplits(state: GameState, random: Random): List<Move> {
+        if (!state.quantum) return emptyList()
+        return state.mandatoryTimelines.flatMap { l ->
+            val timeline = state.timelines.getValue(l)
+            timeline.last.pieces().filter { (_, piece) -> piece.side == state.sideToMove && piece.type.canSplit }
+                .shuffled(random)
+                .mapNotNull { (square, _) ->
+                    val from = Pos(l, timeline.end, square.x, square.y)
+                    val (a, b) = state.splitsFrom(from).shuffled(random).takeIf { it.size >= 2 } ?: return@mapNotNull null
+                    state.splitMove(from, a, b)
+                }
+                .take(SPLITS_PER_BOARD)
+        }
+    }
+
     /**
      * How good [after] (the opponent to move) is for [me] once the opponent has answered as well
      * as it can, among the replies looked at.
@@ -134,8 +168,9 @@ class ComputerPlayer(
         var seen = 0
         try {
             TurnWalker(replyBudget, maxOptionalMoves = 1, order = { s, moves -> ordered(s, moves, random) }, stop = stop).walk(after) { reply ->
-                val back = reply.submit()
-                val score = if (back.threats().isNotEmpty() && isMated(back, REPLY_MATE_BUDGET, stop)) -MATE else score(back, me)
+                val score = reply.submitOutcomes().average { back ->
+                    if (back.threats().isNotEmpty() && isMated(back, REPLY_MATE_BUDGET, stop)) -MATE else score(back, me)
+                }
                 if (score < worst) worst = score
                 ++seen >= replies
             }
@@ -166,7 +201,7 @@ class ComputerPlayer(
             val weight = if (state.isActive(timeline.index)) 1.0 else 0.3
             weights += weight
             timeline.last.forEachPiece { x, y, piece ->
-                val value = piece.type.value + positional(piece, x, y)
+                val value = (piece.type.value + positional(piece, x, y)) * piece.presence
                 total += weight * if (piece.side == me) value else -value
             }
         }
@@ -192,13 +227,13 @@ class ComputerPlayer(
         moves.shuffled(random).sortedByDescending { state.pieceAt(it.to)?.type?.value ?: 0 }
 
     /** Value of the best piece [attacker] can capture on its next turn. */
-    private fun bestCaptureValue(state: GameState, attacker: Side): Int {
-        var best = 0
+    private fun bestCaptureValue(state: GameState, attacker: Side): Double {
+        var best = 0.0
         for (timeline in state.playableTimelines(attacker)) {
             timeline.last.forEachPiece { x, y, piece ->
                 if (piece.side != attacker) return@forEachPiece
                 for (move in state.generateMoves(Pos(timeline.index, timeline.end, x, y), capturesOnly = true)) {
-                    val value = state.pieceAt(move.to)?.type?.value ?: 1
+                    val value = piece.presence * (state.pieceAt(move.to)?.let { it.type.value * it.presence } ?: 1.0)
                     if (value > best) best = value
                 }
             }
@@ -206,8 +241,12 @@ class ComputerPlayer(
         return best
     }
 
+    /** How likely the piece is to really be there. */
+    private val Piece.presence: Double get() = if (isHalf) 0.5 else 1.0
+
     private companion object {
         const val MATE = 1_000.0
+        const val SPLITS_PER_BOARD = 4
         const val FALLBACK_BUDGET = 200_000
         const val MATE_BUDGET = 5_000
         const val REPLY_MATE_BUDGET = 3_000

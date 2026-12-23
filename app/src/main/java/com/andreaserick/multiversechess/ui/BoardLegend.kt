@@ -94,6 +94,13 @@ fun BoardLegend() {
                 arrow(Palette.threat)
             }
         }
+        LegendRow("Half a piece", "With Quantum: faint, with a lavender ½. One of a pair, only one of which is really there.") {
+            Box(
+                Modifier.background(Palette.travelArrow, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),
+            ) {
+                Text("½", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Palette.pieceDark)
+            }
+        }
         LegendRow("Timeline labels", "On the left edge: gold where you still have to move, red where a king is in danger.") {
             Box(
                 Modifier

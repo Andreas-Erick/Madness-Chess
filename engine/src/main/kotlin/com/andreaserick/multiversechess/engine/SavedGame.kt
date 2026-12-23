@@ -24,16 +24,17 @@ object SavedGame {
             val mode = session.mode
             appendLine(
                 "mode ${mode.computerSide?.name ?: "-"} ${mode.variant.name} ${mode.timelineLimit ?: "-"}" +
-                    (if (mode.aiOpponent) " ai" else "") + if (mode.inferno) " inferno" else "",
+                    (if (mode.aiOpponent) " ai" else "") + (if (mode.inferno) " inferno" else "") + if (mode.quantum) " quantum" else "",
             )
+            if (mode.quantum) appendLine("seed ${session.seed}")
             appendLine("outcome ${encode(session.outcome)} ${if (session.undecided) 1 else 0}")
             appendLine("side ${start.sideToMove.name}")
             for (timeline in start.timelines.values.sortedBy { it.index }) {
                 appendLine("timeline ${timeline.index} ${timeline.start} ${timeline.parent ?: "-"}")
                 for (board in timeline.boards) appendLine("board ${encode(board)}")
             }
-            for (move in turn) appendLine("move ${encode(move.from)} ${encode(move.to)}")
-            for (move in session.lastTurn) appendLine("last ${encode(move.from)} ${encode(move.to)}")
+            for (move in turn) appendLine("move ${encode(move)}")
+            for (move in session.lastTurn) appendLine("last ${encode(move)}")
             // As at the start of the turn: replaying its moves takes the pieces they take again.
             for (soul in startSession.souls) appendLine("soul ${soul.type.letter} ${soul.side.name} ${if (soul.freed) 1 else 0}")
             startSession.returned?.let { appendLine("returned ${encode(it)}") }
@@ -61,8 +62,9 @@ object SavedGame {
         var side = Side.WHITE
         val timelines = LinkedHashMap<Int, Pair<Triple<Int, Int, Int?>, MutableList<Board>>>()
         var current: Int? = null
-        val moves = ArrayList<Pair<Pos, Pos>>()
-        val last = ArrayList<Pair<Pos, Pos>>()
+        var seed: Long? = null
+        val moves = ArrayList<Move>()
+        val last = ArrayList<Move>()
         val log = ArrayList<String>()
         val souls = ArrayList<Soul>()
         var returned: Pos? = null
@@ -82,8 +84,10 @@ object SavedGame {
                         timelineLimit = limit,
                         aiOpponent = "ai" in words.drop(3),
                         inferno = "inferno" in words.drop(3),
+                        quantum = "quantum" in words.drop(3),
                     )
                 }
+                "seed" -> seed = rest.toLong()
                 "outcome" -> {
                     require(words.size == 2 && (words[1] == "0" || words[1] == "1")) { "Malformed outcome line" }
                     outcome = decodeOutcome(words[0])
@@ -103,14 +107,8 @@ object SavedGame {
                     current = index
                 }
                 "board" -> timelines.getValue(requireNotNull(current) { "Board before timeline" }).second += decodeBoard(rest)
-                "move" -> {
-                    require(words.size == 2) { "Malformed move line" }
-                    moves += decodePos(words[0]) to decodePos(words[1])
-                }
-                "last" -> {
-                    require(words.size == 2) { "Malformed last line" }
-                    last += decodePos(words[0]) to decodePos(words[1])
-                }
+                "move" -> moves += decodeMove(words)
+                "last" -> last += decodeMove(words)
                 "log" -> log += rest
                 "soul" -> {
                     require(words.size == 3 && words[0].length == 1 && (words[2] == "0" || words[2] == "1")) { "Malformed soul line" }
@@ -139,16 +137,19 @@ object SavedGame {
             timelines.mapValues { (_, value) -> Timeline(value.first.first, value.first.second, value.second, value.first.third) },
             side,
             timelineLimit = gameMode.timelineLimit,
+            quantum = gameMode.quantum,
         )
         if (returned != null && start.boardAt(returned.l, returned.t) == null) return null
         // The last turn's moves are only shown, as highlights; keep the ones on existing boards.
-        val lastTurn = last.filter { (from, to) -> start.boardAt(from.l, from.t) != null && start.boardAt(to.l, to.t) != null }
-            .map { (from, to) -> Move(from, to) }
+        val lastTurn = last.filter { start.boardAt(it.from.l, it.from.t) != null && start.boardAt(it.to.l, it.to.t) != null }
+        if (gameMode.quantum && seed == null) return null
+        if (!gameMode.quantum && timelines.values.any { (_, boards) -> boards.any { board -> board.pieces().any { it.second.isHalf } } }) return null
         var session = GameSession(
             gameMode, state = start, outcome = outcome, undecided = undecided, log = log, lastTurn = lastTurn, souls = souls, returned = returned,
+            seed = seed ?: 0,
         )
-        for ((from, to) in moves) {
-            val move = session.state.legalMovesFrom(from).firstOrNull { it.to == to } ?: return null
+        for (saved in moves) {
+            val move = session.state.moveTo(saved.from, saved.to, saved.split) ?: return null
             session = session.play(move)
         }
         return Saved(session, InfernoProgress(trials.filterKeys { it < session.souls.size }))
@@ -177,6 +178,14 @@ object SavedGame {
 
     internal fun encode(pos: Pos) = "${pos.l},${pos.t},${pos.x},${pos.y}"
 
+    /** From and to, and the second half's square if the move splits its piece. */
+    private fun encode(move: Move) = "${encode(move.from)} ${encode(move.to)}" + move.split?.let { " $it" }.orEmpty()
+
+    private fun decodeMove(words: List<String>): Move {
+        require(words.size in 2..3) { "Malformed move" }
+        return Move(decodePos(words[0]), decodePos(words[1]), split = words.getOrNull(2)?.let { Square.parse(it) })
+    }
+
     internal fun decodePos(text: String): Pos {
         val parts = text.split(',')
         require(parts.size == 4) { "Malformed position: $text" }
@@ -187,7 +196,7 @@ object SavedGame {
 
     /**
      * 64 squares from a1 along the ranks: `.` for empty, or the piece's letter (upper case White)
-     * followed by `*` if it has moved; then ` ` and the en passant square, or `-`.
+     * followed by `*` if it has moved, and `~` with its pair's number if it's a half; then ` ` and the en passant square, or `-`.
      */
     private fun encode(board: Board): String = buildString {
         for (y in 0 until BOARD_SIZE) for (x in 0 until BOARD_SIZE) {
@@ -197,6 +206,7 @@ object SavedGame {
             } else {
                 append(if (piece.side == Side.WHITE) piece.type.letter else piece.type.letter.lowercaseChar())
                 if (piece.moved) append('*')
+                if (piece.isHalf) append('~').append(piece.pair)
             }
         }
         append(' ').append(board.enPassant?.toString() ?: "-")
@@ -212,13 +222,21 @@ object SavedGame {
             if (c != '.') {
                 val moved = i < squares.length && squares[i] == '*'
                 if (moved) i++
+                var pair = 0
+                if (i < squares.length && squares[i] == '~') {
+                    val digits = squares.substring(i + 1).takeWhile { it in '0'..'9' }
+                    pair = digits.toInt()
+                    require(pair > 0) { "Invalid pair: $pair" }
+                    i += 1 + digits.length
+                }
                 val type = PieceType.entries.first { it.letter == c.uppercaseChar() }
-                changes += Square(square % BOARD_SIZE, square / BOARD_SIZE) to Piece(type, if (c.isUpperCase()) Side.WHITE else Side.BLACK, moved)
+                changes += Square(square % BOARD_SIZE, square / BOARD_SIZE) to Piece(type, if (c.isUpperCase()) Side.WHITE else Side.BLACK, moved, pair)
             }
             square++
         }
         require(square == BOARD_SIZE * BOARD_SIZE) { "Board has $square squares" }
         return EMPTY.with(changes, enPassant.takeIf { it != "-" }?.let { Square.parse(it) })
+            .also { require(Quantum.isConsistent(it)) { "A half without its twin" } }
     }
 
     private val EMPTY = Board.parse(*Array(BOARD_SIZE) { ".".repeat(BOARD_SIZE) })

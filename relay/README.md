@@ -17,6 +17,8 @@ The free Workers plan is plenty for this.
 * **Who may send what.** The relay stamps each event with the sender's side, so one player's app
   can't play the other's turn or resign for them. The apps check every event against the rules,
   and search for themselves before accepting a checkmate or stalemate the other app claims.
+* **Rolls.** In a game with the Quantum rule, the relay adds a random number to each event once it
+  has it. It decides what the turn's measurements find, so no app can know or choose the result.
 * **Names.** Each player gives a name for the game, 1 to 20 characters without control
   characters, kept with the game and deleted along with it. The invitation page escapes it.
 * **Seats.** A game's 10-character code is the secret that takes the free seat, so only send the

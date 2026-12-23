@@ -285,6 +285,25 @@ val HistoryIcon: ImageVector = boardsIcon("History", horizontal = true)
 /** Three boards in a column: one moment across timelines. */
 val ParallelIcon: ImageVector = boardsIcon("Parallel", horizontal = false)
 
+/** One line parting into two, each ending in a dot: a piece splitting into halves. */
+val SplitIcon: ImageVector = ImageVector.Builder("Split", 24.dp, 24.dp, 24f, 24f).apply {
+    path(stroke = SolidColor(Color.Black), strokeLineWidth = 2f) {
+        moveTo(2f, 12f)
+        lineTo(8f, 12f)
+        curveTo(12f, 12f, 11f, 6f, 16f, 6f)
+        moveTo(8f, 12f)
+        curveTo(12f, 12f, 11f, 18f, 16f, 18f)
+    }
+    path(fill = SolidColor(Color.Black)) {
+        for (y in floatArrayOf(6f, 18f)) {
+            moveTo(15.5f, y)
+            arcToRelative(3f, 3f, 0f, true, true, 6f, 0f)
+            arcToRelative(3f, 3f, 0f, true, true, -6f, 0f)
+            close()
+        }
+    }
+}.build()
+
 private fun boardsIcon(name: String, horizontal: Boolean): ImageVector =
     ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = SolidColor(Color.Black)) {

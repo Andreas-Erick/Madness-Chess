@@ -39,6 +39,7 @@ game's code or assets.
 * [Playing a friend online](#playing-a-friend-online)
 * [AI opponent](#ai-opponent)
 * [The Inferno](#the-inferno)
+* [Quantum](#quantum)
 * [Variants](#variants)
 * [Puzzles](#puzzles)
 * [How the rules are checked](#how-the-rules-are-checked)
@@ -69,6 +70,8 @@ game's code or assets.
   the same way.
 * **The Inferno**, an optional rule: taken pieces go to the Inferno, and you win them back by
   solving puzzles there while the game goes on.
+* **Quantum**, another optional rule: a piece can split and stand in two places at once, until
+  someone finds out where it really is.
 * **Phones and tablets, held either way.** On a tablet held sideways the menu sits beside its
   title and the turn controls move to the corner under your thumb; a keyboard, mouse or trackpad
   works too.
@@ -301,6 +304,31 @@ The Inferno is saved with the game. Online, each of you has your own Inferno and
 trials; when a piece returns, your friend's phone places it on the same square and tells them. Both
 of you need version 1.6.0 or newer for a game with the Inferno.
 
+## Quantum
+
+<p align="center">
+  <img src="docs/screenshots/quantum.png" width="250" alt="A pass and play game with Quantum: White's knight stands on a3 and c3 at once, both faint and marked with a lavender half sign, with Black's bishop on b4 attacking them">
+  <img src="docs/screenshots/quantum-measured.png" width="250" alt="After the bishop takes on c3: lavender rings spread from both squares, the knight stands whole on a3, and the card says White's knight wasn't on c3: it's on a3">
+</p>
+
+Switch on **Quantum** under **Singleplayer** or **Multiplayer** before starting a game, with or
+without the Inferno:
+
+* **Split.** Instead of moving a piece, select it, tap **Split**, and tap two empty squares it could
+  move to on its board. Two halves stand there, marked ½, and only one is really there. Kings, royal
+  queens and pawns can't split, and neither can a half.
+* **Halves are solid.** Each moves, blocks and gives check like a whole piece.
+* **Measuring.** A half is measured when it's attacked, when it captures, and when it leaves its
+  board. It's a coin toss, at the end of the turn. If it was real, it becomes whole and its twin
+  vanishes. If not, it vanishes and its twin becomes whole: an attacker lands on an empty square, and
+  a half that was capturing or travelling has wasted its move.
+* **Your king** has to be safe whichever way the coin falls.
+* **Undo** can't toss the coin again: the same turn gives the same result.
+
+The computer splits pieces too, and weighs the odds. Only a piece that was really there goes to the
+Inferno. Online, the relay tosses the coin, so neither phone can know or choose the result; both of
+you need a version with Quantum.
+
 ## Variants
 
 Pick a variant under **Singleplayer** or **Multiplayer** in the menu before starting a game. Fairy pieces are drawn as discs with their
@@ -405,7 +433,7 @@ flowchart TD
 
 * **`:engine`** is plain Kotlin on the JVM, with no Android dependencies. Every rule is there:
   boards and timelines, move generation, the turn search, check and checkmate, the computer
-  player, puzzles, sessions and undo, Inferno progress, and online events. Its states are
+  player, puzzles, sessions and undo, Inferno progress, quantum halves, and online events. Its states are
   immutable, so undo, replays and parallel search share them safely.
 * **`:app`** draws the multiverse, keeps games on the device, runs searches off the main thread,
   and connects the engine to the relay and to language models. It depends on `:engine`, never the
@@ -426,6 +454,7 @@ flowchart TD
 | The relay orders events; the phones check them | A cheater can spoil a game, not win it | [3](docs/adr/0003-the-relay-orders-events-and-the-phones-check-them.md) |
 | Models choose from the engine's turns | An AI plays no better than the shortlist | [4](docs/adr/0004-language-models-choose-from-the-engines-turns.md) |
 | Inferno progress is kept beside the game | Saved and synced on its own | [1](docs/adr/0001-inferno-progress-belongs-to-the-device.md) |
+| Quantum measurements wait for the end of the turn | Only the check test sees open results | [5](docs/adr/0005-measurements-wait-for-the-end-of-the-turn.md) |
 
 **Adding an AI provider** doesn't touch the game: implement `LanguageModel`
 (`app/.../ai/LanguageModel.kt`), add an `AiProvider` and return the model from `AiStore.model`, and

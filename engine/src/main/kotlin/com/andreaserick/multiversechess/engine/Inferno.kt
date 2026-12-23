@@ -56,7 +56,7 @@ object Inferno {
         // The side's boards as they'd be if it passed, so the opponent's reply can be seen.
         val passed = placed.timelines.toMutableMap()
         for (timeline in placed.playableTimelines(side)) passed[timeline.index] = timeline.appended(timeline.last.with(emptyList()))
-        val after = GameState(passed, side, placed.turnMoves, placed.timelineLimit)
+        val after = GameState(passed, side, placed.turnMoves, placed.timelineLimit, placed.quantum)
         val target = Pos(pos.l, pos.t + 1, pos.x, pos.y)
         return after.captures(side.opponent).none { it.to == target }
     }
