@@ -1,27 +1,29 @@
 # Launcher icon and logos
 
-The icon, "The Hourglass Pawn": a pawn, the piece a gambit gives up, shaped like an hourglass. Its
-upper bulb is gold and its lower bulb burns, with a spark at the waist where the colour turns and a
-halo over its head, on the night sky of the menu. That's the game's time travel, its heavens and its
-Inferno in one shape that still reads at the size of a launcher icon.
+The icon, "The Mad Queen": a queen's crown whose points are being swept round by the red spiral in
+its middle. It's a crown, a jester's cap and a hypnotised eye in one, after *scacchi alla rabiosa*,
+"chess of the maddened queen", as Italians called the game when the queen got her modern move. The
+crown has five points, for the game's dimensions.
 
-`build.py` draws it (with the path helpers in `shapes.py`) and writes:
+`build.mjs` draws it and writes:
 
 * the adaptive icon's three vector drawables in `app/src/main/res/drawable/`
   (`ic_launcher_background.xml`, `ic_launcher_foreground.xml` and `ic_launcher_monochrome.xml`,
-  for themed icons);
-* the logos in `docs/brand/`: `icon.svg`, the README's title for dark and light themes
-  (`logo-dark.svg`, `logo-light.svg`) and the card GitHub shows when the repository is shared
-  (`social-preview.svg`).
+  for themed icons, with the spiral cut out);
+* the logos in `docs/brand/`: `icon.svg`, a simpler `icon-16.svg` for 16 pixels, the README's title
+  for dark and light themes (`logo-dark.svg`, `logo-light.svg`) and the card GitHub shows when the
+  repository is shared (`social-preview.svg`).
 
-`render.py` turns those into PNG files with headless Chrome, in the app's Lora typeface:
-`icon-512.png` (store icon and avatar), `logo-dark.png` and `logo-light.png` (used by the README)
-and `social-preview.png` (upload it under the repository's Settings > General > Social preview).
+`render.mjs` turns those into PNG files with headless Chrome, in the app's Anybody and Archivo
+typefaces: `icon-512.png` (store icon and avatar), `logo-dark.png` and `logo-light.png` (used by the
+README) and `social-preview.png` (upload it under the repository's Settings > General > Social
+preview).
 
-The pawn is drawn on a 1024 grid and scaled to 0.076 into the 108-unit viewport, so that its farthest
-point stays within the 66-unit circle every launcher mask shows. Nothing needs downloading:
+The crown is drawn on a 1024 grid and scaled to 0.067 into the 108-unit viewport, so that its farthest
+point stays within the 66-unit circle every launcher mask shows. Nothing needs installing but Node and
+Chrome:
 
 ```
-python docs/icon/build.py
-python docs/icon/render.py
+node docs/icon/build.mjs
+node docs/icon/render.mjs
 ```

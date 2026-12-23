@@ -94,8 +94,8 @@ fun LobbyScreen(status: OnlineStatus, onBack: () -> Unit, modifier: Modifier = M
         Text(status.link, style = MaterialTheme.typography.bodySmall, color = Palette.inkSoft, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
         }
         }
-        PrimaryPill(onClick = { share(context, status.link) }, modifier = Modifier.fillMaxWidth()) { Text("Share link") }
-        SecondaryPill(
+        PrimaryButton(onClick = { share(context, status.link) }, modifier = Modifier.fillMaxWidth()) { Text("Share link") }
+        SecondaryButton(
             onClick = {
                 copy(context, status.link)
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -126,7 +126,7 @@ fun InvitationScreen(invitation: Invitation, playerName: String, onJoin: (String
             color = Palette.inkSoft,
         )
         NameField(name, onChange = { name = it }, onDone = { valid?.let(onJoin) })
-        PrimaryPill(onClick = { valid?.let(onJoin) }, enabled = valid != null, modifier = Modifier.fillMaxWidth()) { Text("Join the game") }
+        PrimaryButton(onClick = { valid?.let(onJoin) }, enabled = valid != null, modifier = Modifier.fillMaxWidth()) { Text("Join the game") }
     }
 }
 
@@ -168,8 +168,8 @@ fun ConnectingScreen(connecting: Connecting, onRetry: () -> Unit, onBack: () -> 
         } else {
             Text(connecting.error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryPill(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Back") }
-                PrimaryPill(onClick = onRetry, modifier = Modifier.weight(1f)) { Text("Try again") }
+                SecondaryButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Back") }
+                PrimaryButton(onClick = onRetry, modifier = Modifier.weight(1f)) { Text("Try again") }
             }
         }
     }
@@ -184,7 +184,7 @@ fun ticketSummary(ticket: Ticket): String {
 @Composable
 private fun Waiting(text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Hourglass(size = 16.dp)
+        Spiral(size = 16.dp)
         Spacer(Modifier.width(10.dp))
         Text(text, style = MaterialTheme.typography.bodyMedium)
     }
@@ -202,9 +202,9 @@ internal fun OnlinePage(onBack: () -> Unit, modifier: Modifier, content: @Compos
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // Lined up with the card below, which on a tablet sits in the middle rather than at the edge.
-            Box(Modifier.widthIn(max = 440.dp).fillMaxWidth()) { RoundIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack) }
+            Box(Modifier.widthIn(max = 440.dp).fillMaxWidth()) { ToolButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack) }
             Spacer(Modifier.height(32.dp))
-            SlabCard(Modifier.widthIn(max = 440.dp).fillMaxWidth()) {
+            PlainCard(Modifier.widthIn(max = 440.dp).fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
             }
         }
@@ -214,7 +214,7 @@ internal fun OnlinePage(onBack: () -> Unit, modifier: Modifier, content: @Compos
 private fun share(context: Context, link: String) {
     val send = Intent(Intent.ACTION_SEND)
         .setType("text/plain")
-        .putExtra(Intent.EXTRA_TEXT, "Play Divine Gambit with me: $link")
+        .putExtra(Intent.EXTRA_TEXT, "Play Madness Chess with me: $link")
     context.startActivity(Intent.createChooser(send, "Invite a friend"))
 }
 

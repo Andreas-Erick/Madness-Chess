@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -59,8 +58,8 @@ fun RulesDialog(onDismiss: () -> Unit, onShowTipsAgain: (() -> Unit)? = null) {
     )
 }
 
-/** One button explained in How to play: an [icon], or a pill reading [pill]. */
-private class ButtonHelp(val name: String, val text: String, val icon: ImageVector? = null, val pill: String? = null)
+/** One button explained in How to play: an [icon], or a labelled one reading [label]. */
+private class ButtonHelp(val name: String, val text: String, val icon: ImageVector? = null, val label: String? = null)
 
 private val BUTTONS = listOf(
     ButtonHelp(
@@ -79,10 +78,10 @@ private val BUTTONS = listOf(
     ButtonHelp("Overview", "Zooms out to show the whole multiverse.", icon = OverviewIcon),
     ButtonHelp("History view", "Shows only the selected piece's timeline through time, without your opponent's boards.", icon = HistoryIcon),
     ButtonHelp("Parallel view", "Shows only the selected piece's moment, across every timeline.", icon = ParallelIcon),
-    ButtonHelp("Split", "With Quantum, splits the selected piece in two: tap a square for each half.", pill = "Split"),
-    ButtonHelp("Undo", "Takes back your last move. Against the computer, it also takes back its reply.", pill = "Undo"),
-    ButtonHelp("Present", "Brings you back to the boards you have to play.", pill = "Present"),
-    ButtonHelp("End turn", "Ends your turn once every board in the present has been played.", pill = "End turn"),
+    ButtonHelp("Split", "With Quantum, splits the selected piece in two: tap a square for each half.", label = "Split"),
+    ButtonHelp("Undo", "Takes back your last move. Against the computer, it also takes back its reply.", label = "Undo"),
+    ButtonHelp("Present", "Brings you back to the boards you have to play.", label = "Present"),
+    ButtonHelp("End turn", "Ends your turn once every board in the present has been played.", label = "End turn"),
 )
 
 @Composable
@@ -93,18 +92,18 @@ private fun ButtonHelpRow(button: ButtonHelp) {
                 Box(
                     Modifier
                         .size(36.dp)
-                        .background(Palette.card, CircleShape)
-                        .border(1.dp, Palette.presentEdge, CircleShape),
+                        .background(Palette.card, RoundedCornerShape(4.dp))
+                        .border(1.dp, Palette.presentEdge, RoundedCornerShape(4.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(button.icon, contentDescription = null, tint = Palette.ink, modifier = Modifier.size(20.dp))
                 }
             } else {
                 Text(
-                    button.pill.orEmpty(),
+                    button.label.orEmpty(),
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier
-                        .border(1.dp, Palette.ink.copy(alpha = 0.7f), RoundedCornerShape(50))
+                        .border(1.dp, Palette.ink.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             }
@@ -121,10 +120,10 @@ private val RULES = listOf(
     "The short version" to
         "It's chess, but pieces can also move to earlier boards, and that starts a new timeline: a " +
         "new row of boards. Tap one of your pieces, tap a marked square, and once every board with " +
-        "a gold ring has a move, tap End turn. Checkmate a king on any board to win. Hold a round " +
+        "a chequered ring has a move, tap End turn. Checkmate a king on any board to win. Hold an icon " +
         "button (or point at it with a mouse) to see what it does. The rest below is for when you want it.",
     "The multiverse" to
-        "Each row is a timeline (teal ribbon) and each column a half-move, advancing to the right. " +
+        "Each row is a timeline (a wide band) and each column a half-move, advancing to the right. " +
         "Drag to pan and pinch to zoom, or zoom with a mouse wheel. With a keyboard, Enter ends your " +
         "turn, Ctrl+Z takes back a move, P returns to the present, Esc puts a piece down, the " +
         "arrows pan and + and - zoom.",
@@ -150,14 +149,14 @@ private val RULES = listOf(
         "timeline just continues it.",
     "The present" to
         "The pale column marks the present: the earliest end of any active timeline. You must move " +
-        "on every board in it (gold ring), may move on your other raised boards, then tap End turn.",
+        "on every board in it (chequered ring), may move on your other raised boards, then tap End turn.",
     "Timeline limit" to
         "Unless you choose Unlimited when starting a game, each player may only create a few " +
         "timelines. After that they can't branch any more: moves into the past are no longer " +
         "possible, so they can't attack a king's past either.",
     "Active timelines" to
         "Each player may have only one more active timeline than the opponent. Extra timelines are " +
-        "faded and don't hold back the present. A teal arrow at the end of the present means " +
+        "faded and don't hold back the present. An arrow at the end of the present means " +
         "your next new timeline would be active, so branching into the past would pull the " +
         "present back with it.",
     "Check and mate" to
@@ -178,6 +177,9 @@ private val RULES = listOf(
         "under Join a friend. The names you both give are shown to each other in that game. " +
         "Undo only takes back moves you haven't submitted. If either of you leaves, the game " +
         "waits: Continue game with a friend picks it up again.",
+    "Madness" to
+        "Chess with time travel is madness 1: Strange. Each mode you switch on, the Inferno or Quantum, " +
+        "adds one: with either the game is Unhinged, and with both it's Raving mad.",
     "The Inferno" to
         "If you start a game with the Inferno switched on, a piece that's taken goes to the Inferno. " +
         "Tap Descend to go after it (with several taken, a scroll asks which one you seek): there you " +

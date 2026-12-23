@@ -59,11 +59,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.andreaserick.multiversechess.engine.Side
 
-private val PillShape = RoundedCornerShape(50)
-private val PillPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp)
+/** Buttons are nearly square, like the squares of a board. */
+private val ButtonShape = RoundedCornerShape(4.dp)
+private val ButtonPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)
 
-/** The outline of every secondary control: a faint line of gold, like the cards' edge. */
-private val controlBorder: BorderStroke @Composable get() = BorderStroke(1.dp, Palette.cardEdge)
+/** The outline of every secondary control. */
+private val controlBorder: BorderStroke @Composable get() = BorderStroke(1.5.dp, Palette.controlEdge)
 
 /**
  * Presses in slightly while held, like a key, for buttons that share [interaction]. Applied in
@@ -81,14 +82,14 @@ internal fun Modifier.pressScale(interaction: InteractionSource): Modifier {
 }
 
 /**
- * A ring of gold while a keyboard has moved focus to the control, so someone using a tablet with a
+ * A blue ring while a keyboard has moved focus to the control, so someone using a tablet with a
  * keyboard can see where Tab and Enter will act; the default focus tint barely shows on these colours.
  */
-private val focusRing: BorderStroke @Composable get() = BorderStroke(2.dp, Palette.gold)
+private val focusRing: BorderStroke @Composable get() = BorderStroke(3.dp, Palette.selection.copy(alpha = 1f))
 
-/** The main call to action: a filled gold pill. */
+/** The main call to action: a filled button. */
 @Composable
-fun PrimaryPill(
+fun PrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
@@ -99,12 +100,11 @@ fun PrimaryPill(
     Button(
         onClick = onClick,
         modifier = modifier.pressScale(interaction),
-        border = if (focused) BorderStroke(2.dp, Palette.ink) else null,
+        border = if (focused) focusRing else null,
         enabled = enabled,
-        shape = PillShape,
-        contentPadding = PillPadding,
-        // Disabled, it stays a gold pill gone dim, opaque, rather than a see-through gold that
-        // reads as grey over the card; its label keeps enough contrast to say what it will do.
+        shape = ButtonShape,
+        contentPadding = ButtonPadding,
+        // Disabled, it stays opaque, and its label keeps enough contrast to say what it will do.
         colors = ButtonDefaults.buttonColors(
             containerColor = Palette.accent,
             disabledContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -116,9 +116,9 @@ fun PrimaryPill(
     )
 }
 
-/** A secondary action: a card-coloured pill with a light outline. */
+/** A secondary action: the card's colour, outlined. */
 @Composable
-fun SecondaryPill(
+fun SecondaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
@@ -130,28 +130,28 @@ fun SecondaryPill(
         onClick = onClick,
         modifier = modifier.pressScale(interaction),
         enabled = enabled,
-        shape = PillShape,
-        contentPadding = PillPadding,
+        shape = ButtonShape,
+        contentPadding = ButtonPadding,
         interactionSource = interaction,
         border = when {
             focused -> focusRing
             enabled -> controlBorder
-            else -> BorderStroke(1.dp, Palette.cardEdge.copy(alpha = 0.35f))
+            else -> BorderStroke(1.5.dp, Palette.controlEdge.copy(alpha = 0.25f))
         },
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = Palette.card,
             contentColor = Palette.ink,
             disabledContainerColor = Palette.card.copy(alpha = 0.6f),
-            disabledContentColor = Palette.ink.copy(alpha = 0.35f),
+            disabledContentColor = Palette.ink.copy(alpha = 0.45f),
         ),
         content = content,
     )
 }
 
-/** A round button floating over the multiverse, for navigation and tools. [selected] fills it, for toggles. */
+/** A square button floating over the multiverse, for navigation and tools. [selected] fills it, for toggles. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RoundIconButton(
+fun ToolButton(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
@@ -176,13 +176,13 @@ fun RoundIconButton(
         Surface(
             onClick = onClick,
             enabled = enabled,
-            modifier = Modifier.size(48.dp).shadow(3.dp, CircleShape),
-            shape = CircleShape,
+            modifier = Modifier.size(48.dp),
+            shape = ButtonShape,
             color = if (selected) Palette.accent else Palette.card,
             contentColor = tint,
             border = when {
                 focused -> focusRing
-                selected -> BorderStroke(1.dp, Palette.accent)
+                selected -> BorderStroke(1.5.dp, Palette.accent)
                 else -> controlBorder
             },
             interactionSource = interaction,
@@ -194,17 +194,15 @@ fun RoundIconButton(
     }
 }
 
-private val RailShape = RoundedCornerShape(24.dp)
-
 /**
- * A column of tools joined in one capsule, for controls that belong together (the ways of viewing
+ * A column of tools joined in one block, for controls that belong together (the ways of viewing
  * the multiverse), so they read as one choice rather than a stack of separate buttons.
  */
 @Composable
 fun ToolRail(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Surface(
-        modifier = modifier.width(48.dp).shadow(3.dp, RailShape),
-        shape = RailShape,
+        modifier = modifier.width(48.dp),
+        shape = ButtonShape,
         color = Palette.card,
         border = controlBorder,
     ) {
@@ -220,12 +218,12 @@ fun ToolRail(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
 /** A faint line between groups in a [ToolRail]. */
 @Composable
 fun RailDivider() {
-    Box(Modifier.width(22.dp).height(1.dp).background(Palette.cardEdge))
+    Box(Modifier.width(22.dp).height(1.dp).background(Palette.presentEdge))
 }
 
 /**
  * One tool in a [ToolRail]. [selected] is null for an action, and true or false for a view that
- * can be turned on and off: on, it fills with gold.
+ * can be turned on and off: on, it's filled in.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -244,7 +242,7 @@ fun RailButton(icon: ImageVector, contentDescription: String, onClick: () -> Uni
             modifier = Modifier
                 .size(40.dp)
                 .then(if (selected != null) Modifier.semantics { this.selected = on } else Modifier),
-            shape = CircleShape,
+            shape = ButtonShape,
             color = if (on) Palette.accent else Color.Transparent,
             contentColor = tint,
             border = if (focused) focusRing else null,
@@ -329,24 +327,16 @@ fun SideDisc(side: Side, modifier: Modifier = Modifier, size: Dp = 14.dp) {
     )
 }
 
-/** A card with a flat offset shadow, echoing the boards' slabs. */
+/** A card resting on what's behind it. */
 @Composable
-fun SlabCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Box(modifier) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .padding(start = 5.dp, top = 6.dp)
-                .background(Palette.slab, MaterialTheme.shapes.large),
-        )
-        Surface(
-            modifier = Modifier.padding(end = 5.dp, bottom = 6.dp),
-            shape = MaterialTheme.shapes.large,
-            color = Palette.card,
-            border = BorderStroke(1.dp, Palette.cardEdge),
-            content = content,
-        )
-    }
+fun PlainCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Surface(
+        modifier = modifier.shadow(8.dp, MaterialTheme.shapes.large),
+        shape = MaterialTheme.shapes.large,
+        color = Palette.card,
+        border = BorderStroke(1.dp, Palette.cardEdge),
+        content = content,
+    )
 }
 
 /** A confirm button for something that can't be taken back: resigning, discarding, deleting. */

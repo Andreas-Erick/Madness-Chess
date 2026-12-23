@@ -135,7 +135,7 @@ fun AiSettingsScreen(state: AiSettingsState, onBack: () -> Unit, modifier: Modif
 
         if (settings.provider != AiProvider.OFF) {
             HorizontalDivider(color = Palette.presentEdge.copy(alpha = 0.6f))
-            PrimaryPill(
+            PrimaryButton(
                 onClick = { withLocalNetwork(state.onTest) },
                 enabled = settings.isReady && !testing,
                 modifier = Modifier.fillMaxWidth(),
@@ -227,12 +227,12 @@ private fun ModelChoice(
             Text(current.ifBlank { "None chosen yet" }, style = MaterialTheme.typography.bodySmall, color = Palette.inkSoft)
         }
         val loading = asked && listed == null
-        SecondaryPill(onClick = {
+        SecondaryButton(onClick = {
             asked = true
             onList()
         }, enabled = enabled && !loading) {
             if (loading) {
-                Hourglass(size = 14.dp)
+                Spiral(size = 14.dp)
                 Spacer(Modifier.width(8.dp))
             }
             Text(if (loading) "Loading…" else "Choose")
@@ -361,7 +361,7 @@ private fun DeviceSettings(state: AiSettingsState) {
                 else -> Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { uri.openUri(model.page) }) { Text("About & license") }
                     Spacer(Modifier.weight(1f))
-                    SecondaryPill(onClick = { state.onDownload(model) }) { Text("Download") }
+                    SecondaryButton(onClick = { state.onDownload(model) }) { Text("Download") }
                 }
             }
             state.downloadErrors[model.file]?.let {

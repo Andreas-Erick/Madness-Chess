@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -44,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,7 +82,7 @@ fun PuzzleListScreen(
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.statusBarsPadding().padding(top = 8.dp, bottom = 8.dp).widthIn(max = 640.dp)) {
-                    RoundIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack)
+                    ToolButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack)
                     Spacer(Modifier.size(20.dp))
                     Text("Puzzles", style = MaterialTheme.typography.headlineLarge)
                     Text(
@@ -94,7 +94,7 @@ fun PuzzleListScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         LinearProgressIndicator(
                             progress = { if (puzzles.isEmpty()) 0f else solvedCount / puzzles.size.toFloat() },
-                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)),
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(1.dp)),
                             color = Palette.accent,
                             trackColor = Palette.floorBand,
                             drawStopIndicator = {},
@@ -146,7 +146,7 @@ fun PuzzleListScreen(
 /** Makes a new puzzle, once every built-in one is solved. */
 @Composable
 private fun GenerateCard(builtInLeft: Int, canGenerate: Boolean, generating: Boolean, failed: Boolean, onGenerate: () -> Unit, modifier: Modifier = Modifier) {
-    SlabCard(modifier) {
+    PlainCard(modifier) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("New puzzles", style = MaterialTheme.typography.titleMedium)
             Text(
@@ -158,9 +158,9 @@ private fun GenerateCard(builtInLeft: Int, canGenerate: Boolean, generating: Boo
                 style = MaterialTheme.typography.bodySmall,
                 color = Palette.inkSoft,
             )
-            PrimaryPill(onClick = onGenerate, enabled = canGenerate && !generating, modifier = Modifier.fillMaxWidth()) {
+            PrimaryButton(onClick = onGenerate, enabled = canGenerate && !generating, modifier = Modifier.fillMaxWidth()) {
                 if (generating) {
-                    Hourglass(size = 16.dp, color = Palette.onAccent)
+                    Spiral(size = 16.dp, color = Palette.onAccent)
                     Spacer(Modifier.width(10.dp))
                     Text("Making a puzzle…")
                 } else {
@@ -184,7 +184,7 @@ private fun AiPuzzleCard(
 ) {
     var theme by rememberSaveable { mutableStateOf("") }
     val focusManager = LocalFocusManager.current
-    SlabCard(modifier) {
+    PlainCard(modifier) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Puzzles by AI", style = MaterialTheme.typography.titleMedium)
             if (aiName == null) {
@@ -193,7 +193,7 @@ private fun AiPuzzleCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = Palette.inkSoft,
                 )
-                SecondaryPill(onClick = onAiSettings, modifier = Modifier.fillMaxWidth()) { Text("Set up an AI opponent") }
+                SecondaryButton(onClick = onAiSettings, modifier = Modifier.fillMaxWidth()) { Text("Set up an AI opponent") }
                 return@Column
             }
             Text(
@@ -216,9 +216,9 @@ private fun AiPuzzleCard(
                 }),
                 modifier = Modifier.fillMaxWidth(),
             )
-            PrimaryPill(onClick = { onDesign(theme.ifBlank { null }) }, enabled = designing == null, modifier = Modifier.fillMaxWidth()) {
+            PrimaryButton(onClick = { onDesign(theme.ifBlank { null }) }, enabled = designing == null, modifier = Modifier.fillMaxWidth()) {
                 if (designing != null) {
-                    Hourglass(size = 16.dp, color = Palette.onAccent)
+                    Spiral(size = 16.dp, color = Palette.onAccent)
                     Spacer(Modifier.width(10.dp))
                     Text("Designing…")
                 } else {
@@ -227,7 +227,7 @@ private fun AiPuzzleCard(
             }
             designing?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = Palette.inkSoft)
-                SecondaryPill(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Stop") }
+                SecondaryButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Stop") }
             }
         }
     }
@@ -241,31 +241,21 @@ private fun PuzzleCard(number: Int, puzzle: Puzzle, solved: Boolean, next: Boole
         start.boardAt(l, t)!! to start.timelines.size
     }
     Box {
-        Box(
-            Modifier
-                .matchParentSize()
-                .padding(start = 5.dp, top = 6.dp)
-                .background(Palette.slab, MaterialTheme.shapes.large),
-        )
         Surface(
             onClick = onClick,
-            modifier = Modifier.padding(end = 5.dp, bottom = 6.dp).fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().shadow(3.dp, MaterialTheme.shapes.large),
             shape = MaterialTheme.shapes.large,
             color = Palette.card,
             border = BorderStroke(
-                if (solved || next) 2.dp else 1.dp,
-                when {
-                    solved -> Palette.gold
-                    next -> Palette.accent
-                    else -> Palette.presentEdge
-                },
+                if (next) 2.dp else 1.dp,
+                if (next) Palette.accent else Palette.cardEdge,
             ),
         ) {
             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
                         .size(92.dp)
-                        .background(Palette.whiteBoardFrame, RoundedCornerShape(6.dp))
+                        .background(Palette.whiteBoardFrame, RoundedCornerShape(2.dp))
                         .padding(4.dp),
                 ) {
                     BoardPreview(preview.first, Modifier.fillMaxSize())
@@ -284,10 +274,10 @@ private fun PuzzleCard(number: Int, puzzle: Puzzle, solved: Boolean, next: Boole
                 }
                 if (solved) {
                     Box(
-                        Modifier.size(30.dp).background(Palette.gold, CircleShape),
+                        Modifier.size(30.dp).background(Palette.accent, MaterialTheme.shapes.small),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Filled.Check, "Solved", tint = Palette.onGold, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Check, "Solved", tint = Palette.onAccent, modifier = Modifier.size(18.dp))
                     }
                 }
             }

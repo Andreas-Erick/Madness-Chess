@@ -2,6 +2,9 @@ package com.andreaserick.multiversechess
 
 import android.content.ComponentCallbacks2
 import android.content.Intent
+import android.content.res.Configuration
+import android.content.res.Resources
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -40,6 +43,7 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.zIndex
@@ -57,6 +61,7 @@ import com.andreaserick.multiversechess.ui.LobbyScreen
 import com.andreaserick.multiversechess.ui.LocalReducedMotion
 import com.andreaserick.multiversechess.ui.MenuScreen
 import com.andreaserick.multiversechess.ui.MultiverseChessTheme
+import com.andreaserick.multiversechess.ui.Appearance
 import com.andreaserick.multiversechess.ui.Palette
 import com.andreaserick.multiversechess.ui.PuzzleListScreen
 import com.andreaserick.multiversechess.ui.portal
@@ -83,16 +88,40 @@ class MainActivity : ComponentActivity() {
             },
         )
         if (savedInstanceState == null) openInvitation(intent)
-        // The app is always dark, so system bar icons are always light.
-        val bars = SystemBarStyle.dark(Palette.background.copy(alpha = 0f).toArgb())
-        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+        val systemDark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        Palette.dark = viewModel.appearance.isDark(systemDark)
+        drawBehindSystemBars(Palette.dark)
         setContent {
+            // Light or dark as the player chose, and always dark in the Inferno.
+            Palette.dark = viewModel.appearance.isDark(systemDark)
+            val dark = Palette.background.luminance() < 0.5f
+            LaunchedEffect(dark) { drawBehindSystemBars(dark) }
+            LaunchedEffect(viewModel.appearance) { openIn(viewModel.appearance) }
             MultiverseChessTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     MultiverseChessApp(viewModel = viewModel)
                 }
             }
         }
+    }
+
+    /** Has Android open the app in this appearance from now on, so a dark app doesn't start with a pale flash. */
+    private fun openIn(appearance: Appearance) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        splashScreen.setSplashScreenTheme(
+            when (appearance) {
+                Appearance.SYSTEM -> Resources.ID_NULL
+                Appearance.LIGHT -> R.style.Theme_MultiverseChess_Light
+                Appearance.DARK -> R.style.Theme_MultiverseChess_Dark
+            },
+        )
+    }
+
+    /** Transparent system bars, with icons that show up on a [dark] or light screen. */
+    private fun drawBehindSystemBars(dark: Boolean) {
+        val clear = Color.Transparent.toArgb()
+        val bars = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, Color.Black.copy(alpha = 0.5f).toArgb())
+        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -346,6 +375,8 @@ private fun Screen(screen: Screen, viewModel: GameViewModel, modifier: Modifier)
             playerName = viewModel.playerName,
             aiName = viewModel.ai.model?.name,
             onAiSettings = viewModel::openAiSettings,
+            appearance = viewModel.appearance,
+            onAppearance = viewModel::chooseAppearance,
             onInvite = viewModel::inviteFriend,
             onJoin = viewModel::joinFriend,
             modifier = modifier,

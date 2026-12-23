@@ -1,4 +1,4 @@
-// Pure protocol validation, code generation and HTML rendering for the Divine Gambit relay.
+// Pure protocol validation, code generation and HTML rendering for the Madness Chess relay.
 // Kept free of Cloudflare runtime imports so automated Node tests can exercise every boundary directly.
 
 export const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -134,25 +134,27 @@ export function invitationPage(url, code, invitation, env) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Divine Gambit invitation</title>
+<title>Madness Chess invitation</title>
 <style>
   :root { color-scheme: light; }
-  body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; background: #f3eee4;
-         color: #2b2238; font: 17px/1.5 Georgia, "Times New Roman", serif; overflow-x: clip; }
-  main { max-width: 360px; padding: 32px 20px; text-align: center; }
-  h1 { font-weight: normal; font-size: 32px; margin: 0; }
-  .sub { letter-spacing: 0.5em; color: #6d4c9f; margin: 0 0 24px; }
+  body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; color: #2e2a38;
+         background: conic-gradient(#d7d2e0 25%, #e4e1ea 0 50%, #d7d2e0 0 75%, #e4e1ea 0) 50% 0 / 104px 104px;
+         font: 17px/1.5 system-ui, sans-serif; overflow-x: clip; }
+  main { box-sizing: border-box; width: min(360px, 100% - 32px); margin: 32px 0; padding: 32px 20px; text-align: center;
+         background: #f3f1f6; border-radius: 6px; box-shadow: 0 8px 24px #2e2a3826; }
+  h1 { font: 900 38px/1 "Arial Black", system-ui, sans-serif; letter-spacing: -0.02em; margin: 0; }
+  .sub { font-weight: 900; letter-spacing: 0.45em; margin: 6px 0 24px 0.45em; }
   .code { font: 600 30px/1 ui-monospace, monospace; font-variant-numeric: tabular-nums; letter-spacing: 0.15em; margin: 8px 0 24px; }
-  a.button { display: block; padding: 14px 20px; border-radius: 999px; text-decoration: none;
-             margin: 10px 0; background: #6d4c9f; color: #fff; }
-  a.secondary { background: #fffaf2; color: #2b2238; border: 1.5px solid #2b2238aa; }
-  p.small { font-size: 14px; color: #5f566b; }
+  a.button { display: block; padding: 13px 20px; border: 1.5px solid #4b455a; border-radius: 4px; text-decoration: none;
+             font-weight: 600; margin: 10px 0; background: #4b455a; color: #f6f4f9; }
+  a.secondary { background: #f3f1f6; color: #2e2a38; }
+  p.small { font-size: 14px; color: #5c5769; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Divine</h1>
-  <p class="sub">GAMBIT</p>
+  <h1>MADNESS</h1>
+  <p class="sub">CHESS</p>
   <p>${
     !invitation
       ? "There's no game with this code. It may have expired: ask for a new invitation."
@@ -163,7 +165,7 @@ export function invitationPage(url, code, invitation, env) {
   <div class="code">${escapeHtml(code.slice(0, 5))}-${escapeHtml(code.slice(5))}</div>
   <a class="button" href="${escapeHtml(intent)}">Open in the app</a>
   <a class="button secondary" href="${escapeHtml(downloadUrl)}" rel="noopener noreferrer">Download the app</a>
-  <p class="small">Or open Divine Gambit, choose <b>Join a friend</b> and enter the code.</p>
+  <p class="small">Or open Madness Chess, choose <b>Join a friend</b> and enter the code.</p>
 </main>
 </body>
 </html>`;

@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -282,7 +281,8 @@ fun GameScreen(
             camera.coveredCornerWidth = if (docked) cardWidth + cardMargin + coveredGap else 0f
         }
         LaunchedEffect(docked) { reportCovered() }
-        MultiverseView(session, camera, onTap, Modifier.fillMaxSize(), slice)
+        val floor = remember(session.mode) { FloorPattern(session.mode.inferno, session.mode.quantum) }
+        MultiverseView(session, camera, onTap, Modifier.fillMaxSize(), slice, backdrop = { floor.draw(this) })
 
         // Top: back, title and tools, floating over the multiverse on a band of the background that
         // fades out, so boards passing underneath don't run through the title.
@@ -304,7 +304,7 @@ fun GameScreen(
                 .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 28.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RoundIconButton(
+            ToolButton(
                 Icons.AutoMirrored.Filled.ArrowBack,
                 when {
                     puzzle != null -> "Back to the puzzles"
@@ -316,32 +316,35 @@ fun GameScreen(
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    puzzle?.title ?: session.mode.variant.displayName.let { if (it == "Standard") "Divine Gambit" else it },
+                    puzzle?.title ?: session.mode.variant.displayName.let { if (it == "Standard") "Madness Chess" else it },
                     style = MaterialTheme.typography.titleLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    when (session.mode.kind) {
-                        GameKind.PUZZLE -> "Puzzle · checkmate in one turn"
-                        GameKind.ONLINE -> online?.let { "Online · ${it.nameOf(it.ticket.side)} vs ${it.opponentName}" } ?: "Online"
-                        GameKind.COMPUTER, GameKind.AI -> "vs ${aiName ?: "computer"}"
-                        GameKind.PASS_AND_PLAY -> "Pass and play"
-                    } + ruleNames(session.mode.inferno, session.mode.quantum),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Palette.inkSoft,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (puzzle == null) MadnessSquares(session.mode, square = 9.dp)
+                    Text(
+                        when (session.mode.kind) {
+                            GameKind.PUZZLE -> "Puzzle · checkmate in one turn"
+                            GameKind.ONLINE -> online?.let { "Online · ${it.nameOf(it.ticket.side)} vs ${it.opponentName}" } ?: "Online"
+                            GameKind.COMPUTER, GameKind.AI -> "vs ${aiName ?: "computer"}"
+                            GameKind.PASS_AND_PLAY -> "Pass and play"
+                        } + ruleNames(session.mode.inferno, session.mode.quantum),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Palette.inkSoft,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             if (puzzle != null) {
-                RoundIconButton(Icons.Filled.Refresh, "Restart puzzle", onRestartPuzzle, enabled = !thinking)
+                ToolButton(Icons.Filled.Refresh, "Restart puzzle", onRestartPuzzle, enabled = !thinking)
                 Spacer(Modifier.width(8.dp))
             }
-            RoundIconButton(Icons.Filled.Info, "How to play", { showRules = true })
+            ToolButton(Icons.Filled.Info, "How to play", { showRules = true })
             Spacer(Modifier.width(8.dp))
             Box {
-                RoundIconButton(Icons.Filled.MoreVert, "More", { showMenu = true })
+                ToolButton(Icons.Filled.MoreVert, "More", { showMenu = true })
                 DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                     if (puzzle != null) {
                         DropdownMenuItem(text = { Text("Hint") }, onClick = { showMenu = false; showHint = true })
@@ -417,7 +420,7 @@ fun GameScreen(
             contentAlignment = if (docked) Alignment.BottomEnd else Alignment.BottomCenter,
         ) {
             // The news scrolls, and the turn's buttons stay in reach.
-            SlabCard(Modifier.widthIn(max = if (docked) 460.dp else 560.dp).fillMaxWidth().onSizeChanged {
+            PlainCard(Modifier.widthIn(max = if (docked) 460.dp else 560.dp).fillMaxWidth().onSizeChanged {
                 cardWidth = it.width
                 reportCovered()
             }.heightIn(max = cardMaxHeight)) {
@@ -430,7 +433,7 @@ fun GameScreen(
                         if (tips && !thinking && !sending) tip(session)?.let { TipLine(it, onHideTips) }
                         online?.let { OnlineNote(it, session) }
                         LingeringText(infernoNotice) {
-                            Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Palette.gold)
+                            Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Palette.infernoText)
                         }
                         if (session.mode.inferno && ongoing) {
                             InfernoBar(infernoSouls, hellClosed, onInfernoPlaced) {
@@ -450,9 +453,9 @@ fun GameScreen(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        SecondaryPill(onClick = onUndo, enabled = session.previous != null && !sending) { Text("Undo") }
-                        SecondaryPill(onClick = ::showPresent) { Text("Present") }
-                        PrimaryPill(
+                        SecondaryButton(onClick = onUndo, enabled = session.previous != null && !sending) { Text("Undo") }
+                        SecondaryButton(onClick = ::showPresent) { Text("Present") }
+                        PrimaryButton(
                             onClick = onSubmit,
                             // After the game, End turn explains why the moves tried can't be played.
                             enabled = canEndTurn,
@@ -570,11 +573,11 @@ fun GameScreen(
             },
             dismissButton = { TextButton(onClick = { dismissedOutcome = outcome }) { Text("View board") } },
             icon = {
-                Box(Modifier.size(52.dp).background(if (won) Palette.gold else Palette.inkSoft, CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(52.dp).background(if (won) Palette.accent else Palette.inkSoft, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
                     Icon(
                         if (won) Icons.Filled.Check else Icons.Filled.Close,
                         contentDescription = null,
-                        tint = Palette.onGold,
+                        tint = Palette.onAccent,
                         modifier = Modifier.size(30.dp),
                     )
                 }
@@ -599,7 +602,7 @@ private fun StatusLine(session: GameSession, thinking: Boolean, online: OnlineSt
     val side = state.sideToMove
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (thinking) {
-            Hourglass(size = 16.dp)
+            Spiral(size = 16.dp)
         } else {
             SideDisc(side)
         }
@@ -633,7 +636,7 @@ private fun StatusLine(session: GameSession, thinking: Boolean, online: OnlineSt
                 fontWeight = FontWeight.Bold,
                 color = Palette.onThreat,
                 modifier = Modifier
-                    .background(Palette.threat, RoundedCornerShape(50))
+                    .background(Palette.threat, RoundedCornerShape(3.dp))
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             )
         }
@@ -658,11 +661,11 @@ private fun tip(session: GameSession): String? {
             "Done here. Tap End turn to let the other side play."
         state.turnMoves.isNotEmpty() && boards == 0 -> null
         state.turnMoves.isNotEmpty() ->
-            if (boards == 1) "One more board with a gold ring needs a move." else "$boards more boards with a gold ring need a move."
+            if (boards == 1) "One more board with a chequered ring needs a move." else "$boards more boards with a chequered ring need a move."
         Notation.turnNumber(state.present) >= 3 && state.timelines.size == 1 ->
             "Pieces can also move back to an earlier board. That starts a new timeline, a row of its own."
         state.timelines.size > 1 ->
-            "Each row is a timeline. Move on every board with a gold ring, then End turn."
+            "Each row is a timeline. Move on every board with a chequered ring, then End turn."
         else -> "Tap one of your pieces to see where it can go."
     }
 }
@@ -698,7 +701,7 @@ private const val SCROLL_BURNS_MILLIS = 1_600L
 private fun InfernoBar(souls: List<WaitingSoul>, closed: String?, onPlaced: (Offset) -> Unit, onEnter: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(FlameIcon, contentDescription = null, tint = Palette.flame, modifier = Modifier.size(22.dp))
+        Icon(FlameIcon, contentDescription = null, tint = Palette.infernoText, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -718,7 +721,7 @@ private fun InfernoBar(souls: List<WaitingSoul>, closed: String?, onPlaced: (Off
             )
         }
         Spacer(Modifier.width(10.dp))
-        PrimaryPill(
+        PrimaryButton(
             onClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 onEnter()
@@ -759,7 +762,7 @@ private fun QuantumBar(session: GameSession, onToggleSplit: () -> Unit) {
             )
         }
         Spacer(Modifier.width(10.dp))
-        SecondaryPill(onClick = onToggleSplit, enabled = splitting != null || session.canSplit) { Text(if (splitting == null) "Split" else "Cancel") }
+        SecondaryButton(onClick = onToggleSplit, enabled = splitting != null || session.canSplit) { Text(if (splitting == null) "Split" else "Cancel") }
     }
 }
 

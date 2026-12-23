@@ -29,6 +29,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -443,7 +444,7 @@ private class TimelineRail {
 
 /**
  * Chips naming timelines whose own label is out of sight (scrolled off to the left, or too small
- * to read), pinned to the left edge in screen space. Tapping one frames that timeline. A gold ring
+ * to read), pinned to the left edge in screen space. Tapping one frames that timeline. A violet ring
  * means the timeline must be played, a red one that it's in [checked].
  */
 private fun DrawScope.drawTimelineRail(
@@ -483,10 +484,10 @@ private fun DrawScope.drawTimelineRail(
         if (top < lastBottom + 8.dp.toPx()) continue
         lastBottom = top + chipSize.height
         val chip = Rect(Offset(margin, top), chipSize)
-        val radius = CornerRadius(chipSize.height / 2)
+        val radius = CornerRadius(4.dp.toPx())
         val ring = when (l) {
             in checked -> Palette.threat
-            in mandatory -> Palette.gold
+            in mandatory -> Palette.must
             else -> null
         }
         drawRoundRect(Palette.slab, chip.topLeft + Offset(2.dp.toPx(), 3.dp.toPx()), chipSize, radius)
@@ -508,14 +509,14 @@ internal class LabelStyles(density: Density) {
     /** The system's text size, up to half again as large, since these labels share the board's space. */
     private val textScale = density.fontScale.coerceIn(1f, 1.5f)
     val caption = with(density) {
-        TextStyle(color = Palette.inkSoft, fontSize = (Layout.SQ * 0.42f * textScale).toSp(), fontFamily = SerifFamily, fontWeight = FontWeight.SemiBold)
+        TextStyle(color = Palette.inkSoft, fontSize = (Layout.SQ * 0.42f * textScale).toSp(), fontFamily = TextFamily, fontWeight = FontWeight.SemiBold)
     }
     val timeline = with(density) {
-        TextStyle(color = Palette.ink, fontSize = (Layout.SQ * 0.75f * textScale).toSp(), fontFamily = SerifFamily, fontWeight = FontWeight.Bold)
+        TextStyle(color = Palette.ink, fontSize = (Layout.SQ * 0.75f * textScale).toSp(), fontFamily = TextFamily, fontWeight = FontWeight.Bold)
     }
 
     /** For the timeline chips pinned to the screen's edge, so in screen units. */
-    val rail = TextStyle(fontSize = 13.sp, fontFamily = SerifFamily, fontWeight = FontWeight.Bold)
+    val rail = TextStyle(fontSize = 13.sp, fontFamily = TextFamily, fontWeight = FontWeight.Bold)
 }
 
 /**
@@ -540,7 +541,7 @@ internal fun measurePieceGlyphs(textMeasurer: TextMeasurer, density: Density): M
     val letterStyle = TextStyle(
         fontSize = with(density) { (Layout.SQ * 0.46f).toSp() },
         fontWeight = FontWeight.Bold,
-        fontFamily = SerifFamily,
+        fontFamily = TextFamily,
     )
     val half = textMeasurer.measure("½", letterStyle.copy(fontSize = with(density) { (Layout.SQ * 0.34f).toSp() }))
     return PieceType.entries.associateWith { type ->
@@ -619,7 +620,7 @@ private fun DrawScope.drawMultiverse(
         }
     }
 
-    // A teal arrow on the present, beyond the edge where the side to move's next timeline would
+    // An arrow on the present, beyond the edge where the side to move's next timeline would
     // appear, when that timeline would be active (and so could move the present).
     val nextTimeline = if (side == Side.WHITE) state.whiteTimelines + 1 else -(state.blackTimelines + 1)
     if (ongoing && !history && !state.atTimelineLimit(side) && state.isActive(nextTimeline)) {
@@ -678,7 +679,7 @@ private fun DrawScope.drawMultiverse(
             session.returned?.takeIf { it.l == timeline.index && it.t == t && !tiny }?.let { pos ->
                 val corner = Layout.squareTopLeft(pos, columns) + Offset(Layout.SQ * 0.8f, Layout.SQ * 0.2f)
                 drawCircle(Palette.slab, Layout.SQ * 0.14f, corner)
-                drawCircle(Palette.gold, Layout.SQ * 0.1f, corner)
+                drawCircle(Palette.inferno, Layout.SQ * 0.1f, corner)
             }
             for (pos in targetSquares) {
                 if (pos.l != timeline.index || pos.t != t) continue
@@ -830,8 +831,8 @@ private fun DrawScope.drawTimelineRibbon(
 }
 
 /**
- * The frame around a board. Its colour says whose move the board is (pale White, near-black Black).
- * Boards that can be played now sit on a raised card, ringed in gold if they must be played.
+ * The frame around a board. Its colour says whose move the board is (pale White, dark Black).
+ * Boards that can be played now sit on a raised card, with a chequered ring if they must be played.
  */
 private fun DrawScope.drawBoardCard(rect: Rect, toMove: Side, playable: Boolean, must: Boolean) {
     val frame = Layout.SQ * 0.32f
@@ -839,17 +840,12 @@ private fun DrawScope.drawBoardCard(rect: Rect, toMove: Side, playable: Boolean,
     if (playable) {
         val pad = Layout.SQ * 0.75f
         val card = rect.inflate(pad)
-        val radius = CornerRadius(Layout.SQ * 0.7f)
+        val radius = CornerRadius(Layout.SQ * 0.2f)
         drawRoundRect(Palette.slab, card.topLeft + Layout.SLAB, card.size, radius)
         drawRoundRect(Palette.card, card.topLeft, card.size, radius)
-        val ring = if (must) Palette.gold else Palette.presentEdge
-        drawRoundRect(
-            ring,
-            card.topLeft + Offset(Layout.SQ * 0.12f, Layout.SQ * 0.12f),
-            Size(card.width - Layout.SQ * 0.24f, card.height - Layout.SQ * 0.24f),
-            CornerRadius(Layout.SQ * 0.6f),
-            style = Stroke(width = Layout.SQ * if (must) 0.22f else 0.1f),
-        )
+        val ring = card.deflate(Layout.SQ * 0.13f)
+        drawRect(if (must) Palette.must else Palette.presentEdge, ring.topLeft, ring.size, style = Stroke(width = Layout.SQ * if (must) 0.26f else 0.1f))
+        if (must) drawRect(Palette.mustCheck, ring.topLeft, ring.size, style = RING_CHECKS)
         drawRect(frameColor, rect.topLeft - Offset(frame, frame), Size(rect.width + 2 * frame, rect.height + 2 * frame))
     } else {
         val outer = rect.inflate(frame)
@@ -857,6 +853,12 @@ private fun DrawScope.drawBoardCard(rect: Rect, toMove: Side, playable: Boolean,
         drawRect(frameColor, outer.topLeft, outer.size)
     }
 }
+
+/** The checks in the ring around a board that must be played. */
+private val RING_CHECKS = Stroke(
+    width = Layout.SQ * 0.14f,
+    pathEffect = PathEffect.dashPathEffect(floatArrayOf(Layout.SQ * 0.26f, Layout.SQ * 0.26f)),
+)
 
 /**
  * Squares and pieces of [board] with its top-left corner at [topLeft], in world units. Unless
@@ -890,7 +892,7 @@ internal fun DrawScope.drawBoard(
             if (piece.isHalf) {
                 val corner = center + Offset(Layout.SQ * 0.3f, Layout.SQ * 0.28f)
                 drawCircle(Palette.travelArrow, Layout.SQ * 0.2f, corner)
-                drawText(glyph.half, color = Palette.pieceDark, topLeft = corner - Offset(glyph.half.size.width / 2f, glyph.half.size.height / 2f))
+                drawText(glyph.half, color = Palette.onTravelArrow, topLeft = corner - Offset(glyph.half.size.width / 2f, glyph.half.size.height / 2f))
             }
         } else {
             // Too small to read a glyph: a disc in the piece's colour keeps the position legible.
@@ -905,7 +907,7 @@ private const val HALF_ALPHA = 0.5f
 
 private fun DrawScope.drawPiece(glyph: PieceGlyph, side: Side, center: Offset, alpha: Float) {
     fun TextLayoutResult.topLeft() = center - Offset(size.width / 2f, size.height / 2f)
-    val pale = Color(0xFFF4EFE4)
+    val pale = Color(0xFFF4F1FA)
     val fill = (if (side == Side.WHITE) Color.White else Palette.pieceDark).copy(alpha = alpha)
     val outline = (if (side == Side.WHITE) Palette.pieceDark else pale).copy(alpha = alpha)
     if (glyph.outline == null) {
