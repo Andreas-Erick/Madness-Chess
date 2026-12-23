@@ -1,22 +1,26 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.png">
-    <img src="docs/brand/logo-light.png" width="296" alt="Divine Gambit: the app icon, a pawn shaped like an hourglass, gold above and burning below, under a halo">
+    <img src="docs/brand/logo-light.png" width="420" alt="Madness Chess: a queen's crown swept round by a red spiral, beside the name, whose letters squeeze together in the middle">
   </picture>
 </p>
 
-# Divine Gambit (Android)
+# Madness Chess (Android)
 
 [![CI](https://github.com/Andreas-Erick/Divine-Gambit/actions/workflows/ci.yml/badge.svg)](https://github.com/Andreas-Erick/Divine-Gambit/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-e8c77a.svg)](LICENSE)
-[![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-2fa79a.svg)](app/build.gradle.kts)
-[![Kotlin & Compose](https://img.shields.io/badge/Kotlin%202.4-Jetpack%20Compose-6e7fa6.svg)](gradle/libs.versions.toml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-7253c9.svg)](LICENSE)
+[![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-5c5769.svg)](app/build.gradle.kts)
+[![Kotlin & Compose](https://img.shields.io/badge/Kotlin%202.4-Jetpack%20Compose-d9583c.svg)](gradle/libs.versions.toml)
 
 Chess with time travel and parallel timelines, for Android phones and tablets. Send a knight two
 turns into the past and the timeline splits; play both futures at once; protect your kings in the
 present *and* the past. Play the computer, a friend on the same device, or a friend on their own,
 anywhere. And
-if you dare, play with the Inferno, where taken pieces can be won back.
+if that's too sane, make it madder: the Inferno, where taken pieces can be won back, and Quantum,
+where a piece can be in two places at once.
+
+When the queen got her modern move around 1500, Italians called the new game *scacchi alla rabiosa*,
+chess of the maddened queen. She has since discovered time travel.
 
 **[Download the latest APK](https://github.com/Andreas-Erick/Divine-Gambit/releases/latest)**
 
@@ -25,8 +29,8 @@ affiliated with or endorsed by the original game's developers, and it uses none 
 game's code or assets.
 
 <p align="center">
-  <img src="docs/screenshots/menu.png" width="250" alt="Main menu: Divine Gambit under the rings of the heavens, a teal timeline branching below the card and a red warmth rising from the bottom, with Singleplayer in gold, Multiplayer and Puzzles">
-  <img src="docs/screenshots/time-travel.png" width="250" alt="A knight's jump one turn back in time, drawn as an arrow into the past of timeline 0, which branches timeline +1; White can now submit">
+  <img src="docs/screenshots/menu.png" width="250" alt="Singleplayer in the menu with both modes on: Madness 3, Raving mad. The title's letters have come loose, and the faint chessboard behind the card is wound into a whirlpool with red and violet squares">
+  <img src="docs/screenshots/time-travel.png" width="250" alt="The whole multiverse after a knight's jump one turn back in time, drawn as an arrow into the past of timeline 0, which branches timeline +1; White can now submit">
   <img src="docs/screenshots/overview.png" width="250" alt="Overview of a game with three timelines, -1, 0 and +1, after Black's knight answered with a jump of its own">
 </p>
 
@@ -36,6 +40,7 @@ game's code or assets.
 * [Installing](#installing)
 * [On a tablet](#on-a-tablet)
 * [How to play](#how-to-play)
+* [Madness](#madness)
 * [Playing a friend online](#playing-a-friend-online)
 * [AI opponent](#ai-opponent)
 * [The Inferno](#the-inferno)
@@ -51,11 +56,11 @@ game's code or assets.
 ## Features
 
 * **The whole multiverse on one canvas.** Every board of every timeline, laid out like a board
-  game on a night-blue table: teal ribbons carry each timeline forward, a lighter column marks the
+  game on a table: wide ribbons carry each timeline forward, a lighter column marks the
   present, and the boards you can play sit on raised cards.
 * **Built for finding your way.** Pinch, drag and fling around freely; tap a timeline to frame it,
   tap a distant board to zoom in on it, or jump to the whole multiverse or back to the present with
-  one button. Chips on the screen's edge name the timelines that are out of view, and turn gold
+  one button. Chips on the screen's edge name the timelines that are out of view, and turn violet
   when you still have to move there.
 * **Full four-dimensional movement** for every piece, including castling, en passant, double steps
   across timelines and promotion, plus five fairy-piece variants.
@@ -68,15 +73,24 @@ game's code or assets.
 * **Six puzzles** that teach the core ideas, each checked by an exhaustive solver, **new puzzles
   generated on your phone** once you've solved them all, and **puzzles designed by your AI**, checked
   the same way.
-* **The Inferno**, an optional rule: taken pieces go to the Inferno, and you win them back by
+* **Three levels of madness:** each mode you switch on makes the game, and the way it looks, one
+  level madder.
+* **The Inferno**, a mode: taken pieces go to the Inferno, and you win them back by
   solving puzzles there while the game goes on.
-* **Quantum**, another optional rule: a piece can split and stand in two places at once, until
+* **Quantum**, another mode: a piece can split and stand in two places at once, until
   someone finds out where it really is.
+* **Light or dark,** in soft colours that are easy on the eyes, or the same as your device: choose
+  under **Appearance** in the menu.
 * **Phones and tablets, held either way.** On a tablet held sideways the menu sits beside its
   title and the turn controls move to the corner under your thumb; a keyboard, mouse or trackpad
   works too.
 * **Nothing gets lost:** your game is saved as you play, **Continue game** picks it up after the app
   is closed, and an online game waits for both of you to come back.
+
+<p align="center">
+  <img src="docs/screenshots/menu-dark.png" width="250" alt="The menu in the dark appearance: a pale title and lilac buttons on a soft, dark violet grey">
+  <img src="docs/screenshots/game-dark.png" width="250" alt="A game with Quantum in the dark appearance">
+</p>
 
 ## Installing
 
@@ -91,11 +105,11 @@ Online play needs an internet connection; everything else works offline.
 ## On a tablet
 
 <p align="center">
-  <img src="docs/screenshots/tablet-menu.png" width="400" alt="The menu on a tablet held sideways: Divine Gambit under the rings of the heavens on the left, the menu card with Singleplayer in gold on the right, a teal timeline branching beneath both">
-  <img src="docs/screenshots/tablet-game.png" width="400" alt="Puzzle Crossing over on a tablet held sideways: two timelines of five boards each, the two present boards ringed in gold, and the turn card in the bottom right corner">
+  <img src="docs/screenshots/tablet-menu.png" width="400" alt="The menu on a tablet held sideways: the title on the left with the board bending below it, the menu card on the right">
+  <img src="docs/screenshots/tablet-game.png" width="400" alt="Puzzle Crossing over on a tablet held sideways: timeline 0 with five boards and timeline -1 branching above it, the two present boards in violet chequered rings, and the turn card in the bottom right corner">
 </p>
 <p align="center">
-  <img src="docs/screenshots/tablet-inferno.png" width="400" alt="The Inferno on a tablet held sideways: boards of ash and brick over glowing ridges, a row of flames along the bottom, the clock and the waiting pawn beside the title, and the trial card in the bottom right corner">
+  <img src="docs/screenshots/tablet-inferno.png" width="400" alt="The Inferno on a tablet held sideways: a board of ash and red over glowing ridges, a row of flames along the bottom, the clock and the waiting pawn beside the title, and the trial card in the bottom right corner">
   <img src="docs/screenshots/tablet-puzzles.png" width="400" alt="The puzzle list on a tablet held sideways: six puzzles in three columns, with the New puzzles and Puzzles by AI cards side by side beneath them">
 </p>
 
@@ -106,7 +120,7 @@ Turning the tablet mid-game, or resizing the app beside another, keeps the board
 looking.
 
 With a keyboard, **Enter** ends your turn, **Ctrl+Z** takes back a move, **P** returns to the
-present, **Esc** puts a piece down, the arrows pan and **+** and **-** zoom; a gold ring shows which
+present, **Esc** puts a piece down, the arrows pan and **+** and **-** zoom; a blue ring shows which
 button Tab has reached. With a mouse, the wheel zooms around the pointer, and a sideways swipe on a
 trackpad (or Shift and the wheel) pans.
 
@@ -115,12 +129,12 @@ trackpad (or Shift and the wheel) pans.
 <p align="center">
   <img src="docs/screenshots/present.png" width="250" alt="The present: the first board of timeline +1, waiting for Black's move">
   <img src="docs/screenshots/puzzles.png" width="250" alt="The puzzle list with board previews">
-  <img src="docs/screenshots/puzzle.png" width="250" alt="Puzzle 'Crossing over': two timelines, both boards ringed in gold">
+  <img src="docs/screenshots/puzzle.png" width="250" alt="Puzzle 'Crossing over': two timelines, both boards in violet chequered rings">
 </p>
 
 * Each **row is a timeline**. L0 is the original; White's new timelines are numbered +1, +2… and
   drawn below, Black's −1, −2… above. Each **column is a half-move**, advancing to the right.
-* Tap one of your pieces on a raised board, then tap a green destination. Destinations can be on
+* Tap one of your pieces on a raised board, then tap a blue destination. Destinations can be on
   other boards: in the past, or on other timelines.
 * Pieces move through four dimensions: file, rank, **time** (one step = one full turn) and
   **timeline**.
@@ -141,10 +155,10 @@ trackpad (or Shift and the wheel) pans.
   them. A limit keeps the multiverse small enough for the game to reliably tell whether a position
   is checkmate.
 * A player may have at most **one more active timeline** than the opponent. Extra timelines are
-  dimmed: they can still be played, but they don't hold back the present. A **teal arrow** at
+  dimmed: they can still be played, but they don't hold back the present. An **arrow** at
   the end of the present means your next new timeline would be active.
 * **The present** is the earliest end of any active timeline. On your turn you must move on every
-  board in the present (gold ring), may move on your other raised boards, then tap **End turn**.
+  board in the present (chequered ring), may move on your other raised boards, then tap **End turn**.
   Branching a new active timeline into the past pulls the present back with it, which can end your
   obligation to play the other present boards.
 * You can't submit a turn that lets the opponent capture any of your royal pieces (kings, or royal
@@ -161,7 +175,7 @@ trackpad (or Shift and the wheel) pans.
 ### Reading the boards
 
 <p align="center">
-  <img src="docs/screenshots/legend.png" width="250" alt="Reading the boards in How to play: small drawings of a gold-ringed board, a thin-ringed board, White's and Black's frames and a faded board, each with its meaning">
+  <img src="docs/screenshots/legend.png" width="250" alt="Reading the boards in How to play: small drawings of a board in a violet chequered ring, a thin-ringed board, White's and Black's frames and a faded board, each with its meaning">
 </p>
 
 Along each timeline, boards take turns: one where White moves, then one where Black moves. A
@@ -170,16 +184,16 @@ colour.
 
 | What you see | What it means |
 | --- | --- |
-| Raised card, gold ring | Your turn on this board, and you must move here before you can submit. |
+| Raised card, violet chequered ring | Your turn on this board, and you must move here before you can submit. |
 | Raised card, thin ring | Your turn on this board; you may move here, but don't have to. |
 | Pale frame | White moves on this board. Flat boards are the past, or wait for the other player. |
-| Near-black frame | Black moves on this board. |
+| Dark frame | Black moves on this board. |
 | Faded board | While a piece is selected: a board it can't land on (your opponent's). Otherwise: a board on an inactive timeline. |
-| Teal squares | The selected piece, and where it can go: a dot for a move, a ring for a capture. They can be on other boards, in the past or on other timelines. |
-| Yellow squares | Where the last turn's moves started and ended. |
-| Lavender squares and arrow | A move through time or across timelines. |
+| Blue squares | The selected piece, and where it can go: a dot for a move, a ring for a capture. They can be on other boards, in the past or on other timelines. |
+| Green squares | Where the last turn's moves started and ended. |
+| Violet squares and arrow | A move through time or across timelines. |
 | Red squares and arrow, red **!** | A king that could be captured, the attacker, and the timeline the attack comes from. |
-| Gold or red timeline label | You still have to move on that timeline (gold), or a king is in danger there (red). |
+| Violet or red timeline label | You still have to move on that timeline (violet), or a king is in danger there (red). |
 
 How to play in the app shows each of these with a small drawing.
 
@@ -189,22 +203,37 @@ How to play in the app shows each of these with a small drawing.
 | --- | --- |
 | Drag, fling, pinch | Pan and zoom anywhere. |
 | Tap a timeline's ribbon or the space around its boards | Frame that timeline. |
-| Tap a timeline chip on the left edge | Frame that timeline (gold: you still have to move there). |
+| Tap a timeline chip on the left edge | Frame that timeline (violet: you still have to move there). |
 | Tap a board that's too small to play on | Zoom in on it. |
 | Corners button (top right) | Show the whole multiverse. |
 | **Present** | Back to the boards you have to play. |
 | Row-of-boards button | **History view**: only the selected piece's timeline, through time, with your opponent's boards hidden and the gaps they leave closed up, so each column is one full turn. |
 | Column-of-boards button | **Parallel view**: only the selected piece's moment, across every timeline. |
-| Hold any round button | Show what it does. |
+| Hold any button with an icon | Show what it does. |
 
 Without a piece selected, the History and Parallel views use the first board you have to play.
+
+## Madness
+
+Chess with time travel is mad enough to start with. Each mode you switch on under **Singleplayer** or
+**Multiplayer** adds one level:
+
+| Madness | Modes |
+| --- | --- |
+| 1: Strange | None: time travel and parallel timelines only |
+| 2: Unhinged | [The Inferno](#the-inferno) or [Quantum](#quantum) |
+| 3: Raving mad | Both |
+
+The menu shows it as you choose. The board behind it winds further into a whirlpool, with red squares
+for the Inferno and violet ones for Quantum, and the title comes apart. In a game, small squares
+under its name show the level.
 
 ## Playing a friend online
 
 <p align="center">
   <img src="docs/screenshots/online-invite.png" width="250" alt="Invite a friend: a game code, the link to send, and Share and Copy buttons">
   <img src="docs/screenshots/online-join.png" width="250" alt="Maria invites you to play: the friend's side and settings, and a field for their name">
-  <img src="docs/screenshots/online-game.png" width="250" alt="An online game between Andreas and Maria after a knight's jump back in time, waiting for Maria's turn">
+  <img src="docs/screenshots/online-game.png" width="250" alt="An online game between Andreas and Maria after both have moved a knight, with White to play">
 </p>
 
 1. In the menu, open **Multiplayer**, choose the variant and timeline limit, tap **Invite a friend**, enter your name and
@@ -234,9 +263,8 @@ claim a checkmate that isn't one.
 ## AI opponent
 
 <p align="center">
-  <img src="docs/screenshots/ai-settings.png" width="250" alt="AI opponent settings: Off, Gemini, a model on your computer or a model on this phone, with Qwen3 0.6B downloaded and chosen">
-  <img src="docs/screenshots/ai-game.png" width="250" alt="A game against Deepseek 14B, which comments on its move: Opening up the kingside with a pawn storm! Prepare for the fianchetto!">
-  <img src="docs/screenshots/ai-puzzles.png" width="250" alt="The puzzle list's Puzzles by AI card, with an optional theme and a button to ask Qwen3 0.6B for a puzzle">
+  <img src="docs/screenshots/ai-settings.png" width="250" alt="AI opponent settings: Off, Gemini, a model on your computer or a model on this device, with a model on the computer chosen">
+  <img src="docs/screenshots/ai-puzzles.png" width="250" alt="The puzzle list's Puzzles by AI card, with an optional theme and a button to ask Qwen3 8B for a puzzle">
 </p>
 
 **AI opponent** (at the bottom of the menu) connects a language model, in one of three ways:
@@ -275,7 +303,7 @@ are better at it.
 
 <p align="center">
   <img src="docs/screenshots/inferno-board.png" width="250" alt="A pass and play game with the Inferno: Black's pawn has been taken, and the Inferno row under the board shows it with 0 of 1 trials and a Descend button">
-  <img src="docs/screenshots/inferno.png" width="250" alt="The Inferno: two boards of ash and brick over glowing ridges of rock and drifting smoke, the title glowing like a coal, a clock at 1:27 and the pawn waiting for its trial">
+  <img src="docs/screenshots/inferno.png" width="250" alt="The Inferno: a board of ash and red over glowing ridges of rock and drifting smoke, the title glowing like a coal, a clock at 1:27 and the pawn waiting for its trial">
 </p>
 
 Switch on **Inferno** under **Singleplayer** or **Multiplayer** in the menu before starting a game:
@@ -307,8 +335,8 @@ of you need version 1.6.0 or newer for a game with the Inferno.
 ## Quantum
 
 <p align="center">
-  <img src="docs/screenshots/quantum.png" width="250" alt="A pass and play game with Quantum: White's knight stands on a3 and c3 at once, both faint and marked with a lavender half sign, with Black's bishop on b4 attacking them">
-  <img src="docs/screenshots/quantum-measured.png" width="250" alt="After the bishop takes on c3: lavender rings spread from both squares, the knight stands whole on a3, and the card says White's knight wasn't on c3: it's on a3">
+  <img src="docs/screenshots/quantum.png" width="250" alt="A pass and play game with Quantum: White's knight stands on a3 and c3 at once, both faint and marked with a violet half sign, with Black's bishop on b4 attacking them">
+  <img src="docs/screenshots/quantum-measured.png" width="250" alt="After the bishop takes on c3: violet rings spread from both squares, the knight stands whole on a3, and the card says White's knight wasn't on c3: it's on a3">
 </p>
 
 Switch on **Quantum** under **Singleplayer** or **Multiplayer** before starting a game, with or
@@ -530,7 +558,7 @@ on your computer for debug builds, see [relay/README.md](relay/README.md).
 The code is released under the [MIT License](LICENSE). Also in the app, with their licenses in
 `app/src/main/assets/licenses/`:
 
-* the Lora typeface (SIL Open Font License);
+* the Anybody and Archivo typefaces (SIL Open Font License);
 * Google's [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM) runtime for on-device models
   (Apache License 2.0, with its third-party notices), and [OkHttp](https://square.github.io/okhttp/)
   (Apache License 2.0).

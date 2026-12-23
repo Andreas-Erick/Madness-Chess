@@ -297,38 +297,38 @@ private fun WaxSeal() {
     }
 }
 
-/** A wooden roller at the scroll's end, with knobs. */
+/** A charred roller at the scroll's end, with knobs. */
 @Composable
 private fun Roller(modifier: Modifier = Modifier) {
     Canvas(modifier.fillMaxWidth().height(22.dp)) {
         val knob = size.height * 0.62f
-        val wood = Brush.verticalGradient(listOf(Color(0xFF241005), Color(0xFF7A4520), Color(0xFF3B1C0A), Color(0xFF150802)))
+        val wood = Brush.verticalGradient(listOf(Color(0xFF170A0A), Color(0xFF5A2A24), Color(0xFF2E1210), Color(0xFF120606)))
         drawRoundRect(wood, Offset(knob, size.height * 0.12f), Size(size.width - knob * 2, size.height * 0.76f), CornerRadius(size.height * 0.38f))
         for (x in listOf(knob, size.width - knob)) {
-            drawCircle(Brush.radialGradient(listOf(Color(0xFF9A5B2C), Color(0xFF1C0A03)), Offset(x - 2.dp.toPx(), size.height / 2 - 2.dp.toPx()), knob), knob, Offset(x, size.height / 2))
+            drawCircle(Brush.radialGradient(listOf(Color(0xFF8A3F34), Color(0xFF1A0808)), Offset(x - 2.dp.toPx(), size.height / 2 - 2.dp.toPx()), knob), knob, Offset(x, size.height / 2))
         }
     }
 }
 
 /**
- * Old parchment: yellowed, darker toward its edges, stained, and singed along both sides, where
+ * Old parchment: ashen, darker toward its edges, stained, and singed along both sides, where
  * embers still glow faintly. [time] (seconds) makes them, and the candlelight from above, flicker.
  * The parchment itself is drawn from a cache made once per size; only the embers and the light are
  * drawn afresh each frame.
  */
 private fun Modifier.parchment(time: () -> Float): Modifier = drawWithCache {
-    val paper = Brush.verticalGradient(listOf(Color(0xFFD9C08C), Color(0xFFE8D6AC), Color(0xFFE3CC9C), Color(0xFFC9A970)))
+    val paper = Brush.verticalGradient(listOf(Color(0xFFD9C6C0), Color(0xFFF0E3DE), Color(0xFFE7D5CF), Color(0xFFC3A69E)))
     val darkEdges = Brush.horizontalGradient(
-        0f to Color(0x8A4A2610),
+        0f to Color(0x8A3A1212),
         0.12f to Color.Transparent,
         0.88f to Color.Transparent,
-        1f to Color(0x8A4A2610),
+        1f to Color(0x8A3A1212),
     )
     // Old stains.
     val stains = List(6) { i ->
         val c = Offset(size.width * hash(i, 1), size.height * hash(i, 2))
         val r = size.minDimension * (0.08f + 0.14f * hash(i, 3))
-        Triple(Brush.radialGradient(listOf(Color(0x2A5A3415), Color.Transparent), c, r), r, c)
+        Triple(Brush.radialGradient(listOf(Color(0x2A4A1C18), Color.Transparent), c, r), r, c)
     }
     // Singed edges: a ragged burnt margin down each side.
     val step = 6.dp.toPx()
@@ -348,14 +348,14 @@ private fun Modifier.parchment(time: () -> Float): Modifier = drawWithCache {
             close()
         }
     }
-    val candle = Brush.radialGradient(listOf(Color(0xFFFFE2A0), Color.Transparent), Offset(size.width / 2, 0f), size.width * 0.9f)
+    val candle = Brush.radialGradient(listOf(Color(0xFFFFD9CC), Color.Transparent), Offset(size.width / 2, 0f), size.width * 0.9f)
     onDrawBehind {
         val t = time()
         drawRect(paper)
         drawRect(darkEdges)
         for ((brush, r, c) in stains) drawCircle(brush, r, c)
         for (side in 0..1) {
-            drawPath(burns[side], Color(0xFF2A1308))
+            drawPath(burns[side], Color(0xFF220A08))
             // The burn's glowing rim, with embers in it.
             val x0 = if (side == 0) 0f else size.width
             val inward = if (side == 0) 1f else -1f
@@ -363,7 +363,7 @@ private fun Modifier.parchment(time: () -> Float): Modifier = drawWithCache {
                 val ey = size.height * hash(k + side * 50, 6)
                 val glow = (0.35f + 0.65f * hash(k, 7)) * (0.6f + 0.4f * flicker(t * 0.8f, k + side * 7f))
                 val ex = x0 + inward * (3f + 6f * hash(k, 8)) * density
-                drawCircle(Color(0xFFFF7A2E).copy(alpha = (0.55f * glow).coerceIn(0f, 1f)), 1.6f * density, Offset(ex, ey))
+                drawCircle(Color(0xFFFF5A2E).copy(alpha = (0.55f * glow).coerceIn(0f, 1f)), 1.6f * density, Offset(ex, ey))
                 drawCircle(Color(0xFFE0442B).copy(alpha = (0.18f * glow).coerceIn(0f, 1f)), 5f * density, Offset(ex, ey))
             }
         }

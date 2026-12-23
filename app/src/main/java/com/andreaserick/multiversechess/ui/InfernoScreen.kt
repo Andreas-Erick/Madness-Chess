@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -178,7 +177,7 @@ fun InfernoScreen(
             MultiverseView(trial, camera, onTap, Modifier.fillMaxSize().graphicsLayer(), backdrop = {})
         } else {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (active) Hourglass(size = 40.dp)
+                if (active) Spiral(size = 40.dp)
                 Spacer(Modifier.size(12.dp))
                 Text("Forging a trial…", color = Palette.inkSoft)
             }
@@ -216,7 +215,7 @@ fun InfernoScreen(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RoundIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back to the board", onLeave)
+                ToolButton(Icons.AutoMirrored.Filled.ArrowBack, "Back to the board", onLeave)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     GlowingTitle("The Inferno") { time.floatValue }
@@ -234,14 +233,14 @@ fun InfernoScreen(
                 }
                 if (trial != null) {
                     Spacer(Modifier.width(8.dp))
-                    RoundIconButton(
+                    ToolButton(
                         Icons.Filled.Refresh,
                         "Start the trial over",
                         onRestart,
                         enabled = !checking && trial.state.turnMoves.isNotEmpty() && trial.outcome == Outcome.Ongoing,
                     )
                     Spacer(Modifier.width(8.dp))
-                    RoundIconButton(Icons.Filled.Info, "Hint", { showHint = true })
+                    ToolButton(Icons.Filled.Info, "Hint", { showHint = true })
                 }
             }
             if (!wide) clockAndSouls(Modifier.fillMaxWidth())
@@ -262,7 +261,7 @@ fun InfernoScreen(
         ) {
             // At most a little under half the screen, so the souls and the trial stay in view; the
             // news scrolls, and the buttons stay in reach.
-            SlabCard(Modifier.widthIn(max = if (docked) 460.dp else 560.dp).fillMaxWidth().onSizeChanged {
+            PlainCard(Modifier.widthIn(max = if (docked) 460.dp else 560.dp).fillMaxWidth().onSizeChanged {
                 cardWidth = it.width
                 reportCovered()
             }.heightIn(max = cardMaxHeight)) {
@@ -274,11 +273,11 @@ fun InfernoScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         LingeringText(notice) {
-                            Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Palette.gold)
+                            Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Palette.flame)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (checking) {
-                                Hourglass(size = 16.dp)
+                                Spiral(size = 16.dp)
                                 Spacer(Modifier.width(10.dp))
                             }
                             Column(Modifier.weight(1f)) {
@@ -308,21 +307,21 @@ fun InfernoScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (passed) {
                             if (souls.any { !it.free }) {
-                                SecondaryPill(onClick = onLeave, modifier = Modifier.weight(1f)) { Text("To the board", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                PrimaryPill(onClick = onNext, modifier = Modifier.weight(1.2f)) { Text("Next trial", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                SecondaryButton(onClick = onLeave, modifier = Modifier.weight(1f)) { Text("To the board", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                PrimaryButton(onClick = onNext, modifier = Modifier.weight(1.2f)) { Text("Next trial", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             } else {
-                                PrimaryPill(onClick = onLeave, modifier = Modifier.weight(1f)) { Text("Back to the board") }
+                                PrimaryButton(onClick = onLeave, modifier = Modifier.weight(1f)) { Text("Back to the board") }
                             }
                         } else {
                             // Setting the trial aside is kept away from End turn, at the far end; the main
                             // action gets the most room, so it never shrinks to a letter in large text.
-                            SecondaryPill(onClick = onSkip, enabled = !checking, modifier = Modifier.weight(1f)) {
+                            SecondaryButton(onClick = onSkip, enabled = !checking, modifier = Modifier.weight(1f)) {
                                 Text("New trial", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            SecondaryPill(onClick = onUndo, enabled = trial?.previous != null && !checking, modifier = Modifier.weight(0.8f)) {
+                            SecondaryButton(onClick = onUndo, enabled = trial?.previous != null && !checking, modifier = Modifier.weight(0.8f)) {
                                 Text("Undo", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            PrimaryPill(
+                            PrimaryButton(
                                 onClick = onSubmit,
                                 enabled = trial != null && trial.state.canSubmit && !checking,
                                 modifier = Modifier.weight(1.4f),
@@ -350,12 +349,12 @@ fun InfernoScreen(
             confirmButton = { TextButton(onClick = onLeave) { Text("Back to the board") } },
             icon = {
                 val disc = when {
-                    won -> Palette.gold
+                    won -> Palette.accent
                     ended == Outcome.Stalemate -> Palette.inkSoft
                     else -> Palette.threat
                 }
-                Box(Modifier.size(52.dp).background(disc, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(FlameIcon, contentDescription = null, tint = Palette.onGold, modifier = Modifier.size(30.dp))
+                Box(Modifier.size(52.dp).background(disc, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
+                    Icon(FlameIcon, contentDescription = null, tint = Palette.onAccent, modifier = Modifier.size(30.dp))
                 }
             },
             title = { Text(if (won) "You won" else if (ended == Outcome.Stalemate) "Stalemate" else "You lost") },
@@ -391,7 +390,7 @@ private fun HellClock(seconds: Int, running: Boolean, opponent: String, active: 
         animationSpec = infiniteRepeatable(tween(500), RepeatMode.Reverse),
         label = "pulse",
     )
-    val shape = RoundedCornerShape(50)
+    val shape = RoundedCornerShape(4.dp)
     val fill = if (low) Palette.threat else Palette.card
     Surface(
         shape = shape,
@@ -436,7 +435,7 @@ private fun SoulChip(soul: WaitingSoul, selected: Boolean, onClick: () -> Unit) 
             role = Role.Tab
             if (!soul.free) onClick(label = "Seek this piece") { onClick(); true }
         },
-        shape = RoundedCornerShape(50),
+        shape = RoundedCornerShape(4.dp),
         color = if (selected) Palette.accent.copy(alpha = 0.22f) else Palette.card,
         border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) Palette.accent else Palette.presentEdge),
     ) {
@@ -444,15 +443,15 @@ private fun SoulChip(soul: WaitingSoul, selected: Boolean, onClick: () -> Unit) 
             Text(pieceSymbol(soul.soul.type), style = MaterialTheme.typography.titleLarge, color = Palette.ink)
             Spacer(Modifier.width(6.dp))
             if (soul.free) {
-                Text("Free", style = MaterialTheme.typography.labelMedium, color = Palette.gold)
+                Text("Free", style = MaterialTheme.typography.labelMedium, color = Palette.flame)
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     repeat(soul.soul.trials) { i ->
                         Box(
                             Modifier
                                 .size(8.dp)
-                                .background(if (i < soul.solved) Palette.flame else Color.Transparent, CircleShape)
-                                .border(1.dp, if (i < soul.solved) Palette.flame else Palette.inkSoft, CircleShape),
+                                .background(if (i < soul.solved) Palette.flame else Color.Transparent, RoundedCornerShape(1.dp))
+                                .border(1.dp, if (i < soul.solved) Palette.flame else Palette.inkSoft, RoundedCornerShape(1.dp)),
                         )
                     }
                 }

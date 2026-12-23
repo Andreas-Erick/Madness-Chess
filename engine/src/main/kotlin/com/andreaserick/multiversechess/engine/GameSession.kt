@@ -36,6 +36,13 @@ data class GameMode(
 
     /** Whether games of this mode are saved on the device ([SavedGame]): not puzzles, which restart, nor online games, which the relay keeps. */
     val savedOnDevice: Boolean get() = puzzle == null && onlineSide == null
+
+    /** How mad the game is: 1 as it comes, and 1 more for each mode added to it, up to [MAX_MADNESS]. */
+    val madness: Int get() = 1 + listOf(inferno, quantum).count { it }
+
+    companion object {
+        const val MAX_MADNESS = 3
+    }
 }
 
 /** The kinds of game, by who plays the other side. */

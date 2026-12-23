@@ -1,4 +1,4 @@
-// Relay for online games of Divine Gambit.
+// Relay for online games of Madness Chess.
 //
 // Each game is a room, kept by one Durable Object: who sits where, and the game as a list of
 // events (the turns, and how the game ended). The relay doesn't know chess: both apps check every
@@ -121,7 +121,7 @@ export default {
       return room(env, code).fetch(request);
     }
 
-    if (path === "/") return new Response("Divine Gambit relay\n", { headers: { "x-content-type-options": "nosniff" } });
+    if (path === "/") return new Response("Madness Chess relay\n", { headers: { "x-content-type-options": "nosniff" } });
     return error(404, "Not found");
   },
 };

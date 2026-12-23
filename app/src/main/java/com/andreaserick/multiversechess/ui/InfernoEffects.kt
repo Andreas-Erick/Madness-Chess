@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -95,7 +96,7 @@ private fun DrawScope.drawAbyss(t: Float, pan: Offset, sky: BrushCache) {
         val x = floorMod(hash(i, 2) * w * 1.5f + drift, w * 1.5f) - w * 0.25f
         val y = horizon + (hash(i, 3) - 0.6f) * h * 0.5f + sin(t * 0.4f + i) * 6f * density + pan.y * 0.06f
         val alpha = 0.25f + 0.35f * hash(i, 4) * flicker(t * 0.7f, i.toFloat())
-        drawCircle(Color(0xFFFF8A3D).copy(alpha = alpha.coerceIn(0f, 1f) * 0.6f), (0.6f + hash(i, 5)) * density, Offset(x, y))
+        drawCircle(Color(0xFFFF7A4A).copy(alpha = alpha.coerceIn(0f, 1f) * 0.6f), (0.6f + hash(i, 5)) * density, Offset(x, y))
     }
 
 }
@@ -129,7 +130,7 @@ private fun DrawScope.drawRidges(pan: Offset, edge: Path, rock: Path) {
         rock.lineTo(x - step, h)
         rock.close()
         drawPath(rock, lerp(Color(0xFF4A130C), Color(0xFF0D0303), depth))
-        drawPath(edge, Color(0xFFFF6A2A).copy(alpha = 0.55f - 0.4f * depth), style = Stroke((2.4f - depth) * density))
+        drawPath(edge, Color(0xFFFF5A2E).copy(alpha = 0.55f - 0.4f * depth), style = Stroke((2.4f - depth) * density))
         // Haze between one ridge and the next.
         if (i < RIDGES - 1) {
             val top = base - amplitude
@@ -265,8 +266,8 @@ internal fun InfernoAtmosphere(time: () -> Float, modifier: Modifier = Modifier)
         val tallest = 215.dp.toPx() * 1.3f
         val fire = flameBrush.get(size.height, tallest) {
             Brush.verticalGradient(
-                0f to Color(0x00FFD27A),
-                0.3f to Color(0xB3FF9A2E),
+                0f to Color(0x00FFA688),
+                0.3f to Color(0xB3FF6A3A),
                 0.7f to Color(0xD9D2381A),
                 1f to Color(0xFF6A0C06),
                 startY = size.height - tallest,
@@ -314,8 +315,8 @@ private data class Spark(val x: Float, val speed: Float, val phase: Float, val r
 private val FIRE_LAYERS = listOf(
     Triple(2.4f, Color(0xE67A0E08), 0f),
     Triple(1.6f, Color(0xF2E0441B), 1.7f),
-    Triple(0.95f, Color(0xFFFF9A2E), 3.1f),
-    Triple(0.4f, Color(0xFFFFE6A8), 4.4f),
+    Triple(0.95f, Color(0xFFFF6A3A), 3.1f),
+    Triple(0.4f, Color(0xFFFFDCCF), 4.4f),
 )
 
 /**
@@ -376,7 +377,7 @@ internal fun Modifier.portal(progress: () -> Float, origin: () -> Offset?, time:
             val at = c + Offset(cos(angle) * distance, sin(angle) * distance - life * rim)
             drawCircle(Palette.flame.copy(alpha = (1f - life) * 0.9f), (0.8f + 2.6f * (1f - life)).dp.toPx(), at)
         }
-        if (p > 0.85f) drawRect(Color(0xFFFF7A2E), alpha = 0.16f * sin(PI.toFloat() * (p - 0.85f) / 0.15f))
+        if (p > 0.85f) drawRect(Color(0xFFFF6A3A), alpha = 0.16f * sin(PI.toFloat() * (p - 0.85f) / 0.15f))
     }
 }
 
@@ -410,3 +411,16 @@ val FlameIcon: ImageVector = ImageVector.Builder("Flame", 24.dp, 24.dp, 24f, 24f
         close()
     }
 }.build()
+
+/** A radial gradient on a disc of radius 1, to be drawn stretched with [unitDisc]. */
+private fun unitGradient(vararg stops: Pair<Float, Color>): Brush = Brush.radialGradient(*stops, center = Offset.Zero, radius = 1f)
+
+/** Draws [gradient], made on a disc of radius 1, stretched to [rx] by [ry] around [c]: no new shader each frame. */
+private fun DrawScope.unitDisc(gradient: Brush, c: Offset, rx: Float, ry: Float, alpha: Float) {
+    withTransform({
+        translate(c.x, c.y)
+        scale(rx, ry, pivot = Offset.Zero)
+    }) {
+        drawCircle(gradient, radius = 1f, center = Offset.Zero, alpha = alpha.coerceIn(0f, 1f))
+    }
+}

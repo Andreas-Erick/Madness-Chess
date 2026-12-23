@@ -16,6 +16,7 @@ import com.andreaserick.multiversechess.ai.Opponent
 import com.andreaserick.multiversechess.ai.OnDeviceModel
 import com.andreaserick.multiversechess.engine.GameMode
 import com.andreaserick.multiversechess.engine.GameSession
+import com.andreaserick.multiversechess.ui.Appearance
 import com.andreaserick.multiversechess.engine.InfernoProgress
 import com.andreaserick.multiversechess.engine.Notation
 import com.andreaserick.multiversechess.engine.OnlineEvent
@@ -91,6 +92,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     /** An unfinished game that can be continued from the menu. */
     var resumable by mutableStateOf<GameSession?>(null)
         private set
+
+    /** Light, dark, or whichever the device is. */
+    var appearance by mutableStateOf(
+        Appearance.entries.find { it.name == prefs.getString(KEY_APPEARANCE, null) } ?: Appearance.SYSTEM,
+    )
+        private set
+
+    fun chooseAppearance(choice: Appearance) {
+        appearance = choice
+        prefs.edit { putString(KEY_APPEARANCE, choice.name) }
+    }
 
     /**
      * Turns a newcomer still gets a tip line for, on the board; it counts down as they end turns,
@@ -1034,6 +1046,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         const val KEY_TRIALS = "trials:"
         const val KEY_NAME = "player_name"
         const val KEY_TIPS = "tip_turns_left"
+        const val KEY_APPEARANCE = "appearance"
         const val KEY_PLAYED = "ended_a_turn"
 
         /** How many of a newcomer's turns get the tip line. */

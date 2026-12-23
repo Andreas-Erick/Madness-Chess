@@ -8,20 +8,25 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,7 +47,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,25 +63,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.andreaserick.multiversechess.engine.GameMode
 import com.andreaserick.multiversechess.engine.GameKind
 import com.andreaserick.multiversechess.engine.GameSession
@@ -103,6 +106,8 @@ fun MenuScreen(
     playerName: String,
     aiName: String?,
     onAiSettings: () -> Unit,
+    appearance: Appearance,
+    onAppearance: (Appearance) -> Unit,
     onInvite: (Variant, Int?, Side, String, inferno: Boolean, quantum: Boolean) -> Unit,
     onJoin: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -119,68 +124,45 @@ fun MenuScreen(
     // Play the AI, if one is set up and was chosen.
     var preferAi by rememberSaveable { mutableStateOf(true) }
     val againstAi = preferAi && aiName != null
+    var showAppearance by remember { mutableStateOf(false) }
     var showInvite by remember { mutableStateOf(false) }
     var showJoin by remember { mutableStateOf(false) }
     var inferno by rememberSaveable { mutableStateOf(false) }
     var quantum by rememberSaveable { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var confirmDiscardOnline by remember { mutableStateOf(false) }
-    var titleCenter by remember { mutableStateOf<Offset?>(null) }
-    var cardBottom by remember { mutableStateOf<Float?>(null) }
+    var titleSpot by remember { mutableStateOf<Offset?>(null) }
 
     BackHandler(enabled = page != MenuPage.HOME) { page = MenuPage.HOME }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
-        // On a tall screen (a tablet held upright) the title and card come down toward the middle,
-        // instead of leaving the lower half empty; on a phone this is the usual 48 dp. It depends
-        // only on the screen, so the title stays put as the card changes height between pages.
-        val topGap = ((maxHeight - 860.dp) / 2).coerceAtLeast(48.dp)
-        // The timeline branches a little below the card, but never into the warmth at the bottom.
-        val forkGap = with(LocalDensity.current) { 56.dp.toPx() }
-        Heavens(light = { titleCenter }, fork = { cardBottom?.plus(forkGap) }, modifier = Modifier.fillMaxSize())
+        // The game as it's being set up. The first page is always calm.
+        val chosen = if (page == MenuPage.HOME) GameMode() else GameMode(inferno = inferno, quantum = quantum)
+        Wallpaper(title = { titleSpot }, inferno = chosen.inferno, quantum = chosen.quantum, modifier = Modifier.fillMaxSize())
         // On a wide screen held sideways the title stands on the left and the card on the right,
         // so every page of the card fits without scrolling; otherwise one above the other.
+        val insets = WindowInsets.safeDrawing.asPaddingValues()
         val twoPane = maxWidth >= 840.dp && maxWidth > maxHeight
         val title: @Composable () -> Unit = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                // The heavens' light shines behind the title.
-                Column(
-                    Modifier.onGloballyPositioned { titleCenter = it.boundsInRoot().center },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        "Divine",
-                        style = MaterialTheme.typography.displayMedium.copy(shadow = Shadow(Color(0x73FFE29A), blurRadius = 48f)),
-                        color = Palette.ink,
-                    )
-                    Text(
-                        "G A M B I T",
-                        style = MaterialTheme.typography.titleLarge.copy(shadow = Shadow(Color(0x59E8C77A), blurRadius = 24f)),
-                        color = Palette.accent,
-                    )
-                }
+            Column(
+                Modifier.onGloballyPositioned { titleSpot = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height.toFloat()) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                GameTitle(chosen.madness)
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Chess, with time travel and parallel timelines.\nDescend, and win back the fallen.",
+                    "Time travel, parallel worlds,\nand a queen who's losing it.",
                     style = MaterialTheme.typography.bodyMedium,
-                    fontStyle = FontStyle.Italic,
                     color = Palette.inkSoft,
                     textAlign = TextAlign.Center,
                 )
-                Ornament(Modifier.padding(top = 16.dp, bottom = if (twoPane) 0.dp else 20.dp))
             }
         }
         val card: @Composable () -> Unit = {
-            SlabCard(
+            PlainCard(
                 Modifier
                     .widthIn(max = 440.dp)
-                    .fillMaxWidth()
-                    .onGloballyPositioned { cardBottom = it.boundsInRoot().bottom }
-                    .drawWithContent {
-                        drawContent()
-                        // The card's own corners, inside the slab beneath it (5 and 6 dp).
-                        drawCardFlourishes(inset = 9.dp.toPx(), length = 18.dp.toPx(), insetEnd = 14.5.dp.toPx())
-                    },
+                    .fillMaxWidth(),
             ) {
                 // Pages slide in from the right going in, and back out to the right going home.
                 val reducedMotion = LocalReducedMotion.current
@@ -200,30 +182,32 @@ fun MenuScreen(
                 ) { shown ->
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         @Composable
-                        fun variantRow() = SettingRow("Variant", variant.description) {
-                            SecondaryPill(onClick = { showVariants = true }) { Text(variant.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        }
-
-                        @Composable
-                        fun timelinesRow() = SettingRow("Timelines", "How many each player may create.") {
-                            SecondaryPill(onClick = { showLimits = true }) { Text(limitLabel(timelineLimit), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        }
-
-                        @Composable
-                        fun infernoRow(note: String) = ToggleRow(
-                            "Inferno",
-                            "Taken pieces go to the Inferno. Solve puzzles there, while the game goes on, to win them back.$note",
-                            checked = inferno,
-                            onCheckedChange = { inferno = it },
+                        fun settings(vararg more: Setting) = SettingTiles(
+                            listOf(
+                                Setting("Variant", variant.displayName) { showVariants = true },
+                                Setting("Timelines", limitLabel(timelineLimit)) { showLimits = true },
+                                *more,
+                            ),
                         )
 
                         @Composable
-                        fun quantumRow() = ToggleRow(
-                            "Quantum",
-                            "A piece can split and stand in two places at once. Attack one and chance decides which was real.",
-                            checked = quantum,
-                            onCheckedChange = { quantum = it },
-                        )
+                        fun modes() {
+                            ToggleRow(
+                                "Inferno",
+                                "Taken pieces go to the Inferno. Solve puzzles there, while the game goes on, to win them back.",
+                                Palette.inferno,
+                                checked = inferno,
+                                onCheckedChange = { inferno = it },
+                            )
+                            ToggleRow(
+                                "Quantum",
+                                "A piece can split and stand in two places at once. Attack one and chance decides which was real.",
+                                Palette.quantum,
+                                checked = quantum,
+                                onCheckedChange = { quantum = it },
+                            )
+                            MadnessLine(GameMode(inferno = inferno, quantum = quantum), Modifier.padding(vertical = 6.dp))
+                        }
 
                         when (shown) {
                             MenuPage.HOME -> {
@@ -259,28 +243,21 @@ fun MenuScreen(
                                     if (canPlayOnline) "Pass and play on this device, or a friend online." else "Pass and play on this device.",
                                 ) { page = MenuPage.MULTI }
                                 HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Palette.cardEdge)
-                                SecondaryPill(onClick = onPuzzles, modifier = Modifier.fillMaxWidth()) {
+                                SecondaryButton(onClick = onPuzzles, modifier = Modifier.fillMaxWidth()) {
                                     Text("Puzzles")
                                     Spacer(Modifier.weight(1f))
                                     Text(puzzleProgress, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = TABULAR_NUMS), color = Palette.inkSoft)
                                 }
-                                Row(Modifier.align(Alignment.CenterHorizontally)) {
+                                FlowRow(Modifier.align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.Center) {
                                     TextButton(onClick = { showRules = true }) { Text("How to play") }
                                     TextButton(onClick = onAiSettings) { Text("AI opponent") }
+                                    TextButton(onClick = { showAppearance = true }) { Text("Appearance") }
                                 }
                             }
                             MenuPage.SINGLE -> {
                                 PageHeader("Singleplayer") { page = MenuPage.HOME }
-                                variantRow()
-                                timelinesRow()
-                                SettingRow("Opponent", if (againstAi) "A language model, choosing among legal turns." else "The built-in computer.") {
-                                    SecondaryPill(onClick = { showOpponents = true }) {
-                                        Text(if (againstAi) aiName.orEmpty() else "Computer", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                                infernoRow("")
-                                quantumRow()
-                                Spacer(Modifier.height(2.dp))
+                                settings(Setting("Opponent", if (againstAi) aiName.orEmpty() else "Computer") { showOpponents = true })
+                                modes()
                                 fun startAgainst(computerSide: Side) = onStart(
                                     GameMode(
                                         computerSide = computerSide,
@@ -291,38 +268,35 @@ fun MenuScreen(
                                         quantum = quantum,
                                     ),
                                 )
-                                PrimaryPill(
+                                PrimaryButton(
                                     onClick = { startAgainst(Side.BLACK) },
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { Text("Play as White") }
-                                // One gold call to action; the other side is the quieter choice.
-                                SecondaryPill(
+                                // One call to action; the other side is the quieter choice.
+                                SecondaryButton(
                                     onClick = { startAgainst(Side.WHITE) },
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { Text("Play as Black") }
                             }
                             MenuPage.MULTI -> {
                                 PageHeader("Multiplayer") { page = MenuPage.HOME }
-                                variantRow()
-                                timelinesRow()
-                                infernoRow("")
-                                quantumRow()
-                                Spacer(Modifier.height(2.dp))
-                                PrimaryPill(
+                                settings()
+                                modes()
+                                PrimaryButton(
                                     onClick = { onStart(GameMode(variant = variant, timelineLimit = timelineLimit, inferno = inferno, quantum = quantum)) },
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { Text("Pass and play") }
                                 if (canPlayOnline) {
                                     // One per row: side by side, the labels don't fit on narrow phones.
-                                    SecondaryPill(onClick = { showInvite = true }, modifier = Modifier.fillMaxWidth()) { Text("Invite a friend") }
-                                    SecondaryPill(onClick = { showJoin = true }, modifier = Modifier.fillMaxWidth()) { Text("Join a friend") }
+                                    SecondaryButton(onClick = { showInvite = true }, modifier = Modifier.fillMaxWidth()) { Text("Invite a friend") }
+                                    SecondaryButton(onClick = { showJoin = true }, modifier = Modifier.fillMaxWidth()) { Text("Join a friend") }
                                 }
                             }
                         }
                     }
                 }
             }
-    }
+        }
         if (twoPane) {
             Row(
                 Modifier
@@ -332,7 +306,7 @@ fun MenuScreen(
                 horizontalArrangement = Arrangement.spacedBy(64.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.weight(1f, fill = false)) { title() }
+                Box(Modifier.weight(1f, fill = false).align(Alignment.Top).padding(top = 48.dp)) { title() }
                 // Centred in the height, and scrolling only if a page is ever taller than the screen.
                 BoxWithConstraints(Modifier.width(440.dp).fillMaxHeight()) {
                     val height = maxHeight
@@ -346,16 +320,19 @@ fun MenuScreen(
                 }
             }
         } else {
+            // The title at the top, the card at the bottom by the thumb, and the board between them.
             Column(
                 Modifier
                     .fillMaxSize()
                     .safeDrawingPadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 24.dp),
+                    .heightIn(min = maxHeight - insets.calculateTopPadding() - insets.calculateBottomPadding())
+                    .padding(start = 16.dp, end = 16.dp, top = 40.dp, bottom = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Spacer(Modifier.height(topGap))
                 title()
+                Spacer(Modifier.height(96.dp))
                 card()
             }
         }
@@ -401,6 +378,10 @@ fun MenuScreen(
                 )
             },
         )
+    }
+    if (showAppearance) {
+        // Stays open on a choice, so the two can be compared behind it.
+        AppearanceDialog(selected = appearance, onSelect = onAppearance, onDismiss = { showAppearance = false })
     }
     if (showOpponents) {
         OpponentDialog(
@@ -472,7 +453,7 @@ private val MenuDialogWidth = Modifier.widthIn(max = 440.dp)
 @Composable
 private fun ResumeRow(title: String, summary: String, discardLabel: String, onContinue: () -> Unit, onDiscard: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        PrimaryPill(onClick = onContinue, modifier = Modifier.weight(1f)) {
+        PrimaryButton(onClick = onContinue, modifier = Modifier.weight(1f)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
@@ -486,7 +467,7 @@ private fun ResumeRow(title: String, summary: String, discardLabel: String, onCo
             }
         }
         Spacer(Modifier.width(8.dp))
-        RoundIconButton(Icons.Filled.Close, discardLabel, onDiscard)
+        ToolButton(Icons.Filled.Close, discardLabel, onDiscard)
     }
 }
 
@@ -505,31 +486,9 @@ private fun MenuChoice(title: String, description: String, primary: Boolean = fa
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = if (primary) Palette.onAccent else Palette.accent)
     }
     if (primary) {
-        PrimaryPill(onClick = onClick, modifier = Modifier.fillMaxWidth(), content = content)
+        PrimaryButton(onClick = onClick, modifier = Modifier.fillMaxWidth(), content = content)
     } else {
-        SecondaryPill(onClick = onClick, modifier = Modifier.fillMaxWidth(), content = content)
-    }
-}
-
-/** A divider of gold, as in an old book: two fading lines and a diamond between them. */
-@Composable
-private fun Ornament(modifier: Modifier = Modifier) {
-    Canvas(modifier.size(width = 160.dp, height = 12.dp)) {
-        val gold = Color(0xFFE8C77A).copy(alpha = 0.85f)
-        val mid = center
-        val half = 4.dp.toPx()
-        val gap = 10.dp.toPx()
-        val line = 64.dp.toPx()
-        drawLine(Brush.horizontalGradient(listOf(Color.Transparent, gold), mid.x - gap - line, mid.x - gap), Offset(mid.x - gap - line, mid.y), Offset(mid.x - gap, mid.y), 1.dp.toPx())
-        drawLine(Brush.horizontalGradient(listOf(gold, Color.Transparent), mid.x + gap, mid.x + gap + line), Offset(mid.x + gap, mid.y), Offset(mid.x + gap + line, mid.y), 1.dp.toPx())
-        val diamond = Path().apply {
-            moveTo(mid.x, mid.y - half)
-            lineTo(mid.x + half, mid.y)
-            lineTo(mid.x, mid.y + half)
-            lineTo(mid.x - half, mid.y)
-            close()
-        }
-        drawPath(diamond, gold, style = Stroke(1.5.dp.toPx()))
+        SecondaryButton(onClick = onClick, modifier = Modifier.fillMaxWidth(), content = content)
     }
 }
 
@@ -541,31 +500,46 @@ private fun PageHeader(title: String, onBack: () -> Unit) {
     val back = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { back.requestFocus() } }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        RoundIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack, modifier = Modifier.focusRequester(back))
+        ToolButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack, modifier = Modifier.focusRequester(back))
         Spacer(Modifier.width(12.dp))
         Text(title, style = MaterialTheme.typography.titleLarge)
     }
 }
 
-/**
- * A setting: its name and what it does, with [control] to change it at the end. The control is
- * capped in width, so a long choice is shortened rather than squeezing the description away.
- */
+/** A setting with a value to choose: its [title] over its [value]. */
+private class Setting(val title: String, val value: String, val onClick: () -> Unit)
+
+/** The game's settings side by side; with large text, one below the other. */
 @Composable
-private fun SettingRow(title: String, description: String, control: @Composable () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(description, style = MaterialTheme.typography.bodySmall, color = Palette.inkSoft)
+private fun SettingTiles(settings: List<Setting>) {
+    if (LocalDensity.current.fontScale > 1.3f) {
+        for (setting in settings) SettingTile(setting, Modifier.fillMaxWidth())
+    } else {
+        Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (setting in settings) SettingTile(setting, Modifier.weight(1f).fillMaxHeight())
         }
-        Spacer(Modifier.width(12.dp))
-        Box(Modifier.widthIn(max = 156.dp)) { control() }
     }
 }
 
-/** A setting that's on or off: the whole row is one switch, named by its title for screen readers. */
 @Composable
-private fun ToggleRow(title: String, description: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun SettingTile(setting: Setting, modifier: Modifier) {
+    Surface(
+        onClick = setting.onClick,
+        modifier = modifier.semantics { role = Role.Button },
+        shape = MaterialTheme.shapes.medium,
+        color = Palette.background,
+        border = BorderStroke(1.dp, Palette.presentEdge),
+    ) {
+        Column(Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 8.dp)) {
+            Text(setting.title, style = MaterialTheme.typography.labelMedium, color = Palette.inkSoft)
+            Text(setting.value, style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** A mode that's on or off, in its own [color]: the whole row is one switch, named by its title for screen readers. */
+@Composable
+private fun ToggleRow(title: String, description: String, color: Color, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -574,11 +548,11 @@ private fun ToggleRow(title: String, description: String, checked: Boolean, onCh
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(title, style = MaterialTheme.typography.titleMedium)
             Text(description, style = MaterialTheme.typography.bodySmall, color = Palette.inkSoft)
         }
         Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = null)
+        Switch(checked = checked, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = color, checkedThumbColor = Color.White))
     }
 }
 
@@ -608,10 +582,10 @@ private fun InviteDialog(
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 NameField(name, onChange = { name = it })
-                PrimaryPill(onClick = { valid?.let { onInvite(Side.WHITE, it) } }, enabled = valid != null, modifier = Modifier.fillMaxWidth()) {
+                PrimaryButton(onClick = { valid?.let { onInvite(Side.WHITE, it) } }, enabled = valid != null, modifier = Modifier.fillMaxWidth()) {
                     Text("I play White")
                 }
-                SecondaryPill(onClick = { valid?.let { onInvite(Side.BLACK, it) } }, enabled = valid != null, modifier = Modifier.fillMaxWidth()) {
+                SecondaryButton(onClick = { valid?.let { onInvite(Side.BLACK, it) } }, enabled = valid != null, modifier = Modifier.fillMaxWidth()) {
                     Text("I play Black")
                 }
             }
@@ -753,6 +727,33 @@ private fun LimitDialog(selected: Int?, onSelect: (Int?) -> Unit, onDismiss: () 
                                 color = Palette.inkSoft,
                             )
                         }
+                    }
+                }
+            }
+        },
+    )
+}
+
+/** Light or dark, or as the device is. */
+@Composable
+private fun AppearanceDialog(selected: Appearance, onSelect: (Appearance) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        modifier = MenuDialogWidth,
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+        title = { Text("Appearance") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                for (option in Appearance.entries) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .selectable(option == selected, role = Role.RadioButton, onClick = { onSelect(option) }),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = option == selected, onClick = null)
+                        Text(option.displayName, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 12.dp))
                     }
                 }
             }

@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -40,8 +41,8 @@ fun BoardLegend() {
                 "with your own frame colour.",
             style = MaterialTheme.typography.bodyMedium,
         )
-        LegendRow("Your turn, must play", "Raised and ringed in gold: move here before you can submit.") {
-            MiniBoard(Palette.whiteBoardFrame, ring = Palette.gold, ringWidth = 3f)
+        LegendRow("Your turn, must play", "Raised, with a violet chequered ring: move here before you can submit.") {
+            MiniBoard(Palette.whiteBoardFrame, ring = Palette.must, ringWidth = 4f, checks = Palette.mustCheck)
         }
         LegendRow("Your turn, may play", "Raised with a thin ring: you can move here this turn, but don't have to.") {
             MiniBoard(Palette.whiteBoardFrame, ring = Palette.presentEdge, ringWidth = 1.5f)
@@ -49,7 +50,7 @@ fun BoardLegend() {
         LegendRow("White's board", "Pale frame: White moves on it. Flat boards are the past, or wait for the other player.") {
             MiniBoard(Palette.whiteBoardFrame)
         }
-        LegendRow("Black's board", "Near-black frame: Black moves on it.") {
+        LegendRow("Black's board", "Dark frame: Black moves on it.") {
             MiniBoard(Palette.blackBoardFrame)
         }
         LegendRow(
@@ -61,7 +62,7 @@ fun BoardLegend() {
         }
         LegendRow(
             "Where you can move",
-            "Teal: the selected piece, and the squares it can go to, with a dot (or a ring for a " +
+            "Blue: the selected piece, and the squares it can go to, with a dot (or a ring for a " +
                 "capture). They can be on other boards too, in the past or on other timelines.",
         ) {
             Squares {
@@ -70,13 +71,13 @@ fun BoardLegend() {
                 drawCircle(Palette.targetDot, size.width * 0.07f, center(1))
             }
         }
-        LegendRow("Last moves", "Yellow: where the last turn's moves started and ended on a board.") {
+        LegendRow("Last moves", "Green: where the last turn's moves started and ended on a board.") {
             Squares {
                 square(0, Palette.lightSquare, Palette.lastMove)
                 square(1, Palette.darkSquare, Palette.lastMove)
             }
         }
-        LegendRow("Moves between boards", "Lavender squares and arrow: a move through time or across timelines.") {
+        LegendRow("Moves between boards", "Violet squares and arrow: a move through time or across timelines.") {
             Squares {
                 square(0, Palette.lightSquare, Palette.travel)
                 square(1, Palette.darkSquare, Palette.travel)
@@ -94,18 +95,18 @@ fun BoardLegend() {
                 arrow(Palette.threat)
             }
         }
-        LegendRow("Half a piece", "With Quantum: faint, with a lavender ½. One of a pair, only one of which is really there.") {
+        LegendRow("Half a piece", "With Quantum: faint, with a violet ½. One of a pair, only one of which is really there.") {
             Box(
-                Modifier.background(Palette.travelArrow, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),
+                Modifier.background(Palette.travelArrow, RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
             ) {
-                Text("½", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Palette.pieceDark)
+                Text("½", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Palette.onTravelArrow)
             }
         }
-        LegendRow("Timeline labels", "On the left edge: gold where you still have to move, red where a king is in danger.") {
+        LegendRow("Timeline labels", "On the left edge: a violet outline where you still have to move, a red one where a king is in danger.") {
             Box(
                 Modifier
-                    .background(Palette.card, RoundedCornerShape(50))
-                    .border(2.dp, Palette.gold, RoundedCornerShape(50))
+                    .background(Palette.card, RoundedCornerShape(4.dp))
+                    .border(2.dp, Palette.must, RoundedCornerShape(4.dp))
                     .padding(horizontal = 8.dp, vertical = 2.dp),
             ) {
                 Text("L+1", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
@@ -126,23 +127,23 @@ private fun LegendRow(name: String, text: String, sample: @Composable () -> Unit
     }
 }
 
-/** A tiny 4×4 board in [frame], raised on a card with a [ring] if it has one, or [faded]. */
+/** A tiny 4×4 board in [frame], raised on a card with a [ring] (and [checks] in it) if it has one, or [faded]. */
 @Composable
-private fun MiniBoard(frame: Color, ring: Color? = null, ringWidth: Float = 0f, faded: Boolean = false) {
+private fun MiniBoard(frame: Color, ring: Color? = null, ringWidth: Float = 0f, checks: Color? = null, faded: Boolean = false) {
     Canvas(Modifier.size(52.dp)) {
         val unit = size.width / 52f
         var boardInset = 10f * unit
         if (ring != null) {
-            val radius = CornerRadius(8f * unit)
+            val radius = CornerRadius(2f * unit)
             drawRoundRect(Palette.slab, Offset(3f * unit, 4f * unit), Size(size.width - 4f * unit, size.height - 4f * unit), radius)
             drawRoundRect(Palette.card, Offset.Zero, Size(size.width - 4f * unit, size.height - 4f * unit), radius)
-            drawRoundRect(
-                ring,
-                Offset(2f * unit, 2f * unit),
-                Size(size.width - 8f * unit, size.height - 8f * unit),
-                CornerRadius(7f * unit),
-                style = Stroke(ringWidth * unit),
-            )
+            val ringAt = Offset(2.5f * unit, 2.5f * unit)
+            val ringSize = Size(size.width - 9f * unit, size.height - 9f * unit)
+            drawRect(ring, ringAt, ringSize, style = Stroke(ringWidth * unit))
+            if (checks != null) {
+                val dash = PathEffect.dashPathEffect(floatArrayOf(4f * unit, 4f * unit))
+                drawRect(checks, ringAt, ringSize, style = Stroke(ringWidth / 2 * unit, pathEffect = dash))
+            }
             boardInset = 9f * unit
         }
         val side = size.width - 4f * unit - 2 * boardInset
