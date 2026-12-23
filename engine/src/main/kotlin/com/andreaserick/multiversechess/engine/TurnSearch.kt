@@ -36,11 +36,14 @@ class TurnSearch(
         val quick = search(start, minOf(nodeBudget, QUICK_BUDGET), thorough = false, splits)
         if (quick != TurnSearchResult.Inconclusive || nodeBudget <= QUICK_BUDGET) return quick
         if (start.atTimelineLimit(start.sideToMove) && start.turnMoves.isEmpty()) {
-            return try {
+            val fixed = try {
                 FixedBoardsSearch(nodeBudget, splits, stop).find(start)?.let { TurnSearchResult.Found(it) } ?: TurnSearchResult.NoLegalTurn
             } catch (_: BudgetExceeded) {
                 TurnSearchResult.Inconclusive
             }
+            // Order matters for splits: a move on one present board can open an attack that only a
+            // split on another blocks, which isn't offered before. Finding none proves nothing then.
+            if (!splits || fixed != TurnSearchResult.NoLegalTurn || start.mandatoryTimelines.size < 2) return fixed
         }
         return search(start, nodeBudget, thorough = true, splits)
     }

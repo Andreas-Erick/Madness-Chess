@@ -94,6 +94,10 @@ class QuantumSessionTest {
         assertTrue("N*~1" in text)
         assertNull(SavedGame.decode(text.replaceFirst("N*~1", "N*")))
         assertNull(SavedGame.decode(text.lines().filterNot { it.startsWith("seed") }.joinToString("\n")))
+        // Nor are halves in a game without the rule, where nothing would measure them.
+        val halves = SavedGame.encode(attackable(GameSession(mode)))
+        assertNotNull(SavedGame.decode(halves))
+        assertNull(SavedGame.decode(halves.lines().joinToString("\n") { if (it.startsWith("mode")) it.replace(" quantum", "") else it }))
         // Games without the rule are saved as they always were.
         assertFalse("quantum" in SavedGame.encode(GameSession(GameMode())) || "seed" in SavedGame.encode(GameSession(GameMode())))
     }

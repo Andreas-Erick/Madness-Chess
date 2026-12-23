@@ -143,6 +143,7 @@ object SavedGame {
         // The last turn's moves are only shown, as highlights; keep the ones on existing boards.
         val lastTurn = last.filter { start.boardAt(it.from.l, it.from.t) != null && start.boardAt(it.to.l, it.to.t) != null }
         if (gameMode.quantum && seed == null) return null
+        if (!gameMode.quantum && timelines.values.any { (_, boards) -> boards.any { board -> board.pieces().any { it.second.isHalf } } }) return null
         var session = GameSession(
             gameMode, state = start, outcome = outcome, undecided = undecided, log = log, lastTurn = lastTurn, souls = souls, returned = returned,
             seed = seed ?: 0,
