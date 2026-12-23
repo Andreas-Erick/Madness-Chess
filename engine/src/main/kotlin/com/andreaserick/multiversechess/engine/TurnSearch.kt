@@ -26,20 +26,28 @@ class TurnSearch(
      * going deeper, and carries the moves found losing down to the positions below.
      */
     fun findLegalTurn(start: GameState): TurnSearchResult {
-        val quick = search(start, minOf(nodeBudget, QUICK_BUDGET), thorough = false)
+        val whole = find(start, splits = false)
+        // A split saves a king that no single move can only by blocking two attacks at once.
+        return if (start.quantum && whole == TurnSearchResult.NoLegalTurn) find(start, splits = true) else whole
+    }
+
+    /** [findLegalTurn], with [splits] also trying those that block attacks (see [blockingSplits]). */
+    private fun find(start: GameState, splits: Boolean): TurnSearchResult {
+        val quick = search(start, minOf(nodeBudget, QUICK_BUDGET), thorough = false, splits)
         if (quick != TurnSearchResult.Inconclusive || nodeBudget <= QUICK_BUDGET) return quick
         if (start.atTimelineLimit(start.sideToMove) && start.turnMoves.isEmpty()) {
             return try {
-                FixedBoardsSearch(nodeBudget, stop).find(start)?.let { TurnSearchResult.Found(it) } ?: TurnSearchResult.NoLegalTurn
+                FixedBoardsSearch(nodeBudget, splits, stop).find(start)?.let { TurnSearchResult.Found(it) } ?: TurnSearchResult.NoLegalTurn
             } catch (_: BudgetExceeded) {
                 TurnSearchResult.Inconclusive
             }
         }
-        return search(start, nodeBudget, thorough = true)
+        return search(start, nodeBudget, thorough = true, splits)
     }
 
-    private fun search(start: GameState, budget: Int, thorough: Boolean): TurnSearchResult = try {
-        TurnWalker(budget, maxOptionalMoves, onlyUsefulOptional = true, inheritRefutations = thorough, stop = stop)
+    private fun search(start: GameState, budget: Int, thorough: Boolean, splits: Boolean): TurnSearchResult = try {
+        val extra: (GameState) -> List<Move> = if (splits) { state -> state.blockingSplits() } else { _ -> emptyList() }
+        TurnWalker(budget, maxOptionalMoves, onlyUsefulOptional = true, inheritRefutations = thorough, extraMoves = extra, stop = stop)
             .walk(start) { true }
             ?.let { TurnSearchResult.Found(it) }
             ?: TurnSearchResult.NoLegalTurn
@@ -66,7 +74,7 @@ internal class BudgetExceeded : RuntimeException(null, null, false, false)
  * Moves found losing stay losing below (threats only grow), so they're never checked twice.
  * Every move checked counts towards [nodeBudget].
  */
-internal class FixedBoardsSearch(private val nodeBudget: Int, private val stop: () -> Boolean) {
+internal class FixedBoardsSearch(private val nodeBudget: Int, private val splits: Boolean = false, private val stop: () -> Boolean) {
     private var nodes = 0
     /** Sets of moves already explored: here the same moves in any order give the same position. */
     private val seen = HashSet<Set<Move>>()
@@ -85,7 +93,7 @@ internal class FixedBoardsSearch(private val nodeBudget: Int, private val stop: 
     private fun search(state: GameState, open: Set<Int>, refutedAbove: Set<Move>): GameState? {
         if (open.isEmpty()) return state
         if (seen.size < MAX_REMEMBERED && !seen.add(state.turnMoves.toSet())) return null
-        val all = state.allMoves()
+        val all = if (splits) state.allMoves() + state.blockingSplits() else state.allMoves()
         val refuted = HashSet<Move>(refutedAbove)
         val safe = HashSet<Move>()
         // For each board still to play, the moves that play it without leaving a royal piece capturable.
@@ -151,6 +159,7 @@ private const val MAX_REMEMBERED = 200_000
  * A board that every move leaves in check then costs one look instead of one per combination of
  * moves on the other boards.
  *
+ * [extraMoves] gives moves to try at a position besides [GameState.allMoves], such as splits.
  * [order] sorts each position's moves to choose which are tried first.
  * Throws [BudgetExceeded] after expanding [nodeBudget] positions (each move checked counts as one,
  * in the thorough mode), or once [stop] returns true.
@@ -161,6 +170,7 @@ internal class TurnWalker(
     private val extendLegalTurns: Boolean = false,
     private val onlyUsefulOptional: Boolean = false,
     private val inheritRefutations: Boolean = false,
+    private val extraMoves: (GameState) -> List<Move> = { emptyList() },
     private val order: (GameState, List<Move>) -> List<Move> = { _, moves -> moves },
     private val stop: () -> Boolean = { false },
 ) {
@@ -216,7 +226,7 @@ internal class TurnWalker(
         }
         if (mandatory.isEmpty() && optionalLeft == 0) return null
         val required = mandatory.associateWith { state.timelines.getValue(it).end }
-        val all = state.allMoves()
+        val all = state.allMoves() + extraMoves(state)
         val (advancing, optional) = all.partition { move ->
             move.from.l in required || required[move.to.l] == move.to.t
         }

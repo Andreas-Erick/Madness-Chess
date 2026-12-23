@@ -55,6 +55,32 @@ internal object Directions {
     fun along(directions: List<Vec>): Map<Int, List<Vec>> = grouped.getValue(directions)
 }
 
+/** How a piece that isn't pawn-like moves: along [directions], one step or, if it [slides], any number. */
+internal enum class Reach(val directions: List<Vec>, val slides: Boolean) {
+    KING(Directions.queen, false),
+    QUEEN(Directions.queen, true),
+    ROOK(Directions.rook, true),
+    BISHOP(Directions.bishop, true),
+    KNIGHT(Directions.knight, false),
+    PRINCESS(Directions.princess, true),
+    UNICORN(Directions.unicorn, true),
+    DRAGON(Directions.dragon, true),
+}
+
+/** Null for a pawn or brawn, whose moves depend on more than direction. */
+internal val PieceType.reach: Reach?
+    get() = when (this) {
+        PieceType.KING, PieceType.COMMON_KING -> Reach.KING
+        PieceType.QUEEN, PieceType.ROYAL_QUEEN -> Reach.QUEEN
+        PieceType.ROOK -> Reach.ROOK
+        PieceType.BISHOP -> Reach.BISHOP
+        PieceType.KNIGHT -> Reach.KNIGHT
+        PieceType.PRINCESS -> Reach.PRINCESS
+        PieceType.UNICORN -> Reach.UNICORN
+        PieceType.DRAGON -> Reach.DRAGON
+        PieceType.PAWN, PieceType.BRAWN -> null
+    }
+
 /** A key for a step of [dl] timelines and [dt] turns. */
 internal fun timeAxes(dl: Int, dt: Int): Int = (dl + 8) * 32 + (dt + 8)
 
@@ -108,24 +134,14 @@ internal fun GameState.generateMoves(from: Pos, capturesOnly: Boolean, through: 
         val groups = Directions.along(directions)
         for (key in if (slide) through.slide else through.jump) groups[key]?.let { addRays(from, piece.side, it, slide, capturesOnly, out) }
     }
-    when (piece.type) {
-        PieceType.KING -> {
-            rays(Directions.queen, slide = false)
-            if (!capturesOnly) addCastling(from, board, piece, out)
-        }
-        PieceType.COMMON_KING -> rays(Directions.queen, slide = false)
-        PieceType.QUEEN, PieceType.ROYAL_QUEEN -> rays(Directions.queen, slide = true)
-        PieceType.ROOK -> rays(Directions.rook, slide = true)
-        PieceType.BISHOP -> rays(Directions.bishop, slide = true)
-        PieceType.KNIGHT -> rays(Directions.knight, slide = false)
-        PieceType.PRINCESS -> rays(Directions.princess, slide = true)
-        PieceType.UNICORN -> rays(Directions.unicorn, slide = true)
-        PieceType.DRAGON -> rays(Directions.dragon, slide = true)
-        PieceType.PAWN, PieceType.BRAWN -> {
-            addPawnMoves(from, board, piece, capturesOnly, out)
-            // A pawn never passes through a board, so only where it lands matters.
-            if (through != null) out.removeAll { BoardId(it.to.l, it.to.t) !in through.boards }
-        }
+    val reach = piece.type.reach
+    if (reach != null) {
+        rays(reach.directions, reach.slides)
+        if (piece.type == PieceType.KING && !capturesOnly) addCastling(from, board, piece, out)
+    } else {
+        addPawnMoves(from, board, piece, capturesOnly, out)
+        // A pawn never passes through a board, so only where it lands matters.
+        if (through != null) out.removeAll { BoardId(it.to.l, it.to.t) !in through.boards }
     }
     // At the timeline limit, moves that would branch a new timeline aren't allowed.
     if (atTimelineLimit(piece.side)) out.removeAll { it.branches(this) }

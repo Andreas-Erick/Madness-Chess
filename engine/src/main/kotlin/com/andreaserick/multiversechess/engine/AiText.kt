@@ -15,6 +15,11 @@ object AiText {
 - On your turn you must move on every board in "the present" (the earliest latest-board of the active timelines), and may move on your other latest boards; then the turn is submitted.
 - You may not end your turn with any of your kings capturable, on any board, past or present. Checkmate: the side to move has no turn that leaves all its kings safe while one is attacked."""
 
+    /** Added to the position in a game with the Quantum rule. */
+    private const val QUANTUM_RULES = "This game has quantum pieces: instead of moving, a piece can split into two halves on its board, only one of which " +
+        "is really there. Halves move, block and give check like whole pieces. When a half is attacked, captures or leaves its board, a coin toss " +
+        "decides whether it was the real one: the real one becomes whole and the other vanishes."
+
     const val PLAYER_SYSTEM = "You are a chess player with a distinct, friendly personality, playing a game of multiverse chess " +
         "on a phone. $RULES\n\nEach turn you get the position and a numbered list of legal turns that a chess engine found. " +
         "Choose one of them. Answer with the number of your choice on the first line, then one short sentence " +
@@ -29,6 +34,10 @@ object AiText {
         appendLine("You play ${state.sideToMove.displayName}.")
         appendLine()
         append(describe(state))
+        if (state.quantum) {
+            appendLine()
+            appendLine(QUANTUM_RULES)
+        }
         appendLine()
         appendLine("Legal turns you can play (the engine lists the ones it likes best first):")
         choices.forEachIndexed { i, turn ->
@@ -37,6 +46,7 @@ object AiText {
             val notes = buildList {
                 if (turn.mates) add("checkmate!")
                 if (turn.moves.any { !it.isSpatial }) add("travels between boards")
+                if (s.measurements.isNotEmpty()) add("measures a half: the result is a coin toss")
             }
             appendLine("${i + 1}. $moves" + if (notes.isEmpty()) "" else "  (${notes.joinToString(", ")})")
         }
@@ -66,7 +76,7 @@ object AiText {
      * which would only mislead.
      */
     fun remarkFits(remark: String, moves: List<Move>): Boolean {
-        val squares = moves.flatMap { listOf(it.from.square.toString(), it.to.square.toString()) }.toSet()
+        val squares = moves.flatMap { listOfNotNull(it.from.square, it.to.square, it.split) }.map { it.toString() }.toSet()
         // Two squares, as from and to, must both belong to the moves; a piece's letter before a
         // square names where it goes, which must be one of them.
         val pairs = MOVE_FROM_TO.findAll(remark).all { it.groupValues[1] in squares && it.groupValues[2] in squares }
@@ -133,6 +143,10 @@ object AiText {
             appendLine()
         }
         appendLine("  abcdefgh")
+        for ((_, halves) in board.pieces().filter { it.second.isHalf }.groupBy { it.second.pair }) {
+            val piece = halves.first().second
+            appendLine("  Halves: one ${piece.side.displayName} ${piece.type.displayName.lowercase()}, on ${halves.joinToString(" or ") { it.first.toString() }}")
+        }
     }
 
     // Puzzles.

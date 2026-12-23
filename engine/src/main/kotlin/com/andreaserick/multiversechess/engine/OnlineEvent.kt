@@ -7,9 +7,15 @@ package com.andreaserick.multiversechess.engine
 sealed interface OnlineEvent {
     /**
      * A submitted turn: its moves, as from and to positions, and the [outcome] the submitting
-     * device judged it to have.
+     * device judged it to have. For a move that splits its piece, [splits] has the square of the
+     * second half, by the move's place in [moves].
      */
-    data class Turn(val moves: List<Pair<Pos, Pos>>, val outcome: Outcome, val undecided: Boolean) : OnlineEvent
+    data class Turn(
+        val moves: List<Pair<Pos, Pos>>,
+        val outcome: Outcome,
+        val undecided: Boolean,
+        val splits: Map<Int, Square> = emptyMap(),
+    ) : OnlineEvent
 
     /** The game ended without a turn: a resignation, or no legal turn found by searching every one. */
     data class End(val outcome: Outcome) : OnlineEvent
@@ -31,16 +37,26 @@ sealed interface OnlineEvent {
         fun between(from: GameSession, next: GameSession): OnlineEvent? = when {
             from.mode.onlineSide == null -> null
             next.state.sideToMove != from.state.sideToMove ->
-                Turn(from.state.turnMoves.map { it.from to it.to }, next.outcome, next.undecided)
+                turn(from.state.turnMoves, next.outcome, next.undecided)
             from.outcome == Outcome.Ongoing && next.outcome != Outcome.Ongoing -> End(next.outcome)
             else -> null
         }
 
-        /** E.g. `turn ongoing 0 0,0,4,1>0,0,4,3`, `end resignation:WHITE` or `free 2 0,4,2,0`. */
+        private fun turn(moves: List<Move>, outcome: Outcome, undecided: Boolean) = Turn(
+            moves.map { it.from to it.to },
+            outcome,
+            undecided,
+            splits = moves.withIndex().mapNotNull { (i, move) -> move.split?.let { i to it } }.toMap(),
+        )
+
+        /** E.g. `turn ongoing 0 0,0,4,1>0,0,4,3` (with `+c3` after a move that splits a piece onto c3 too), `end resignation:WHITE` or `free 2 0,4,2,0`. */
         fun encode(event: OnlineEvent): String = when (event) {
             is Turn -> buildString {
                 append("turn ").append(SavedGame.encode(event.outcome)).append(if (event.undecided) " 1" else " 0")
-                for ((from, to) in event.moves) append(' ').append(SavedGame.encode(from)).append('>').append(SavedGame.encode(to))
+                event.moves.forEachIndexed { i, (from, to) ->
+                    append(' ').append(SavedGame.encode(from)).append('>').append(SavedGame.encode(to))
+                    event.splits[i]?.let { append('+').append(it) }
+                }
             }
             is End -> "end ${SavedGame.encode(event.outcome)}"
             is Free -> "free ${event.index} ${SavedGame.encode(event.at)}"
@@ -54,14 +70,17 @@ sealed interface OnlineEvent {
             when (words[0]) {
                 "turn" -> {
                     require(words.size >= 4 && (words[2] == "0" || words[2] == "1")) { "Malformed turn event" }
+                    val moves = words.drop(3).map { it.substringBefore('+') }
                     Turn(
-                        moves = words.drop(3).map { move ->
+                        moves = moves.map { move ->
                             val parts = move.split('>')
                             require(parts.size == 2) { "Malformed move pair" }
                             SavedGame.decodePos(parts[0]) to SavedGame.decodePos(parts[1])
                         },
                         outcome = SavedGame.decodeOutcome(words[1]),
                         undecided = words[2] == "1",
+                        splits = words.drop(3).withIndex().filter { '+' in it.value }
+                            .associate { (i, move) -> i to Square.parse(move.substringAfter('+')) },
                     )
                 }
                 "end" -> {

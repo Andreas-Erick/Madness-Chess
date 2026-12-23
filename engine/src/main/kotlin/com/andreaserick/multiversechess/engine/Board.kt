@@ -73,7 +73,7 @@ class Board private constructor(
         fun mix(v: Int) {
             h = (h xor v.toLong()) * 1099511628211L
         }
-        for (piece in cells) mix(if (piece == null) 0 else (piece.type.ordinal + 1) * 4 + piece.side.ordinal * 2 + if (piece.moved) 1 else 0)
+        for (piece in cells) mix(if (piece == null) 0 else (piece.type.ordinal + 1) * 4 + piece.side.ordinal * 2 + (if (piece.moved) 1 else 0) + piece.pair * 64)
         mix(enPassant?.let { it.y * BOARD_SIZE + it.x + 1 } ?: 0)
         return h
     }

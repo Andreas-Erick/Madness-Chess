@@ -1,5 +1,7 @@
 package com.andreaserick.multiversechess.engine
 
+import kotlin.random.Random
+
 /**
  * [computerSide] is the side the computer plays, or null for two humans on one device; with
  * [aiOpponent], a language model chooses the computer's turns among those the engine finds.
@@ -17,6 +19,8 @@ data class GameMode(
     val aiOpponent: Boolean = false,
     /** Taken pieces go to the [Inferno], where their owner can win them back by solving puzzles. */
     val inferno: Boolean = false,
+    /** Pieces can split into two halves, only one of which is really there (see [GameState.splitsFrom] and [settle]). */
+    val quantum: Boolean = false,
 ) {
     /** The side played on this device throughout the game, or null when two people share it (pass and play, or a puzzle). */
     val localSide: Side? get() = onlineSide ?: computerSide?.opponent
@@ -37,13 +41,16 @@ data class GameMode(
 /** The kinds of game, by who plays the other side. */
 enum class GameKind { PASS_AND_PLAY, COMPUTER, AI, ONLINE, PUZZLE }
 
+/** Splitting the piece on [from] in two: the square chosen for its [first] half, if it's been chosen yet. */
+data class SplitChoice(val from: Pos, val first: Square? = null)
+
 /**
  * Everything the UI needs for one game: the position, the selection, the move log and an undo
  * chain. Immutable; every action returns a new session.
  */
 data class GameSession(
     val mode: GameMode,
-    val state: GameState = mode.puzzle?.start() ?: GameState.initial(mode.variant, mode.timelineLimit),
+    val state: GameState = mode.puzzle?.start() ?: GameState.initial(mode.variant, mode.timelineLimit, mode.quantum),
     val selected: Pos? = null,
     val outcome: Outcome = Outcome.Ongoing,
     /** Explanation of why the last action was refused, if it was. */
@@ -62,6 +69,11 @@ data class GameSession(
     val souls: List<Soul> = emptyList(),
     /** Where the last piece freed from the Inferno came back, while it's that turn. */
     val returned: Pos? = null,
+    /** With the Quantum rule, decides which halves are real; online, the relay's roll for each turn does instead. */
+    val seed: Long = if (mode.quantum) Random.nextLong() else 0,
+    /** The halves measured when the last turn was submitted. */
+    val collapses: List<Collapse> = emptyList(),
+    private val splitChoice: SplitChoice? = null,
     val previous: GameSession? = null,
 ) {
     val isComputerTurn: Boolean get() = outcome == Outcome.Ongoing && mode.computerSide == state.sideToMove
@@ -95,14 +107,40 @@ data class GameSession(
         mode.puzzle != null && !solutionShown && previous?.outcome == Outcome.Ongoing &&
             outcome == Outcome.Checkmate(state.sideToMove.opponent)
 
-    /** Legal moves of the selected piece. */
-    val targets: List<Move> get() = selected?.let { state.legalMovesFrom(it) } ?: emptyList()
+    /** Set while the player is choosing the two squares the selected piece splits onto. */
+    val splitting: SplitChoice? get() = splitChoice?.takeIf { it.from == selected }
+
+    /** Whether the selected piece can split in two. */
+    val canSplit: Boolean get() = selected?.let { state.splitsFrom(it).isNotEmpty() } ?: false
+
+    /** Starts choosing where the selected piece splits, or goes back to moving it. */
+    fun toggleSplit(): GameSession {
+        val from = selected ?: return this
+        return copy(splitChoice = if (splitting == null && canSplit) SplitChoice(from) else null, message = null)
+    }
+
+    /** Where the selected piece can go: its legal moves, or while it's [splitting], the squares left for its halves. */
+    val targets: List<Move>
+        get() {
+            val from = selected ?: return emptyList()
+            val split = splitting ?: return state.legalMovesFrom(from)
+            return state.splitsFrom(from).filter { it != split.first }.map { Move(from, from.copy(x = it.x, y = it.y)) }
+        }
 
     /** Clears the current square selection, if any. */
-    fun clearSelection(): GameSession = if (selected == null) this else copy(selected = null, message = null)
+    fun clearSelection(): GameSession = if (selected == null) this else copy(selected = null, message = null, splitChoice = null)
 
     fun tap(pos: Pos): GameSession {
         if ((outcome != Outcome.Ongoing && !isExploring) || isOpponentsTurn) return this
+        splitting?.let { split ->
+            if (pos.boardId == split.from.boardId && pos.square in state.splitsFrom(split.from)) {
+                val first = split.first ?: return copy(splitChoice = split.copy(first = pos.square), message = null)
+                // Tapping the first square again takes it back.
+                val move = state.splitMove(split.from, first, pos.square) ?: return copy(splitChoice = SplitChoice(split.from), message = null)
+                return play(move)
+            }
+            return copy(selected = null, message = null, splitChoice = null).let { if (pos == split.from) it else it.tap(pos) }
+        }
         selected?.let { sel ->
             state.legalMovesFrom(sel).firstOrNull { it.to == pos }?.let { return play(it) }
         }
@@ -111,21 +149,33 @@ data class GameSession(
         return copy(selected = if (selectable && pos != selected) pos else null, message = null)
     }
 
-    fun play(move: Move): GameSession = copy(
-        state = state.apply(move),
-        selected = null,
-        message = null,
-        log = log + logLine(state, move),
-        souls = souls + listOfNotNull(soulTakenBy(state, move)),
-        previous = this,
-    )
+    fun play(move: Move): GameSession {
+        val next = state.apply(move)
+        return copy(
+            state = next,
+            selected = null,
+            message = null,
+            log = log + logLine(state, move),
+            souls = souls + listOfNotNull(soulTakenBy(state, move, next)),
+            splitChoice = null,
+            previous = this,
+        )
+    }
 
-    /** The piece [move] sends to the Inferno, when the game is played with it and still going. */
-    private fun soulTakenBy(before: GameState, move: Move): Soul? {
-        if (!mode.inferno || outcome != Outcome.Ongoing) return null
+    /**
+     * The piece [move] sends to the Inferno, when the game is played with it and still going. If
+     * the move measures a half, what it takes is only known once the turn is submitted ([soulsOf]).
+     */
+    private fun soulTakenBy(before: GameState, move: Move, after: GameState): Soul? {
+        if (!mode.inferno || outcome != Outcome.Ongoing || after.measurements.size > before.measurements.size) return null
         val taken = before.capturedBy(move) ?: return null
         return Soul(taken.type, taken.side)
     }
+
+    /** The pieces the measurements of a submitted turn sent to the Inferno. */
+    private fun soulsOf(settled: Settled): List<Soul> = if (mode.inferno) settled.taken.map { Soul(it.type, it.side) } else emptyList()
+
+    private fun logOf(settled: Settled): List<String> = settled.collapses.map { Notation.describe(it) }
 
     /**
      * Whether the soul at [index] can return to the board now: it's its side's own turn on this
@@ -169,18 +219,42 @@ data class GameSession(
         }
         refusal()?.let { return copy(message = it) }
         mode.puzzle?.let { return submitPuzzle(it) }
-        val next = state.submit()
-        val (ended, undecided) = judge(next)
+        val settled = state.settle(seed)
+        val next = settled.state
+        // Online, the relay rolls for a turn that measures, so how it ends isn't known yet: this
+        // session only says what to send (see [OnlineEvent.between]), and [judgeMeasured] looks later.
+        val rolledLater = mode.onlineSide != null && settled.collapses.isNotEmpty()
+        val (ended, undecided) = if (rolledLater) Outcome.Ongoing to false else judge(next)
         return copy(
             state = next,
             selected = null,
             message = null,
             outcome = ended,
             undecided = undecided,
+            log = log + logOf(settled),
             lastTurn = state.turnMoves,
+            souls = souls + soulsOf(settled),
             returned = null,
+            collapses = settled.collapses,
             previous = boundedHistory(),
         )
+    }
+
+    /**
+     * Online, whether the last turn measured halves and nothing has been played since: then nobody
+     * could say how it ended when it was sent, and each device looks for itself ([judgeMeasured]).
+     */
+    val awaitsJudging: Boolean
+        get() = mode.onlineSide != null && outcome == Outcome.Ongoing && collapses.isNotEmpty() && state.turnMoves.isEmpty()
+
+    /**
+     * This game with its ending, if the turn that [awaitsJudging] ended it. [OnlineEvent.End]
+     * tells the other device, which checks it.
+     */
+    fun judgeMeasured(stop: () -> Boolean = { false }): GameSession {
+        if (!awaitsJudging) return this
+        val (ended, undecided) = judge(state, stop)
+        return copy(outcome = ended, undecided = undecided)
     }
 
     /**
@@ -269,10 +343,13 @@ data class GameSession(
         var s = state
         val taken = ArrayList<Soul>()
         val lines = moves.map { move ->
-            soulTakenBy(s, move)?.let { taken += it }
-            logLine(s, move).also { s = s.apply(move) }
+            val before = s
+            s = s.apply(move)
+            soulTakenBy(before, move, s)?.let { taken += it }
+            logLine(before, move)
         }
-        val next = s.submit()
+        val settled = s.settle(seed)
+        val next = settled.state
         val (ended, undecided) = judge(next)
         return copy(
             state = next,
@@ -280,10 +357,11 @@ data class GameSession(
             message = null,
             outcome = ended,
             undecided = undecided,
-            log = log + lines,
+            log = log + lines + logOf(settled),
             lastTurn = moves,
-            souls = souls + taken,
+            souls = souls + taken + soulsOf(settled),
             returned = null,
+            collapses = settled.collapses,
             previous = boundedHistory(),
         )
     }
@@ -327,10 +405,14 @@ data class GameSession(
      * - a piece returning from the Inferno that isn't the sender's, isn't free to return now, or
      *   lands anywhere but where this device would put it.
      *
+     * With the Quantum rule, [roll] is the relay's random number for the event, which decides what
+     * the turn's measurements find; a turn that measures needs one, and can't claim an ending. The
+     * ending it turns out to have can be claimed by either player.
+     *
      * A claimed checkmate or stalemate isn't searched for here; [confirmsOutcome] checks it.
      * Undo can't go back past an event: the other device has already seen it.
      */
-    fun applyEvent(event: OnlineEvent, sender: Side): GameSession? {
+    fun applyEvent(event: OnlineEvent, sender: Side, roll: Long? = null): GameSession? {
         val start = turnStartSession()
         val toMove = start.state.sideToMove
         return when (event) {
@@ -338,8 +420,8 @@ data class GameSession(
                 if (start.outcome != Outcome.Ongoing) return start.copy(selected = null, message = null, previous = null)
                 val allowed = when (val ending = event.outcome) {
                     is Outcome.Resignation -> ending.winner == sender.opponent
-                    is Outcome.Checkmate -> sender == toMove && ending.winner == sender.opponent
-                    Outcome.Stalemate -> sender == toMove
+                    is Outcome.Checkmate -> (sender == toMove || start.collapses.isNotEmpty()) && ending.winner == toMove.opponent
+                    Outcome.Stalemate -> sender == toMove || start.collapses.isNotEmpty()
                     Outcome.Ongoing -> false
                 }
                 if (!allowed) return null
@@ -359,26 +441,31 @@ data class GameSession(
                 val played = ArrayList<Move>()
                 val lines = ArrayList<String>()
                 val taken = ArrayList<Soul>()
-                for ((from, to) in event.moves) {
+                for ((i, squares) in event.moves.withIndex()) {
+                    val (from, to) = squares
                     val piece = s.pieceAt(from) ?: return null
                     if (piece.side != s.sideToMove || !s.isPlayable(from.l, from.t)) return null
-                    val move = s.legalMovesFrom(from).firstOrNull { it.to == to } ?: return null
+                    val move = s.moveTo(from, to, event.splits[i]) ?: return null
                     lines += logLine(s, move)
-                    soulTakenBy(s, move)?.let { taken += it }
                     played += move
+                    val before = s
                     s = s.apply(move)
+                    soulTakenBy(before, move, s)?.let { taken += it }
                 }
                 if (!s.canSubmit || s.isInCheck(s.sideToMove)) return null
+                if (s.measurements.isNotEmpty() && (roll == null || event.outcome != Outcome.Ongoing)) return null
+                val settled = s.settle(roll ?: 0)
                 start.copy(
-                    state = s.submit(),
+                    state = settled.state,
                     selected = null,
                     message = null,
                     outcome = event.outcome,
                     undecided = event.undecided,
-                    log = start.log + lines,
+                    log = start.log + lines + logOf(settled),
                     lastTurn = played,
-                    souls = start.souls + taken,
+                    souls = start.souls + taken + soulsOf(settled),
                     returned = null,
+                    collapses = settled.collapses,
                     previous = null,
                 )
             }
@@ -401,7 +488,7 @@ data class GameSession(
     fun undo(): GameSession {
         var s = previous ?: return this
         while (s.isComputerTurn) s = s.previous ?: break
-        return s.copy(selected = null, message = null)
+        return s.copy(selected = null, message = null, splitChoice = null)
     }
 
     fun resign(): GameSession {
@@ -414,7 +501,7 @@ data class GameSession(
      * Whether the game is over once [next] is reached, and whether the search ran out before it
      * could tell (in which case the game goes on, undecided).
      */
-    private fun judge(next: GameState): Pair<Outcome, Boolean> = when (outcomeSearch().findLegalTurn(next)) {
+    private fun judge(next: GameState, stop: () -> Boolean = { false }): Pair<Outcome, Boolean> = when (outcomeSearch(stop).findLegalTurn(next)) {
         TurnSearchResult.NoLegalTurn -> endWithoutTurn(next) to false
         TurnSearchResult.Inconclusive -> Outcome.Ongoing to true
         is TurnSearchResult.Found -> Outcome.Ongoing to false
