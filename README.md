@@ -355,7 +355,7 @@ without the Inferno:
 
 The computer splits pieces too, and weighs the odds. Only a piece that was really there goes to the
 Inferno. Online, the relay tosses the coin, so neither phone can know or choose the result; both of
-you need a version with Quantum.
+you need version 2.0.0 or newer for a game with Quantum.
 
 ## Variants
 
