@@ -168,7 +168,7 @@ class QuantumSessionTest {
 
     @Test
     fun `either player can say how a measured turn ended, and the other checks it`() {
-        // White's queen half takes a pawn next to the king: when it's real, that's mate.
+        // White's queen half takes a pawn next to the king, defended by the bishop: when it's real, that's mate.
         val board = Board.parse(
             "......rk",
             "......pp",
@@ -176,8 +176,8 @@ class QuantumSessionTest {
             "........",
             "........",
             "........",
-            ".B......",
-            "K......Q",
+            "........",
+            "KB.....Q",
         )
         val half = Piece(PieceType.QUEEN, Side.WHITE, moved = true, pair = 1)
         val start = board.with(listOf(Square.parse("h1") to null, Square.parse("h3") to half, Square.parse("a3") to half))
@@ -190,6 +190,8 @@ class QuantumSessionTest {
             val white = assertNotNull(session(Side.WHITE).applyEvent(turn, Side.WHITE, roll))
             val black = assertNotNull(session(Side.BLACK).applyEvent(turn, Side.WHITE, roll))
             val judged = white.judgeMeasured()
+            assertEquals(if (white.collapses.single().found) Outcome.Checkmate(Side.WHITE) else Outcome.Ongoing, judged.outcome)
+            assertEquals(judged.outcome, black.judgeMeasured().outcome)
             val end = OnlineEvent.End(Outcome.Checkmate(Side.WHITE))
             // The claim is allowed from either player, but only holds up if it's true.
             for (sender in Side.entries) assertEquals(judged.outcome == end.outcome, assertNotNull(black.applyEvent(end, sender)).confirmsOutcome())
@@ -197,6 +199,6 @@ class QuantumSessionTest {
             assertEquals(end.takeIf { judged.outcome != Outcome.Ongoing }, OnlineEvent.between(white, judged))
             judged.outcome
         }.toSet()
-        assertTrue(Outcome.Ongoing in endings, "$endings")
+        assertEquals(setOf(Outcome.Ongoing, Outcome.Checkmate(Side.WHITE)), endings)
     }
 }
