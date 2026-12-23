@@ -43,8 +43,8 @@ opponents choose from the computer's shortlist, with halves explained in the pro
 ## Online
 
 The relay adds a random `roll` to each stored event of a quantum game, after the turn is sent, so neither
-phone can know or pick it. A turn that measures claims no ending, since nobody knows it yet; the
-sender's phone looks for one once the roll is back and sends it as an ending, which the friend's phone
+phone can know or pick it. A turn that measures claims no ending, since nobody knows it yet; both
+phones look for one once the roll is back, and either may send it as an ending, which the other
 checks. Needs the relay deployed again and both players on the new version. If the relay is too old to
 know the rule, creating the game says so rather than quietly starting an ordinary one.
 

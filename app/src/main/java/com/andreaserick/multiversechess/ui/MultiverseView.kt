@@ -1,5 +1,8 @@
 package com.andreaserick.multiversechess.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.splineBasedDecay
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -10,7 +13,9 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -59,6 +64,7 @@ import com.andreaserick.multiversechess.engine.GameState
 import com.andreaserick.multiversechess.engine.Move
 import com.andreaserick.multiversechess.engine.Notation
 import com.andreaserick.multiversechess.engine.Outcome
+import com.andreaserick.multiversechess.engine.Piece
 import com.andreaserick.multiversechess.engine.PieceType
 import com.andreaserick.multiversechess.engine.Pos
 import com.andreaserick.multiversechess.engine.Side
@@ -110,6 +116,7 @@ private fun highlightSets(session: GameSession, targets: List<Move>, threats: Li
         if (move.isSpatial) {
             mark(move.from.copy(t = move.from.t + 1), SquareMark.RECENT)
             mark(move.to.copy(t = move.to.t + 1), SquareMark.RECENT)
+            move.split?.let { mark(Pos(move.to.l, move.to.t + 1, it.x, it.y), SquareMark.RECENT) }
         } else {
             mark(move.from, SquareMark.TRAVEL)
             mark(move.to, SquareMark.TRAVEL)
@@ -118,6 +125,7 @@ private fun highlightSets(session: GameSession, targets: List<Move>, threats: Li
     mark(session.returned, SquareMark.RETURNED)
     for (target in targets) mark(target.to, SquareMark.TARGET)
     mark(session.selected, SquareMark.SELECTED)
+    session.splitting?.let { split -> split.first?.let { mark(split.from.copy(x = it.x, y = it.y), SquareMark.SELECTED) } }
     return HighlightSets(
         turnMoves = moves,
         targetSquares = targets.mapTo(HashSet()) { it.to },
@@ -176,6 +184,21 @@ fun MultiverseView(
     val scratchB = remember { Path() }
     camera.worldBounds = remember(session.state) { session.state.overviewArea() }
 
+    // Halves just measured shimmer for a moment, on the squares of both; not again when Undo
+    // returns to a turn that measured some, or a piece returns from the Inferno after it.
+    val shimmer = remember { Animatable(1f) }
+    val reducedMotion = LocalReducedMotion.current
+    var playsSeen by remember { mutableIntStateOf(session.log.size) }
+    LaunchedEffect(session.log.size) {
+        val played = session.log.size > playsSeen
+        playsSeen = session.log.size
+        shimmer.snapTo(1f)
+        if (played && !reducedMotion && session.returned == null && session.state.turnMoves.isEmpty() && session.collapses.isNotEmpty()) {
+            shimmer.snapTo(0f)
+            shimmer.animateTo(1f, tween(SHIMMER_MILLIS, easing = LinearEasing))
+        }
+    }
+
     Canvas(
         modifier
             .clipToBounds()
@@ -227,10 +250,29 @@ fun MultiverseView(
             scale(camera.scale, camera.scale, pivot = Offset.Zero)
         }) {
             drawMultiverse(session, highlights, threats, glyphs, labels, texts, visible, camera.scale, slice, scratchA, scratchB)
+            if (shimmer.value < 1f) drawShimmer(session, shimmer.value, slice)
         }
         drawTimelineRail(
             session.state, highlights, camera, rail, texts, labels.rail, slice, session.sliceAnchor(),
         )
+    }
+}
+
+/** How long halves shimmer once measured. */
+private const val SHIMMER_MILLIS = 900
+
+/** Rings spreading from the squares of the halves just measured, [progress] of the way through. */
+private fun DrawScope.drawShimmer(session: GameSession, progress: Float, slice: SliceView?) {
+    val anchor = session.sliceAnchor()
+    val columns = slice?.columns(anchor) ?: Columns.STANDARD
+    for (collapse in session.collapses) for (pos in collapse.shown) {
+        if (slice?.shows(anchor, pos.l, pos.t) == false) continue
+        val center = Layout.squareCenter(pos, columns)
+        for (delay in floatArrayOf(0f, 0.25f)) {
+            val spread = ((progress - delay) / (1f - delay)).coerceIn(0f, 1f)
+            if (spread == 0f) continue
+            drawCircle(Palette.travelArrow.copy(alpha = 1f - spread), Layout.SQ * (0.3f + spread), center, style = Stroke(Layout.SQ * 0.12f * (1f - spread * 0.6f)))
+        }
     }
 }
 
@@ -246,6 +288,8 @@ internal val ROOMY_SQUARE = 72.dp
 /** What the board says to a screen reader, and the actions it offers: each a label and the square it taps. */
 private class Spoken(val description: String, val actions: List<Pair<String, Pos>>)
 
+private val Piece.spokenName: String get() = (if (isHalf) "half " else "") + type.displayName.lowercase()
+
 private fun describeForScreenReaders(session: GameSession): Spoken {
     val state = session.state
     val side = state.sideToMove
@@ -256,7 +300,8 @@ private fun describeForScreenReaders(session: GameSession): Spoken {
         val left = state.mandatoryTimelines.size
         if (session.outcome == Outcome.Ongoing && left > 0) append(", $left ${if (left == 1) "board" else "boards"} to play")
         append('.')
-        session.selected?.let { pos -> state.pieceAt(pos)?.let { append(" Selected: ${it.type.displayName.lowercase()} on ${at(pos)}.") } }
+        session.selected?.let { pos -> state.pieceAt(pos)?.let { append(" Selected: ${it.spokenName} on ${at(pos)}.") } }
+        session.splitting?.let { append(if (it.first == null) " Splitting it: pick a square for the first half." else " The first half goes to ${it.first}: pick a square for the second.") }
         if (state.threats().isNotEmpty() && session.outcome == Outcome.Ongoing) append(" Check.")
     }
     if ((session.outcome != Outcome.Ongoing && !session.isExploring) || session.isOpponentsTurn) return Spoken(description, emptyList())
@@ -264,8 +309,8 @@ private fun describeForScreenReaders(session: GameSession): Spoken {
     val selected = session.selected
     if (selected != null) {
         for (move in session.targets) {
-            val taken = state.pieceAt(move.to)?.let { " taking the ${it.type.displayName.lowercase()}" }.orEmpty()
-            actions += "Move to ${at(move.to)}$taken" to move.to
+            val taken = state.pieceAt(move.to)?.let { " taking the ${it.spokenName}" }.orEmpty()
+            actions += "${if (session.splitting != null) "Put a half on" else "Move to"} ${at(move.to)}$taken" to move.to
         }
         actions += "Deselect" to selected
     } else {
@@ -273,7 +318,7 @@ private fun describeForScreenReaders(session: GameSession): Spoken {
             val t = timeline.end
             timeline.boardAt(t)?.forEachPiece { x, y, piece ->
                 val pos = Pos(timeline.index, t, x, y)
-                if (piece.side == side && state.legalMovesFrom(pos).isNotEmpty()) actions += "Select ${piece.type.displayName.lowercase()} on ${at(pos)}" to pos
+                if (piece.side == side && state.legalMovesFrom(pos).isNotEmpty()) actions += "Select ${piece.spokenName} on ${at(pos)}" to pos
             }
         }
     }
@@ -488,7 +533,7 @@ private val GLYPHS = mapOf(
 )
 
 /** [body] is the solid symbol (or a fairy piece's letter); [outline] the hollow symbol, if any. */
-internal class PieceGlyph(val body: TextLayoutResult, val outline: TextLayoutResult?)
+internal class PieceGlyph(val body: TextLayoutResult, val outline: TextLayoutResult?, /** The mark on a half. */ val half: TextLayoutResult)
 
 internal fun measurePieceGlyphs(textMeasurer: TextMeasurer, density: Density): Map<PieceType, PieceGlyph> {
     val glyphStyle = TextStyle(fontSize = with(density) { (Layout.SQ * 0.82f).toSp() })
@@ -497,12 +542,13 @@ internal fun measurePieceGlyphs(textMeasurer: TextMeasurer, density: Density): M
         fontWeight = FontWeight.Bold,
         fontFamily = SerifFamily,
     )
+    val half = textMeasurer.measure("½", letterStyle.copy(fontSize = with(density) { (Layout.SQ * 0.34f).toSp() }))
     return PieceType.entries.associateWith { type ->
         val symbols = GLYPHS[type]
         if (symbols == null) {
-            PieceGlyph(textMeasurer.measure(type.letter.toString(), letterStyle), outline = null)
+            PieceGlyph(textMeasurer.measure(type.letter.toString(), letterStyle), outline = null, half)
         } else {
-            PieceGlyph(textMeasurer.measure(symbols.first, glyphStyle), textMeasurer.measure(symbols.second, glyphStyle))
+            PieceGlyph(textMeasurer.measure(symbols.first, glyphStyle), textMeasurer.measure(symbols.second, glyphStyle), half)
         }
     }
 }
@@ -839,17 +885,29 @@ internal fun DrawScope.drawBoard(
     board.forEachPiece { x, y, piece ->
         val center = topLeft + Offset((x + 0.5f) * Layout.SQ, (BOARD_SIZE - y - 0.5f) * Layout.SQ)
         if (detailed) {
-            drawPiece(glyphs.getValue(piece.type), piece.side, center)
+            val glyph = glyphs.getValue(piece.type)
+            drawPiece(glyph, piece.side, center, if (piece.isHalf) HALF_ALPHA else 1f)
+            if (piece.isHalf) {
+                val corner = center + Offset(Layout.SQ * 0.3f, Layout.SQ * 0.28f)
+                drawCircle(Palette.travelArrow, Layout.SQ * 0.2f, corner)
+                drawText(glyph.half, color = Palette.pieceDark, topLeft = corner - Offset(glyph.half.size.width / 2f, glyph.half.size.height / 2f))
+            }
         } else {
             // Too small to read a glyph: a disc in the piece's colour keeps the position legible.
-            drawCircle(if (piece.side == Side.WHITE) Color.White else Palette.pieceDark, Layout.SQ * 0.32f, center)
+            val alpha = if (piece.isHalf) HALF_ALPHA else 1f
+            drawCircle((if (piece.side == Side.WHITE) Color.White else Palette.pieceDark).copy(alpha = alpha), Layout.SQ * 0.32f, center)
         }
     }
 }
 
-private fun DrawScope.drawPiece(glyph: PieceGlyph, side: Side, center: Offset) {
+/** How solid a half of a split piece looks. */
+private const val HALF_ALPHA = 0.5f
+
+private fun DrawScope.drawPiece(glyph: PieceGlyph, side: Side, center: Offset, alpha: Float) {
     fun TextLayoutResult.topLeft() = center - Offset(size.width / 2f, size.height / 2f)
-    val (fill, outline) = if (side == Side.WHITE) Color.White to Palette.pieceDark else Palette.pieceDark to Color(0xFFF4EFE4)
+    val pale = Color(0xFFF4EFE4)
+    val fill = (if (side == Side.WHITE) Color.White else Palette.pieceDark).copy(alpha = alpha)
+    val outline = (if (side == Side.WHITE) Palette.pieceDark else pale).copy(alpha = alpha)
     if (glyph.outline == null) {
         val radius = Layout.SQ * 0.36f
         drawCircle(fill, radius, center)

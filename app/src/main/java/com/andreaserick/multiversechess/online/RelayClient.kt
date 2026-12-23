@@ -38,8 +38,11 @@ data class Ticket(
     val opponentName: String? = null,
     /** Whether the game is played with the Inferno rule. */
     val inferno: Boolean = false,
+    /** Whether pieces can split into halves (the Quantum rule). */
+    val quantum: Boolean = false,
 ) {
-    val mode: GameMode get() = GameMode(variant = variant, timelineLimit = timelineLimit, onlineSide = side, inferno = inferno)
+    val mode: GameMode
+        get() = GameMode(variant = variant, timelineLimit = timelineLimit, onlineSide = side, inferno = inferno, quantum = quantum)
 
     /** The code as people read and type it: ABCDE-FGHJK. */
     val displayCode: String get() = displayCode(code)
@@ -52,6 +55,7 @@ data class Ticket(
         .put("limit", timelineLimit ?: JSONObject.NULL)
         .put("opponent", opponentName ?: JSONObject.NULL)
         .put("inferno", inferno)
+        .put("quantum", quantum)
         .toString()
 
     companion object {
@@ -103,6 +107,7 @@ data class Ticket(
                 timelineLimit = limit,
                 opponentName = if (json.isNull("opponent")) null else parseName(json.getString("opponent")),
                 inferno = json.optBoolean("inferno", false),
+                quantum = json.optBoolean("quantum", false),
             )
         }.getOrNull()
     }
@@ -117,25 +122,29 @@ data class Invitation(
     val timelineLimit: Int?,
     val full: Boolean,
     val inferno: Boolean = false,
+    val quantum: Boolean = false,
 )
+
+/**
+ * An event of an online game as the relay keeps it: who [sender] is, which the relay vouches for,
+ * and with the Quantum rule, the [roll] that decides what its turn measures.
+ */
+class StoredEvent(val sender: Side, val text: String, val roll: Long?)
 
 /** What the relay says on a game's connection; see relay/src/index.js. */
 sealed interface RelayMessage {
-    /**
-     * The connection is open: every event so far, each with the side whose player sent it, and
-     * who else is here. Events can be sent from now on.
-     */
+    /** The connection is open: every event so far, and who else is here. Events can be sent from now on. */
     class Hello(
         val connection: RelayConnection,
-        val events: List<Pair<Side, String>>,
+        val events: List<StoredEvent>,
         val opponentJoined: Boolean,
         val opponentPresent: Boolean,
         /** The players' names, by side; a seat nobody has taken has none. */
         val names: Map<Side, String>,
     ) : RelayMessage
 
-    /** An event was added by [sender]'s player; the relay vouches for who sent it. */
-    class Event(val index: Int, val sender: Side, val event: String) : RelayMessage
+    /** An event was added, as number [index]. */
+    class Event(val index: Int, val event: StoredEvent) : RelayMessage
     class Joined(val name: String) : RelayMessage
     class Presence(val opponentPresent: Boolean) : RelayMessage
 }
@@ -155,6 +164,11 @@ class RelayConnection internal constructor(private val socket: WebSocket) {
 class RelayException(message: String, val status: Int? = null) : IOException(message) {
     /** The game can't be reached by trying again. */
     val isFinal: Boolean get() = status == 403 || status == 404 || status == 409
+
+    companion object {
+        /** The relay is an older version, without the rule asked for. */
+        const val RULE_UNKNOWN = 501
+    }
 }
 
 class RelayClient(private val baseUrl: String) {
@@ -173,14 +187,18 @@ class RelayClient(private val baseUrl: String) {
     fun inviteLink(code: String): String = "$baseUrl/join/$code"
 
     /** Opens a new game with this player, called [name], on [side]; the friend gets the other seat by joining. */
-    suspend fun create(variant: Variant, timelineLimit: Int?, side: Side, name: String, inferno: Boolean): Ticket {
+    suspend fun create(variant: Variant, timelineLimit: Int?, side: Side, name: String, inferno: Boolean, quantum: Boolean): Ticket {
         val body = JSONObject()
             .put("variant", variant.name)
             .put("limit", timelineLimit ?: JSONObject.NULL)
             .put("side", side.name)
             .put("name", name)
             .put("inferno", inferno)
-        return ticket(request("/api/rooms", body.toString()))
+            .put("quantum", quantum)
+        val ticket = ticket(request("/api/rooms", body.toString()))
+        // A relay that doesn't know the rule leaves it out, and nobody would roll for the halves.
+        if (quantum && !ticket.quantum) throw RelayException("The relay doesn't know the Quantum rule", RelayException.RULE_UNKNOWN)
+        return ticket
     }
 
     /** What the game [code] invites its second player to. */
@@ -195,6 +213,7 @@ class RelayClient(private val baseUrl: String) {
                 timelineLimit = if (json.isNull("limit")) null else json.getInt("limit"),
                 full = json.getBoolean("full"),
                 inferno = json.optBoolean("inferno", false),
+                quantum = json.optBoolean("quantum", false),
             )
         } catch (e: Exception) {
             throw RelayException("Unexpected answer from the relay: ${e.message}")
@@ -242,7 +261,7 @@ class RelayClient(private val baseUrl: String) {
             val events = json.getJSONArray("events")
             RelayMessage.Hello(
                 RelayConnection(socket),
-                List(events.length()) { events.getJSONObject(it).let { e -> Side.valueOf(e.getString("side")) to e.getString("event") } },
+                List(events.length()) { storedEvent(events.getJSONObject(it)) },
                 opponentJoined = json.getBoolean("joined"),
                 opponentPresent = json.getBoolean("opponent"),
                 names = json.getJSONObject("names").let { names ->
@@ -250,11 +269,17 @@ class RelayClient(private val baseUrl: String) {
                 },
             )
         }
-        "event" -> RelayMessage.Event(json.getInt("index"), Side.valueOf(json.getString("side")), json.getString("event"))
+        "event" -> RelayMessage.Event(json.getInt("index"), storedEvent(json))
         "joined" -> RelayMessage.Joined(json.getString("name"))
         "presence" -> RelayMessage.Presence(json.getBoolean("opponent"))
         else -> null
     }
+
+    private fun storedEvent(json: JSONObject) = StoredEvent(
+        sender = Side.valueOf(json.getString("side")),
+        text = json.getString("event"),
+        roll = json.optString("roll").takeIf { it.isNotEmpty() }?.toULong(16)?.toLong(),
+    )
 
     /**
      * POSTs [body] to [path], or GETs it without one. Safe GET requests auto-retry transient
@@ -315,6 +340,7 @@ class RelayClient(private val baseUrl: String) {
             variant = Variant.valueOf(json.getString("variant")),
             timelineLimit = if (json.isNull("limit")) null else json.getInt("limit"),
             inferno = json.optBoolean("inferno", false),
+            quantum = json.optBoolean("quantum", false),
         )
     } catch (e: Exception) {
         throw RelayException("Unexpected answer from the relay: ${e.message}")

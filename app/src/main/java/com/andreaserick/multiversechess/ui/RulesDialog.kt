@@ -79,6 +79,7 @@ private val BUTTONS = listOf(
     ButtonHelp("Overview", "Zooms out to show the whole multiverse.", icon = OverviewIcon),
     ButtonHelp("History view", "Shows only the selected piece's timeline through time, without your opponent's boards.", icon = HistoryIcon),
     ButtonHelp("Parallel view", "Shows only the selected piece's moment, across every timeline.", icon = ParallelIcon),
+    ButtonHelp("Split", "With Quantum, splits the selected piece in two: tap a square for each half.", pill = "Split"),
     ButtonHelp("Undo", "Takes back your last move. Against the computer, it also takes back its reply.", pill = "Undo"),
     ButtonHelp("Present", "Brings you back to the boards you have to play.", pill = "Present"),
     ButtonHelp("End turn", "Ends your turn once every board in the present has been played.", pill = "End turn"),
@@ -187,6 +188,17 @@ private val RULES = listOf(
         "there per turn; while your opponent thinks, the clock stops. Online, you each have your own " +
         "Inferno, and a piece that returns appears on both screens. If the game ends while you're " +
         "in the Inferno, you'll be told.",
+    "Quantum" to
+        "If you start a game with Quantum switched on, a piece can split instead of moving: select it, " +
+        "tap Split, then tap two empty squares it could move to on its board. Two halves stand there, " +
+        "marked ½, and only one is really there. Kings, royal queens, pawns and halves can't split. A " +
+        "half moves, blocks and gives check like a whole piece. It's measured when it's attacked, when " +
+        "it captures and when it leaves its board: a coin toss at the end of the turn says whether it " +
+        "was the real one. If it was, it becomes whole and the other half vanishes. If not, it vanishes and " +
+        "the other becomes whole, so an attacker lands on an empty square, and a half that was " +
+        "capturing or travelling wasted its move. Your king has to be safe whichever way the coin " +
+        "falls. Undoing a turn and playing it again gives the same result. Only a piece that was " +
+        "really there goes to the Inferno.",
     "Fairy pieces" to
         "Some variants add pieces drawn as lettered discs. S, princess: a rook or bishop move. " +
         "U, unicorn: equal distance along exactly three dimensions. D, dragon: equal distance " +

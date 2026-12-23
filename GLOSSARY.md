@@ -13,6 +13,10 @@ The game's own words, as the code uses them.
 - **Trial**: a puzzle solved in the Inferno to win back a soul; more valuable pieces need more.
 - **Inferno progress** (`InfernoProgress`): this device's trials passed for each soul, and the time left in the Inferno this turn. It belongs to the device, not the game (see [ADR 0001](docs/adr/0001-inferno-progress-belongs-to-the-device.md)).
 - **Waiting soul** (`WaitingSoul`): a soul of the player side still in the Inferno, with its trials passed.
+- **Quantum**: a rule where a piece can split and stand in two places at once.
+- **Half** (`Piece.isHalf`): one of the two pieces a split leaves, sharing a pair number on their board. Only one is really there; its **twin** is the other.
+- **Measurement** (`Measurement`): finding out whether a half is really there, when it's attacked, captures or leaves its board. It stays open until the turn is submitted (see [ADR 0005](docs/adr/0005-measurements-wait-for-the-end-of-the-turn.md)); a **collapse** (`Collapse`) is what it found.
+- **Roll**: the random number the relay adds to an event of a Quantum game, which decides its measurements. On one device, the game's own seed does.
 - **Online event** (`OnlineEvent`): one step of an online game: a turn, an ending, or a soul freed. The relay keeps the game's events in order.
 - **Online sync** (`OnlineSync`): where this device stands in the relay's events: how many it has played, and the one it sent that hasn't come back yet.
 - **Relay**: the Cloudflare Worker online games meet through (`relay/`).
