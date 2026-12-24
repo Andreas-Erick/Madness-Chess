@@ -43,6 +43,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -51,6 +53,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -82,6 +86,17 @@ internal fun Modifier.pressScale(interaction: InteractionSource): Modifier {
 }
 
 /**
+ * Whether this has the focus and the player is using a keyboard. On a PC, buttons take the focus from
+ * a mouse too, but only someone using the keyboard needs to see where it is.
+ */
+@Composable
+internal fun InteractionSource.showsFocusAsState(): State<Boolean> {
+    val focused = collectIsFocusedAsState()
+    val input = LocalInputModeManager.current
+    return remember(focused, input) { derivedStateOf { focused.value && input.inputMode == InputMode.Keyboard } }
+}
+
+/**
  * A blue ring while a keyboard has moved focus to the control, so someone using a tablet with a
  * keyboard can see where Tab and Enter will act; the default focus tint barely shows on these colours.
  */
@@ -96,7 +111,7 @@ fun PrimaryButton(
     content: @Composable RowScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
+    val focused by interaction.showsFocusAsState()
     Button(
         onClick = onClick,
         modifier = modifier.pressScale(interaction),
@@ -125,7 +140,7 @@ fun SecondaryButton(
     content: @Composable RowScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
+    val focused by interaction.showsFocusAsState()
     OutlinedButton(
         onClick = onClick,
         modifier = modifier.pressScale(interaction),
@@ -165,7 +180,7 @@ fun ToolButton(
         else -> Palette.ink.copy(alpha = 0.3f)
     }
     val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
+    val focused by interaction.showsFocusAsState()
     // Held (or hovered with a mouse), it says what it does: the icon alone is seldom enough for someone new.
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
@@ -231,7 +246,7 @@ fun RailButton(icon: ImageVector, contentDescription: String, onClick: () -> Uni
     val on = selected == true
     val tint = if (on) Palette.onAccent else Palette.ink
     val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
+    val focused by interaction.showsFocusAsState()
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
         tooltip = { PlainTooltip { Text(contentDescription) } },

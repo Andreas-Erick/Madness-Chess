@@ -1,11 +1,7 @@
 package com.andreaserick.multiversechess.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
@@ -14,6 +10,9 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.SystemFont
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import com.sun.jna.Native
 import com.sun.jna.ptr.IntByReference
 import com.sun.jna.win32.StdCallLibrary
@@ -30,19 +29,10 @@ internal actual fun gameFont(name: String, weight: FontWeight, settings: FontVar
 @OptIn(ExperimentalTextApi::class)
 internal actual val PieceFont: FontFamily? = FontFamily(SystemFont("Segoe UI Symbol"))
 
-/** Where the game's screens say what Back does; the window goes back when Esc is pressed. */
-val LocalBackStack = staticCompositionLocalOf { BackStack() }
-
+/** Esc goes back. Dialogs and menus listen in the same place, so the newest of them all goes first. */
 @Composable
-internal actual fun BackHandler(enabled: Boolean, onBack: () -> Unit) {
-    val stack = LocalBackStack.current
-    val isEnabled by rememberUpdatedState(enabled)
-    val goBack by rememberUpdatedState(onBack)
-    DisposableEffect(stack) {
-        val entry = stack.add({ isEnabled }) { goBack() }
-        onDispose { stack.remove(entry) }
-    }
-}
+internal actual fun BackHandler(enabled: Boolean, onBack: () -> Unit) =
+    NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), isBackEnabled = enabled, onBackCompleted = onBack)
 
 /** Follows "Animation effects" in Windows' accessibility settings, looked at again whenever the player returns to the window. */
 @Composable

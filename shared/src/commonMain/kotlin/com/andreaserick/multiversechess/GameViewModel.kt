@@ -387,6 +387,12 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         }
     }
 
+    /** Waits until everything there is to save is on disk, for closing the app right after a move. */
+    suspend fun finishSaving() {
+        // Saves run in order, so this is after all that were started before it.
+        withContext(saving) {}
+    }
+
     private fun recordSolved(previous: GameSession?, next: GameSession) {
         val puzzle = next.mode.puzzle ?: return
         if (!next.solvesPuzzle(previous) || puzzle.id in solvedPuzzles) return

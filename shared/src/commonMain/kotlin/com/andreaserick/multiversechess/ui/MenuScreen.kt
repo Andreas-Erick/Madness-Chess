@@ -64,9 +64,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -495,9 +497,10 @@ private fun MenuChoice(title: String, description: String, primary: Boolean = fa
 @Composable
 private fun PageHeader(title: String, onBack: () -> Unit) {
     // With a keyboard, focus lands here when the page opens, rather than being lost with the
-    // button that opened it. On a touch screen buttons don't take focus, so nothing changes.
+    // button that opened it. Otherwise nothing changes: it would show the tooltip.
     val back = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { back.requestFocus() } }
+    val input = LocalInputModeManager.current
+    LaunchedEffect(Unit) { if (input.inputMode == InputMode.Keyboard) runCatching { back.requestFocus() } }
     Row(verticalAlignment = Alignment.CenterVertically) {
         ToolButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack, modifier = Modifier.focusRequester(back))
         Spacer(Modifier.width(12.dp))

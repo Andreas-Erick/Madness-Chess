@@ -4,6 +4,7 @@ import com.andreaserick.multiversechess.ai.AiProvider
 import com.andreaserick.multiversechess.engine.GameMode
 import com.andreaserick.multiversechess.engine.Pos
 import com.andreaserick.multiversechess.engine.Puzzles
+import com.andreaserick.multiversechess.engine.SavedGame
 import com.andreaserick.multiversechess.ui.Appearance
 import java.io.File
 import kotlin.test.Test
@@ -49,6 +50,20 @@ class GameViewModelTest {
         next.continueGame()
         assertEquals(first.session!!.state.sideToMove, next.session!!.state.sideToMove)
         assertEquals(first.session!!.state.present, next.session!!.state.present)
+    }
+
+    @Test
+    fun `a move is on disk before the app closes right after it`() = onMain {
+        for (round in 1..20) {
+            val folder = File(dir, "$round").apply { mkdirs() }
+            val game = GameViewModel(FakePlatform(folder))
+            game.startGame(GameMode())
+            val t = game.session!!.state.present
+            game.tap(square("e2", t))
+            game.tap(square("e4", t))
+            game.finishSaving()
+            assertTrue(SavedGame.load(File(folder, "game.txt").readText())!!.game.state.turnMoves.isNotEmpty())
+        }
     }
 
     @Test

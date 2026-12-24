@@ -49,6 +49,7 @@ kotlin {
             dependencies {
                 // Android has it built in.
                 implementation(libs.org.json)
+                implementation(libs.navigationevent.compose)
                 // Windows' own encryption, for API keys, and its setting for animations.
                 implementation(libs.jna.platform)
             }

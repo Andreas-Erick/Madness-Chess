@@ -16,6 +16,8 @@ composeMultiplatform = "1.11.1"
 composeMaterial3 = "1.9.0"
 composeIcons = "1.7.3"
 coroutines = "1.10.2"
+# Esc on the PC; the version Compose uses.
+navigationevent = "1.0.1"
 jna = "5.19.1"
 
 [libraries]
@@ -28,6 +30,7 @@ litertlm = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", v
 anthropic-java = { group = "com.anthropic", name = "anthropic-java", version.ref = "anthropic" }
 compose-runtime = { group = "org.jetbrains.compose.runtime", name = "runtime", version.ref = "composeMultiplatform" }
 compose-ui = { group = "org.jetbrains.compose.ui", name = "ui", version.ref = "composeMultiplatform" }
+navigationevent-compose = { group = "org.jetbrains.androidx.navigationevent", name = "navigationevent-compose", version.ref = "navigationevent" }
 compose-foundation = { group = "org.jetbrains.compose.foundation", name = "foundation", version.ref = "composeMultiplatform" }
 compose-material3 = { group = "org.jetbrains.compose.material3", name = "material3", version.ref = "composeMaterial3" }
 compose-material-icons-core = { group = "org.jetbrains.compose.material", name = "material-icons-core", version.ref = "composeIcons" }
