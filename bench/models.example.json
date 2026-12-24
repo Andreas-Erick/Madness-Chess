@@ -1,0 +1,32 @@
+{
+  "models": [
+    {
+      "name": "Claude Opus 5.6",
+      "provider": "anthropic",
+      "model": "claude-opus-5-6",
+      "effort": "high",
+      "inputPrice": 4,
+      "outputPrice": 20
+    },
+    {
+      "name": "A Gemini model",
+      "provider": "gemini",
+      "model": "the-model-id",
+      "keyEnv": "GEMINI_API_KEY"
+    },
+    {
+      "name": "An OpenAI model",
+      "provider": "openai",
+      "baseUrl": "https://api.openai.com/v1",
+      "model": "the-model-id",
+      "keyEnv": "OPENAI_API_KEY",
+      "extra": { "max_completion_tokens": 32000 }
+    },
+    {
+      "name": "A model on this computer",
+      "provider": "openai",
+      "baseUrl": "http://localhost:1234/v1",
+      "model": "the-model-id"
+    }
+  ]
+}

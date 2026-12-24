@@ -16,7 +16,7 @@ internal sealed interface Answer {
 
 /** Asks for a turn, the same way for puzzles and games. */
 internal object Asking {
-    private const val TRIES = 2
+    const val TRIES = 2
 
     /** Has [model] do [task] in [state]. A turn that can't be played gets one more try, told only what was wrong. */
     fun turn(model: Model, task: String, state: GameState): Pair<Answer, List<Exchange>> {
