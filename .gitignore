@@ -13,3 +13,8 @@ build/
 keystore.properties
 *.jks
 *.keystore
+
+# The benchmark: your models, puzzle sets and results.
+/results/
+/models.json
+/set.txt

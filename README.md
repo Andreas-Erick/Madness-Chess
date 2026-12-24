@@ -47,6 +47,7 @@ game's code or assets.
 * [Quantum](#quantum)
 * [Variants](#variants)
 * [Puzzles](#puzzles)
+* [Benchmark for AI models](#benchmark-for-ai-models)
 * [How the rules are checked](#how-the-rules-are-checked)
 * [Architecture](#architecture)
 * [Building](#building)
@@ -84,6 +85,8 @@ game's code or assets.
 * **Phones and tablets, held either way.** On a tablet held sideways the menu sits beside its
   title and the turn controls move to the corner under your thumb; a keyboard, mouse or trackpad
   works too.
+* **A benchmark for AI models:** a command for your computer that scores language models on puzzles and
+  games they play without any help.
 * **Nothing gets lost:** your game is saved as you play, **Continue game** picks it up after the app
   is closed, and an online game waits for both of you to come back.
 
@@ -398,6 +401,46 @@ The puzzles are defined in `engine/.../Puzzles.kt`. `PuzzlesTest` checks that ea
 is mate and that the exhaustive `PuzzleSolver` finds at most two mating turns, so new puzzles can
 be added safely.
 
+## Benchmark for AI models
+
+How well can a language model reason about a game it has hardly seen? `bench/` finds out. It gives
+every model the same rules and positions, and the engine judges the answers. Unlike the
+[AI opponent](#ai-opponent), the model gets no list of turns to choose from.
+
+* **Puzzles:** checkmate in one turn, in three groups: on one board, through time, and with several
+  timelines. Any checkmate counts.
+* **Games:** against the computer, with each colour in turn, at the same strength on every PC.
+* A turn that can't be played gets one more try. A second one fails the puzzle or loses the game.
+
+You need JDK 17+ and the models' API keys. A model on your own computer, in LM Studio or Ollama, needs none.
+
+```bash
+# 1. Make a set of puzzles. The same seed always makes the same set.
+./gradlew :bench:run --args="puzzles --seed 7 --out set.txt"
+
+# 2. List your models: copy the example, then edit it.
+cp bench/models.example.json models.json
+
+# 3. Run it. Running it again continues where it stopped.
+./gradlew :bench:run --args="run --models models.json --puzzles set.txt --out results/first"
+```
+
+The table is in `results/first/results.md`, next to a transcript of every question and answer.
+
+* **Keys** stay out of the files: `keyEnv` names the environment variable that holds one. For Claude, leave
+  it out to use `ANTHROPIC_API_KEY`, or a sign-in with `ant auth login`
+  ([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)).
+* **Cost:** a full run is 60 puzzles and 10 games, at most 460 turns for each model, or 920 questions if
+  every turn needs its second try. Late in a game, a question can hold 40,000 characters. Try a small run
+  first: `--per-group 2` when making the puzzles, and `--games 0`. Give a model an `inputPrice` and
+  `outputPrice`, in dollars per million tokens, to see what it cost.
+* **Settings** such as `effort` for Claude, `maxTokens` (32,000 unless you change it), and `extra` for the
+  other providers' own settings change the answers, so give each combination a name of its own.
+  Claude 4 models, such as Opus 4.8 and Haiku 4.5, are tested without thinking: they only think when asked to.
+* **A slow model** of your own gets 30 minutes for an answer. If that isn't enough, lower its `maxTokens`.
+
+Why it works this way is in [ADR 6](docs/adr/0006-the-benchmark-gives-models-no-help.md).
+
 ## How the rules are checked
 
 A turn in this game can be several moves on several boards, and the order matters: a piece sent to
@@ -466,6 +509,7 @@ flowchart TD
 * **`:app`** draws the multiverse, keeps games on the device, runs searches off the main thread,
   and connects the engine to the relay and to language models. It depends on `:engine`, never the
   other way round.
+* **`bench/`** has language models play unaided and scores them. It depends on `:engine` only.
 * **`relay/`** keeps each online game's events in order and stamps who sent them. It doesn't know
   chess.
 
@@ -481,6 +525,7 @@ flowchart TD
 | The rules live in a plain JVM module | `GameViewModel` isn't unit-tested | [2](docs/adr/0002-the-rules-live-in-a-plain-jvm-module.md) |
 | The relay orders events; the phones check them | A cheater can spoil a game, not win it | [3](docs/adr/0003-the-relay-orders-events-and-the-phones-check-them.md) |
 | Models choose from the engine's turns | An AI plays no better than the shortlist | [4](docs/adr/0004-language-models-choose-from-the-engines-turns.md) |
+| The benchmark gives models no help | Scores can be compared, but only runs by this program count | [6](docs/adr/0006-the-benchmark-gives-models-no-help.md) |
 | Inferno progress is kept beside the game | Saved and synced on its own | [1](docs/adr/0001-inferno-progress-belongs-to-the-device.md) |
 | Quantum measurements wait for the end of the turn | Only the check test sees open results | [5](docs/adr/0005-measurements-wait-for-the-end-of-the-turn.md) |
 
@@ -497,8 +542,8 @@ new provider can't break the rules either.
   (API 37), and Node.js 20+ (optional, for the `relay/` worker).
 
 ```bash
-# Everything CI runs for the app: the engine's tests,
-# the app's unit tests and lint, and a debug APK
+# Everything CI runs for the app: the engine's and
+# the benchmark's tests, the app's unit tests and lint, and a debug APK
 ./gradlew verify
 
 # Only the rules (quick, no Android SDK needed)
@@ -527,6 +572,7 @@ on your computer for debug builds, see [relay/README.md](relay/README.md).
 | --- | --- |
 | `engine/` | Game rules: multiverse state, move generation, turn search, check and checkmate, computer player, variants, puzzles, session and undo logic, Inferno trial progress, and online game events and their delivery. Unit-tested. |
 | `app/` | Android app: Compose UI that draws the multiverse, handles navigation and taps, runs the computer on a background thread, connects online games to the relay, and talks to language models (Gemini, LM Studio/Ollama, or LiteRT-LM on the phone). |
+| `bench/` | The benchmark for language models: what they read and write, the judging, the providers, and the results. Unit-tested. |
 | `docs/adr/` | Architecture decision records: what was decided, and why. |
 | `docs/icon/` | The scripts that draw the launcher icon and the logos. |
 | `docs/brand/` | The icon, the logo at the top of this README, and the card GitHub shows when the repository is shared. |

@@ -33,6 +33,7 @@ jobs:
           name: reports
           path: |
             engine/build/reports/
+            bench/build/reports/
             app/build/reports/
 
   relay:
