@@ -331,9 +331,9 @@ object PuzzleDrafts {
             val mover = state.sideToMove
             val label = "History turn ${i + 1} (${mover.displayName})"
             for (text in line.split(',').map { it.trim() }.filter { it.isNotEmpty() }) {
-                state = when (val played = play(state, text)) {
-                    is Played.Ok -> played.state
-                    is Played.Wrong -> return DraftCheck.Invalid("$label: ${played.problem}")
+                state = when (val played = MoveText.read(state, text)) {
+                    is ReadMove.Ok -> played.state
+                    is ReadMove.Wrong -> return DraftCheck.Invalid("$label: ${played.detail}")
                 }
             }
             if (state.turnMoves.isEmpty()) return DraftCheck.Invalid("$label has no moves.")
@@ -368,9 +368,9 @@ object PuzzleDrafts {
         val text = draft.solution ?: return ""
         var s = position
         for (move in text.split(',').map { it.trim() }.filter { it.isNotEmpty() }) {
-            s = when (val played = play(s, move)) {
-                is Played.Ok -> played.state
-                is Played.Wrong -> return "Your solution doesn't work: ${played.problem}"
+            s = when (val played = MoveText.read(s, move)) {
+                is ReadMove.Ok -> played.state
+                is ReadMove.Wrong -> return "Your solution doesn't work: ${played.detail}"
             }
         }
         if (!s.canSubmit) return "Your solution doesn't move on every board in the present."
@@ -389,7 +389,7 @@ object PuzzleDrafts {
     private fun solutionMoves(position: GameState, text: String): List<Pair<Pos, Pos>>? {
         var s = position
         return text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.map { move ->
-            val played = play(s, move) as? Played.Ok ?: return null
+            val played = MoveText.read(s, move) as? ReadMove.Ok ?: return null
             s = played.state
             played.move.from to played.move.to
         }
@@ -407,83 +407,5 @@ object PuzzleDrafts {
         }
         val board = Board.parse(*rows.toTypedArray())
         return GameState(mapOf(0 to Timeline(0, 0, listOf(board))), Side.WHITE)
-    }
-
-    private sealed interface Played {
-        class Ok(val state: GameState, val move: Move) : Played
-        class Wrong(val problem: String) : Played
-    }
-
-    // Moves as people write them, with or without the piece's letter, "x" for a capture, and check
-    // or promotion marks: "e2e4", "Ra3-a8", "L+1 Nb1xc3+", "L0 T3 Nc3 > L0 T2 xc3".
-    private const val LETTER = "[KQRBNPSUDWYC]?"
-    private const val MARKS = """(?:=?[QRBN])?[+#!?]*"""
-    private val SPATIAL = Regex("""^(?:L\s*([+-]?\d+)\s+)?(?:T\s*\d+\s+)?$LETTER([a-h][1-8])\s*[-x]?\s*$LETTER([a-h][1-8])$MARKS$""")
-    /** Short notation, naming only where the piece goes: "e4", "Qxd5", "L+1 Nc3". */
-    private val SHORT = Regex("""^(?:L\s*([+-]?\d+)\s+)?(?:T\s*\d+\s+)?([KQRBNPSUDWYC])?x?([a-h][1-8])$MARKS$""")
-    private val BETWEEN = Regex(
-        """^\(?L\s*([+-]?\d+)\s*,?\s*T\s*(\d+)\)?\s*$LETTER([a-h][1-8])\s*(?:>|->|→)\s*\(?L\s*([+-]?\d+)\s*,?\s*T\s*(\d+)\)?\s*x?$LETTER([a-h][1-8])$MARKS$""",
-    )
-
-    /**
-     * A move in short notation: the one move, on a board the side to move can play, of a piece of
-     * that kind (a pawn without a letter) to that square on its own board.
-     */
-    private fun short(state: GameState, text: String, match: MatchResult): Played {
-        val timelineText = match.groupValues[1]
-        val timeline = if (timelineText.isEmpty()) null else timelineText.toIntOrNull()?.takeIf { it in -99..99 }
-            ?: return Played.Wrong("'$text': timeline L$timelineText is out of range.")
-        val type = match.groupValues[2].ifEmpty { "P" }[0]
-        val square = match.groupValues[3]
-        val moves = state.timelines.values
-            .filter { (timeline == null || it.index == timeline) && state.isPlayable(it.index, it.end) }
-            .flatMap { line ->
-                val target = Pos.of(line.index, line.end, square)
-                buildList {
-                    line.last.forEachPiece { x, y, piece ->
-                        if (piece.side == state.sideToMove && piece.type.letter == type) {
-                            addAll(state.legalMovesFrom(Pos(line.index, line.end, x, y)).filter { it.to == target })
-                        }
-                    }
-                }
-            }
-        return when (moves.size) {
-            1 -> Played.Ok(state.apply(moves[0]), moves[0])
-            0 -> Played.Wrong("'$text': no ${state.sideToMove.displayName} piece of that kind can move to $square on a board it can play. Write the move from square to square, like \"e2e4\".")
-            else -> Played.Wrong("'$text' could be several moves (${moves.joinToString { Notation.describe(state, it) }}); write it from square to square, like \"e2e4\".")
-        }
-    }
-
-    /** Plays one move written as [text] in [state], or says what's wrong with it. */
-    private fun play(state: GameState, text: String): Played {
-        val mover = state.sideToMove
-        val (from, to) = SPATIAL.find(text)?.let { m ->
-            val l = m.groupValues[1].ifEmpty { "0" }.toIntOrNull()?.takeIf { it in -99..99 }
-                ?: return Played.Wrong("'$text': timeline L${m.groupValues[1]} is out of range.")
-            val timeline = state.timelines[l] ?: return Played.Wrong("'$text': there's no timeline L${Notation.timelineLabel(l)}.")
-            Pos.of(l, timeline.end, m.groupValues[2].lowercase()) to Pos.of(l, timeline.end, m.groupValues[3].lowercase())
-        } ?: BETWEEN.find(text)?.let { m ->
-            fun board(lText: String, turnText: String): Pair<Int, Int>? {
-                val l = lText.toIntOrNull()?.takeIf { it in -99..99 } ?: return null
-                val turn = turnText.toIntOrNull()?.takeIf { it in 1..999 } ?: return null
-                return l to (turn - 1) * 2 + if (mover == Side.BLACK) 1 else 0
-            }
-            val (fl, ft) = board(m.groupValues[1], m.groupValues[2])
-                ?: return Played.Wrong("'$text': board L${m.groupValues[1]} T${m.groupValues[2]} is out of range.")
-            val (tl, tt) = board(m.groupValues[4], m.groupValues[5])
-                ?: return Played.Wrong("'$text': board L${m.groupValues[4]} T${m.groupValues[5]} is out of range.")
-            Pos.of(fl, ft, m.groupValues[3].lowercase()) to Pos.of(tl, tt, m.groupValues[6].lowercase())
-        } ?: return SHORT.find(text)?.let { short(state, text, it) }
-            ?: Played.Wrong("'$text' isn't a move in the expected format (\"e2e4\", \"L+1 e2e4\" or \"L0 T3 c3 > L0 T2 c3\").")
-
-        val where = "${Notation.boardLabel(from.l, from.t)} ${from.square}"
-        val piece = state.pieceAt(from) ?: return Played.Wrong("'$text': there's no piece on $where.")
-        if (piece.side != mover) return Played.Wrong("'$text': the piece on $where is ${piece.side.displayName}'s, but it's ${mover.displayName}'s turn.")
-        if (!state.isPlayable(from.l, from.t)) return Played.Wrong("'$text': ${mover.displayName} can't move on ${Notation.boardLabel(from.l, from.t)} now; only on the latest boards of timelines.")
-        val legal = state.legalMovesFrom(from)
-        val move = legal.firstOrNull { it.to == to }
-            ?: return Played.Wrong("'$text' isn't legal. The ${piece.type.displayName.lowercase()} on $where can go to: " +
-                legal.take(12).joinToString { Notation.describe(state, it).substringAfter(") ") }.ifEmpty { "nowhere" } + ".")
-        return Played.Ok(state.apply(move), move)
     }
 }
