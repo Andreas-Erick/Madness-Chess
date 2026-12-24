@@ -13,11 +13,11 @@ import com.anthropic.models.messages.StopReason
  * Claude, through Anthropic's own library. A refused question isn't passed on to another model
  * (the API's `fallbacks`): the score would then belong to two models.
  */
-internal class ClaudeModel(private val config: ModelConfig, private val key: String?) : Model {
-    // Without a key of its own, the library looks for ANTHROPIC_API_KEY or a sign-in with `ant auth login`.
+internal class ClaudeModel(private val config: ModelConfig, private val key: String?, baseUrl: String?) : Model {
+    // Without a key, the library looks for other credentials, such as a sign-in with `ant auth login`.
     private val client: AnthropicClient = AnthropicOkHttpClient.builder()
         .apply { if (key == null) fromEnv() else apiKey(key) }
-        .apply { config.baseUrl?.let { baseUrl(it) } }
+        .apply { baseUrl?.let { baseUrl(it) } }
         .timeout(Http.TIMEOUT)
         .maxRetries(Http.TRIES - 1)
         .build()

@@ -19,10 +19,13 @@ object TurnReader {
     private val TURN = Regex("""(?im)^[^\w\n]*TURN[^\w\n:]*:(.*)$""")
 
     fun read(state: GameState, reply: String): ReadTurn {
-        val line = TURN.findAll(reply.replace("\r", "")).lastOrNull()
-        // Some models put the moves on the line below.
-        val text = line?.let { it.groupValues[1].plain().ifEmpty { reply.replace("\r", "").substring(it.range.last + 1).trimStart().lineSequence().first().plain() } }
-        val moves = text.orEmpty().split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }
+        val clean = reply.replace("\r", "")
+        // Some models put the moves on the line below, or in a block of code there.
+        val text = TURN.findAll(clean).lastOrNull()?.let { turn ->
+            (sequenceOf(turn.groupValues[1]) + clean.substring(turn.range.last + 1).lineSequence())
+                .filter { !it.trim().startsWith("```") }.map { it.plain() }.firstOrNull { it.isNotEmpty() }
+        }
+        val moves = text.orEmpty().split(',', ';').map { it.trim(*WRAPPING) }.filter { it.isNotEmpty() }
         if (moves.isEmpty()) return ReadTurn.Wrong("the answer has no line that starts with \"TURN:\" and lists the moves.")
         var played = state
         for (move in moves) {
@@ -39,5 +42,14 @@ object TurnReader {
         return ReadTurn.Legal(played)
     }
 
-    private fun String.plain(): String = replace("*", "").replace("`", "").trim().trimEnd('.')
+    /** Brackets, quotes and spaces around moves. Round brackets can belong to a move: "(L0 T3) c3". */
+    private val WRAPPING = charArrayOf('[', ']', '"', '\'', '“', '”', ' ', '\t', '.')
+
+    /** A comment, such as "(king's pawn)", but not a board like "(L0 T3)". */
+    private val ASIDE = Regex("""\((?!\s*L\s*[+-]?\d)[^)]*\)""")
+    private val UPPER_SQUARE = Regex("[A-H](?=[1-8])")
+
+    /** This line without decoration or comments, and with squares in lower case. */
+    private fun String.plain(): String = replace("*", "").replace("`", "").replace(ASIDE, " ")
+        .replace(UPPER_SQUARE) { it.value.lowercase() }.trim(*WRAPPING)
 }

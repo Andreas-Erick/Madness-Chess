@@ -18,11 +18,21 @@ internal sealed interface Answer {
 internal object Asking {
     const val TRIES = 2
 
-    /** Has [model] do [task] in [state]. A turn that can't be played gets one more try, told only what was wrong. */
-    fun turn(model: Model, task: String, state: GameState): Pair<Answer, List<Exchange>> {
+    /**
+     * Has [model] do [task] in [state]. A turn that can't be played gets one more try, told only what was
+     * wrong. [earlier] is what was already asked and answered before a connection was lost, and [save]
+     * keeps it before each further try, so losing the connection never wins a model another one.
+     */
+    fun turn(model: Model, task: String, state: GameState, earlier: List<Exchange>, save: (List<Exchange>) -> Unit): Pair<Answer, List<Exchange>> {
         val messages = mutableListOf(Message(false, "$task\n\n${PositionText.describe(state)}"))
-        val exchanges = ArrayList<Exchange>()
-        repeat(TRIES) {
+        val exchanges = ArrayList(earlier)
+        fun correct(exchange: Exchange) {
+            // Providers refuse empty messages.
+            messages += Message(true, exchange.reply.text.ifBlank { "(no answer)" })
+            messages += Message(false, Rules.retry(exchange.problem!!))
+        }
+        earlier.forEach(::correct)
+        while (exchanges.size < TRIES) {
             val prompt = messages.last().text
             val reply = model.ask(Rules.SYSTEM, messages.toList())
             val read = if (reply.stop == Stop.COMPLETE) TurnReader.read(state, reply.text) else null
@@ -31,11 +41,10 @@ internal object Asking {
                 reply.stop == Stop.CUT_OFF -> return Answer.CutOff to exchanges
                 reply.stop == Stop.REFUSED -> return Answer.Refused to exchanges
                 read is ReadTurn.Legal -> return Answer.Turn(read.state) to exchanges
-                read is ReadTurn.Wrong -> {
-                    // Providers refuse empty messages.
-                    messages += Message(true, reply.text.ifBlank { "(no answer)" })
-                    messages += Message(false, Rules.retry(read.problem))
-                }
+            }
+            if (exchanges.size < TRIES) {
+                save(exchanges.toList())
+                correct(exchanges.last())
             }
         }
         return Answer.Illegal to exchanges

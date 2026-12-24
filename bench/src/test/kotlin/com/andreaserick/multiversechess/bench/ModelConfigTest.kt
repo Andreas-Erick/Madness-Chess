@@ -49,4 +49,17 @@ class ModelConfigTest {
         assertNotEquals(plain, fingerprint(""", "extra": {"a": 1}"""))
         assertEquals(fingerprint(""", "extra": {"a": 1, "b": 2}"""), fingerprint(""", "extra": {"b": 2, "a": 1}"""))
     }
+
+    @Test
+    fun `a key that can't be sent is refused without showing it`() {
+        for (provider in listOf("gemini", "anthropic", "openai")) {
+            val config = read("""{"name": "Gem", "provider": "$provider", "model": "m", "keyEnv": "MY_KEY", "baseUrl": "http://localhost"}""").single()
+            config.connect { "secret\r\n" }
+            for (key in listOf("sec\nret", "secret…")) {
+                val message = assertFailsWith<IllegalArgumentException> { config.connect { key } }.message!!
+                assertContains(message, "MY_KEY")
+                assertEquals(false, "sec" in message, message)
+            }
+        }
+    }
 }

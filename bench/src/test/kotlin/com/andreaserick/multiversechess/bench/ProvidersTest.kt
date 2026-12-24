@@ -2,6 +2,7 @@ package com.andreaserick.multiversechess.bench
 
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
+import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -189,6 +190,50 @@ class ProvidersTest {
         }
         server.stop(0)
         assertTrue(assertFailsWith<ModelUnavailable> { Http.post("http://127.0.0.1:${server.address.port}/", emptyMap(), JSONObject(), null, firstWaitMillis = 1) }.message!!.isNotBlank())
+    }
+
+    @Test
+    fun `claude's usual key is never shown either`() {
+        val config = """{"models": [{"name": "M", "provider": "anthropic", "model": "m", "baseUrl": "http://127.0.0.1:${server.address.port}"}]}"""
+        val claude = ModelConfig.readAll(config).single().connect { if (it == "ANTHROPIC_API_KEY") KEY else null }
+        answers += 401 to """{"type":"error","error":{"type":"authentication_error","message":"Bad key $KEY"}}"""
+        val message = assertFailsWith<ModelUnavailable> { claude.ask("rules", conversation) }.message!!
+        assertContains(message, "Bad key")
+        assertFalse(KEY in message, message)
+    }
+
+    @Test
+    fun `it doesn't ask for HTTP 2, which some local servers never answer`() {
+        answers += 200 to openAi("stop")
+        model("openai").ask("rules", conversation)
+        assertFalse("upgrade" in seen.single().headers, seen.single().headers.toString())
+    }
+
+    @Test
+    fun `a failure inside a successful answer isn't the model's fault`() {
+        val failures = listOf(
+            "openai" to openAi("error", "\"\""),
+            "openai" to """{"choices":[{"finish_reason":"stop","error":{"message":"upstream"},"message":{"content":""}}]}""",
+            "gemini" to """{"candidates":[{"finishReason":"OTHER"}]}""",
+        )
+        for ((provider, body) in failures) {
+            answers += 200 to body
+            assertFailsWith<ModelUnavailable>(body) { model(provider).ask("rules", conversation) }
+        }
+    }
+
+    @Test
+    fun `a question that takes too long isn't sent, and paid for, again`() {
+        val slow = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        var requests = 0
+        slow.createContext("/") { requests++ }
+        slow.start()
+        val error = assertFailsWith<ModelUnavailable> {
+            Http.post("http://127.0.0.1:${slow.address.port}/", emptyMap(), JSONObject(), null, firstWaitMillis = 1, timeout = Duration.ofMillis(300))
+        }
+        slow.stop(0)
+        assertEquals(1, requests)
+        assertContains(error.message!!, "maxTokens")
     }
 
     private companion object {

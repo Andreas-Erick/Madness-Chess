@@ -21,9 +21,11 @@ class ModelResults(
         }
     }
 
-    internal fun judged(outcomes: List<PuzzleOutcome?>) = outcomes.filterNotNull().filter { it.result != PuzzleResult.UNJUDGED }
+    internal fun judged(outcomes: List<PuzzleOutcome?>) = outcomes.filterNotNull().filter { it.result != null && it.result != PuzzleResult.UNJUDGED }
 
     internal fun solved(outcomes: List<PuzzleOutcome?>) = outcomes.count { it?.result == PuzzleResult.SOLVED }
+
+    internal val notRun = outcomes.count { it?.result == null } + games.count { it?.result == null }
 
     internal val solvedShare: Double get() = judged(outcomes).size.let { if (it == 0) 0.0 else solved(outcomes).toDouble() / it }
 }
@@ -40,16 +42,16 @@ object Report {
         append(table(results))
         appendLine()
         appendLine("- **Puzzles**: solved out of those judged. *Unjudged* ones, where the engine couldn't tell if the turn was mate, and those *not run* are left out.")
-        appendLine("- **Game points**: 1 for a win, half for a draw or a game that reached the turn limit, out of the games finished.")
+        appendLine("- **Game points**: 1 for a win, half for a draw or an unfinished game, out of the games that ended. A game is unfinished at the turn limit, or if the engine can't settle whether it's over.")
         appendLine("- **Illegal**, **cut off** and **refused** count answers. One illegal turn may be corrected; a second one, or an answer cut off or refused, fails the puzzle or loses the game.")
         appendLine("- With this few puzzles and games, small differences between models can be luck.")
     }
 
-    /** One row for each of [results], the most puzzles solved first. */
+    /** One row for each of [results], the most puzzles solved first, but models that aren't done yet last. */
     fun table(results: List<ModelResults>): String {
         val columns = listOf("Model") + Group.entries.map { it.title } +
             listOf("Game points", "Won / drawn / lost / unfinished", "Illegal", "Cut off", "Refused", "Unjudged", "Not run", "Tokens in / out", "Cost")
-        val rows = results.sortedWith(compareByDescending<ModelResults> { it.solvedShare }.thenByDescending { it.points }).map(::row)
+        val rows = results.sortedWith(compareBy<ModelResults> { it.notRun > 0 }.thenByDescending { it.solvedShare }.thenByDescending { it.points }).map(::row)
         return (listOf(columns, columns.map { "---" }) + rows).joinToString("") { "| ${it.joinToString(" | ")} |\n" }
     }
 
@@ -73,7 +75,7 @@ object Report {
                 "${exchanges.count { it.reply.stop == Stop.CUT_OFF }}",
                 "${exchanges.count { it.reply.stop == Stop.REFUSED }}",
                 "${outcomes.count { it?.result == PuzzleResult.UNJUDGED }}",
-                "${outcomes.count { it == null } + games.count { it?.result == null }}",
+                "$notRun",
                 "${tokens(input)} / ${tokens(output)}",
                 cost?.let { "$" + String.format(Locale.ROOT, "%.2f", it) } ?: NONE,
             )

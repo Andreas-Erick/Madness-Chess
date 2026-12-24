@@ -10,9 +10,17 @@ enum class GameResult { WIN, LOSS, DRAW, UNFINISHED, LOSS_ILLEGAL, LOSS_CUT_OFF,
 
 /**
  * A game as far as it has been played: the model's [side], the [seed] of the computer's choices, every
- * turn so far as [TurnText] writes them, and the [result] once it's over.
+ * turn so far as [TurnText] writes them, and the [result] once it's over. The last [open] exchanges are
+ * about a turn the model hasn't played yet.
  */
-class GameRecord(val side: Side, val seed: Long, val turns: List<String>, val exchanges: List<Exchange>, val result: GameResult?)
+class GameRecord(
+    val side: Side,
+    val seed: Long,
+    val turns: List<String>,
+    val exchanges: List<Exchange>,
+    val result: GameResult?,
+    val open: Int = 0,
+)
 
 /** Plays a model against the computer. */
 object GameRun {
@@ -43,8 +51,11 @@ object GameRun {
                     update(game.with(result = GameResult.UNFINISHED))
                     continue
                 }
-                val (answer, exchanges) = Asking.turn(model, Rules.gameTask(game.side), state)
-                val asked = game.with(exchanges = game.exchanges + exchanges)
+                val before = game.exchanges.dropLast(game.open)
+                val (answer, exchanges) = Asking.turn(model, Rules.gameTask(game.side), state, game.exchanges.takeLast(game.open)) {
+                    update(game.with(exchanges = before + it, open = it.size))
+                }
+                val asked = game.with(exchanges = before + exchanges, open = 0)
                 when (answer) {
                     is Answer.Turn -> {
                         state = answer.state.submit()
@@ -96,5 +107,6 @@ object GameRun {
         turns: List<String> = this.turns,
         exchanges: List<Exchange> = this.exchanges,
         result: GameResult? = this.result,
-    ) = GameRecord(side, seed, turns, exchanges, result)
+        open: Int = this.open,
+    ) = GameRecord(side, seed, turns, exchanges, result, open)
 }

@@ -21,15 +21,20 @@ internal class GeminiModel(private val config: ModelConfig, private val key: Str
             throw Http.unavailable("Gemini gave no answer: $answer", key)
         }
         val usage = answer.optJSONObject("usageMetadata") ?: JSONObject()
+        // Thoughts come as parts of their own, and aren't the answer.
+        val text = candidate?.optJSONObject("content")?.optJSONArray("parts").orEmpty()
+            .filterIsInstance<JSONObject>().filter { !it.optBoolean("thought") }.joinToString("") { it.optString("text") }
+        val finish = candidate?.optString("finishReason")
+        if (candidate != null && text.isBlank() && finish !in REFUSALS && finish != "STOP" && finish != "MAX_TOKENS") {
+            throw Http.unavailable("Gemini stopped without an answer: $answer", key)
+        }
         return Reply(
-            // Thoughts come as parts of their own, and aren't the answer.
-            text = candidate?.optJSONObject("content")?.optJSONArray("parts").orEmpty()
-                .filterIsInstance<JSONObject>().filter { !it.optBoolean("thought") }.joinToString("") { it.optString("text") },
+            text = text,
             inputTokens = usage.optLong("promptTokenCount"),
             outputTokens = usage.optLong("candidatesTokenCount") + usage.optLong("thoughtsTokenCount"),
-            stop = when (candidate?.optString("finishReason")) {
+            stop = when (finish) {
                 "MAX_TOKENS" -> Stop.CUT_OFF
-                null, "SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION", "SPII" -> Stop.REFUSED
+                null, in REFUSALS -> Stop.REFUSED
                 else -> Stop.COMPLETE
             },
         )
@@ -38,4 +43,8 @@ internal class GeminiModel(private val config: ModelConfig, private val key: Str
     private fun parts(text: String) = JSONArray().put(JSONObject().put("text", text))
 
     private fun JSONArray?.orEmpty(): Iterable<Any?> = this ?: emptyList()
+
+    private companion object {
+        val REFUSALS = setOf("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION", "SPII")
+    }
 }

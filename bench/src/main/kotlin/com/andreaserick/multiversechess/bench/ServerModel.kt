@@ -17,6 +17,10 @@ internal class ServerModel(private val config: ModelConfig, private val key: Str
 
         val choice = answer.optJSONArray("choices")?.optJSONObject(0)
         val message = choice?.optJSONObject("message") ?: throw Http.unavailable("The server gave no answer: $answer", key)
+        // Some hosts report that the model behind them failed as if it had answered.
+        if (choice.optString("finish_reason") == "error" || !choice.isNull("error") || !answer.isNull("error")) {
+            throw Http.unavailable("The model's host reported an error: $answer", key)
+        }
         val usage = answer.optJSONObject("usage") ?: JSONObject()
         return Reply(
             // Some servers leave a reasoning model's thinking in its answer.

@@ -128,4 +128,40 @@ class MainTest {
         assertEquals("mine", file.readText())
         assertTrue("exists" in out)
     }
+
+    @Test
+    fun `a connection dropped at the second try keeps the first answer, and gives no third try`() {
+        models()
+        val one = PuzzleSet(1, mapOf(Group.ONE_BOARD to Puzzles.all.take(1)))
+        run(games = 1, set = one, connect = answering { if (it % 2 == 0) throw ModelUnavailable("dropped") else reply("first answer") })
+        // The puzzle and the game each had one answer.
+        assertContains(report, "| 2 | 0 | 0 | 0 | 2 | 200 / 20 |")
+        val questions = ArrayList<List<Message>>()
+        assertEquals(0, run(games = 1, set = one) { Model { _, messages -> questions += messages; reply("second answer") } })
+        assertEquals(2, questions.size)
+        for (question in questions) {
+            assertEquals(3, question.size)
+            assertEquals("first answer", question[1].text)
+            assertContains(question[2].text, "last try")
+        }
+        assertContains(report, "| 4 | 0 | 0 | 0 | 0 | 400 / 40 |")
+    }
+
+    @Test
+    fun `asking for fewer games keeps the ones that were played`() {
+        models()
+        run(games = 2, connect = answering { reply("no idea") })
+        assertContains(report, "| 0/2 |")
+        assertEquals(0, run(games = 0, connect = answering { error("asked again") }))
+        assertContains(report, "| 0/2 |")
+    }
+
+    @Test
+    fun `an answer that can't be saved is reported, and the rest goes on`() {
+        models()
+        folder.resolve("results/model-one/puzzle-one-board-1.json.tmp/in-the-way").toFile().mkdirs()
+        assertEquals(1, run(connect = answering { reply("no idea") }))
+        assertContains(out, "One board 1/2: not run")
+        assertContains(report, "| One | 0/1 (0%) | 0/1 (0%) |")
+    }
 }

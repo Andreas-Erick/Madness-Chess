@@ -23,10 +23,17 @@ class ModelConfig(
 
     /** Connects to the model, with keys from [env]. */
     fun connect(env: (String) -> String?): Model {
-        val variable = keyEnv ?: if (provider == GEMINI) "GEMINI_API_KEY" else null
-        val key = variable?.let { requireNotNull(env(it)?.takeIf(String::isNotBlank)) { "$name needs an API key in the environment variable $it." } }
+        val variable = keyEnv ?: when (provider) {
+            GEMINI -> "GEMINI_API_KEY"
+            ANTHROPIC -> CLAUDE_KEY
+            else -> null
+        }
+        val key = variable?.let { env(it)?.trim()?.ifEmpty { null } }
+        // Claude can do without the usual variable, with a sign-in instead.
+        require(variable == null || key != null || (provider == ANTHROPIC && keyEnv == null)) { "$name needs an API key in the environment variable $variable." }
+        require(key == null || key.all { it in '!'..'~' }) { "$name: the API key in $variable has characters that can't be part of a key." }
         return when (provider) {
-            ANTHROPIC -> ClaudeModel(this, key)
+            ANTHROPIC -> ClaudeModel(this, key, baseUrl ?: env("ANTHROPIC_BASE_URL")?.ifBlank { null })
             GEMINI -> GeminiModel(this, key!!)
             else -> ServerModel(this, key)
         }
@@ -34,6 +41,7 @@ class ModelConfig(
 
     companion object {
         private const val ANTHROPIC = "anthropic"
+        private const val CLAUDE_KEY = "ANTHROPIC_API_KEY"
         private const val GEMINI = "gemini"
         private const val OPENAI = "openai"
         private const val MAX_TOKENS = 32_000L

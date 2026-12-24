@@ -3,8 +3,10 @@ package com.andreaserick.multiversechess.bench
 import java.io.IOException
 import java.net.URI
 import java.net.http.HttpClient
+import java.net.http.HttpConnectTimeoutException
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.net.http.HttpTimeoutException
 import java.time.Duration
 import org.json.JSONException
 import org.json.JSONObject
@@ -16,11 +18,12 @@ internal object Http {
     const val TRIES = 5
     private const val MAX_WAIT_SECONDS = 120L
 
-    private val client: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30)).build()
+    /** Version 1.1, since some local servers never answer a request that offers HTTP 2. */
+    private val client: HttpClient = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(30)).build()
 
     /** The JSON [url] answers to [body] with. Throws [ModelUnavailable], whose message never holds the [secret]. */
-    fun post(url: String, headers: Map<String, String>, body: JSONObject, secret: String?, firstWaitMillis: Long = 2_000): JSONObject {
-        val request = HttpRequest.newBuilder(URI.create(url)).timeout(TIMEOUT)
+    fun post(url: String, headers: Map<String, String>, body: JSONObject, secret: String?, firstWaitMillis: Long = 2_000, timeout: Duration = TIMEOUT): JSONObject {
+        val request = HttpRequest.newBuilder(URI.create(url)).timeout(timeout)
             .header("Content-Type", "application/json")
             .apply { headers.forEach { (name, value) -> header(name, value) } }
             .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
@@ -31,6 +34,10 @@ internal object Http {
             val response = try {
                 client.send(request, HttpResponse.BodyHandlers.ofString())
             } catch (e: IOException) {
+                // The question got there, and asking again would cost as much again and take as long.
+                if (e is HttpTimeoutException && e !is HttpConnectTimeoutException) {
+                    throw unavailable("No answer within ${timeout.toMinutes()} minutes. A lower maxTokens would help.", secret)
+                }
                 if (last) throw unavailable("No answer from ${request.uri().host}: ${e.message ?: e.javaClass.simpleName}", secret)
                 null
             }

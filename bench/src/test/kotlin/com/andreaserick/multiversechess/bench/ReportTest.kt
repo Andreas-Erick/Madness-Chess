@@ -68,9 +68,17 @@ class ReportTest {
 
     @Test
     fun `the best model comes first, and names can't break the table`() {
-        val worse = ModelResults("A | b", null, null, mapOf(Group.ONE_BOARD to listOf(puzzle(PuzzleResult.ILLEGAL))), emptyList())
+        val worse = ModelResults("A | b", null, null, mapOf(Group.ONE_BOARD to listOf(puzzle(PuzzleResult.ILLEGAL), null)), emptyList())
         val table = Report.table(listOf(worse, results))
         assertTrue(table.indexOf("| M |") < table.indexOf("A \\| b"))
         assertContains(table, "A \\| b")
+    }
+
+    @Test
+    fun `a model that has only just started doesn't come first`() {
+        val started = ModelResults("Started", null, null, mapOf(Group.ONE_BOARD to listOf(puzzle(PuzzleResult.SOLVED), null)), emptyList())
+        val done = ModelResults("Done", null, null, mapOf(Group.ONE_BOARD to listOf(puzzle(PuzzleResult.SOLVED), puzzle(PuzzleResult.NOT_MATE))), emptyList())
+        val table = Report.table(listOf(started, done))
+        assertTrue(table.indexOf("Done") < table.indexOf("Started"))
     }
 }

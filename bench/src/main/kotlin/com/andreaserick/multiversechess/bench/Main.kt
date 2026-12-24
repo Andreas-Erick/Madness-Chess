@@ -77,9 +77,10 @@ internal class Main(private val connect: (ModelConfig) -> Model, private val say
 
     private fun jobs(folder: RunFolder, set: PuzzleSet, games: Int, name: String): List<Job> = buildList {
         for ((group, puzzles) in set.puzzles) for ((i, puzzle) in puzzles.withIndex()) {
-            if (folder.puzzle(name, group, i) != null) continue
+            val earlier = folder.puzzle(name, group, i)
+            if (earlier?.result != null) continue
             add(Job("${group.title} ${i + 1}/${puzzles.size}", Asking.TRIES) { model ->
-                PuzzleRun.play(model, puzzle).also { folder.savePuzzle(name, group, i, it) }.result.name
+                PuzzleRun.play(model, puzzle, earlier) { folder.savePuzzle(name, group, i, it) }.also { folder.savePuzzle(name, group, i, it) }.result!!.name
             })
         }
         for (i in 0 until games) {
@@ -98,14 +99,17 @@ internal class Main(private val connect: (ModelConfig) -> Model, private val say
                 val result = job.run(model)
                 failures = 0
                 say("$name: ${job.label}: ${result.lowercase().replace('_', ' ')}")
+                continue
             } catch (e: ModelUnavailable) {
                 say("$name: ${job.label}: not run. ${e.message}")
-                if (++failures == MAX_FAILURES) {
-                    say("$name: stopped after $MAX_FAILURES failures in a row.")
-                    return
-                }
+            } catch (e: IOException) {
+                say("$name: ${job.label}: not run. Its file can't be saved: $e")
             } catch (e: IllegalArgumentException) {
                 say("$name: ${job.label}: not run. ${e.message}")
+            }
+            if (++failures == MAX_FAILURES) {
+                say("$name: stopped after $MAX_FAILURES failures in a row.")
+                return
             }
         }
     }
@@ -115,7 +119,7 @@ internal class Main(private val connect: (ModelConfig) -> Model, private val say
             ModelResults(
                 entry.name, entry.inputPrice, entry.outputPrice,
                 puzzles = set.puzzles.mapValues { (group, puzzles) -> puzzles.indices.map { folder.puzzle(entry.name, group, it) } },
-                games = List(games) { folder.game(entry.name, it) },
+                games = List(maxOf(games, folder.games(entry.name))) { folder.game(entry.name, it) },
             )
         }
         folder.saveReport(Report.markdown(set, results))

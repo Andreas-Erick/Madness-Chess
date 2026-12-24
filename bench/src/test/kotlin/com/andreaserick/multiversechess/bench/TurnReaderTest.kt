@@ -63,4 +63,15 @@ class TurnReaderTest {
         assertEquals(listOf("b7b6", "a7a6"), legal(twoBoards, "TURN: L+1 b7b6, L0 a7a6"))
         assertEquals(listOf("a7a6", "b7b6"), legal(twoBoards, "TURN: L0 a7a6; L+1 b7b6"))
     }
+
+    @Test
+    fun `a clear answer isn't refused for how it's dressed`() {
+        val replies = listOf(
+            "TURN:\n```\ne2e4\n```", "TURN:\n\n```text\ne2e4\n```", "TURN: [e2e4]", "TURN: \"e2e4\"", "TURN: “e2e4”", "TURN: E2E4",
+            "TURN: L0 e2e4 (king's pawn, to open)",
+        )
+        for (reply in replies) assertEquals(listOf("e2e4"), legal(start, reply), reply)
+        assertEquals(listOf("a7a6", "b7b6"), legal(twoBoards, "TURN: [L0 A7A6], [L+1 b7b6]"))
+        assertEquals(1, assertIs<ReadTurn.Legal>(TurnReader.read(start, "TURN: (L0 T1) b1 > (L0 T1) c3")).state.turnMoves.size)
+    }
 }

@@ -436,6 +436,8 @@ The table is in `results/first/results.md`, next to a transcript of every questi
   `outputPrice`, in dollars per million tokens, to see what it cost.
 * **Settings** such as `effort` for Claude, `maxTokens` (32,000 unless you change it), and `extra` for the
   other providers' own settings change the answers, so give each combination a name of its own.
+  Claude 4 models, such as Opus 4.8 and Haiku 4.5, are tested without thinking: they only think when asked to.
+* **A slow model** of your own gets 30 minutes for an answer. If that isn't enough, lower its `maxTokens`.
 
 Why it works this way is in [ADR 6](docs/adr/0006-the-benchmark-gives-models-no-help.md).
 

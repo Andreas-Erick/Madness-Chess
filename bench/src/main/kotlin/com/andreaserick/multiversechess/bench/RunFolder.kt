@@ -1,6 +1,7 @@
 package com.andreaserick.multiversechess.bench
 
 import com.andreaserick.multiversechess.engine.Side
+import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -23,11 +24,11 @@ class RunFolder private constructor(private val path: Path, private val about: J
     val entries: List<Entry> get() = models(about).map { Entry(it.getString("name"), it.price("inputPrice"), it.price("outputPrice")) }
 
     fun puzzle(model: String, group: Group, index: Int): PuzzleOutcome? = read(puzzleFile(model, group, index)) { json ->
-        PuzzleOutcome(PuzzleResult.valueOf(json.getString("result")), exchanges(json))
+        PuzzleOutcome(json.optString("result").ifEmpty { null }?.let { PuzzleResult.valueOf(it) }, exchanges(json))
     }
 
     fun savePuzzle(model: String, group: Group, index: Int, outcome: PuzzleOutcome) =
-        write(puzzleFile(model, group, index), JSONObject().put("result", outcome.result.name).put("exchanges", json(outcome.exchanges)))
+        write(puzzleFile(model, group, index), JSONObject().put("result", outcome.result?.name).put("exchanges", json(outcome.exchanges)))
 
     fun game(model: String, index: Int): GameRecord? = read(gameFile(model, index)) { json ->
         GameRecord(
@@ -36,14 +37,18 @@ class RunFolder private constructor(private val path: Path, private val about: J
             turns = json.getJSONArray("turns").map { it as String },
             exchanges = exchanges(json),
             result = json.optString("result").ifEmpty { null }?.let { GameResult.valueOf(it) },
+            open = json.optInt("open"),
         )
     }
 
     fun saveGame(model: String, index: Int, game: GameRecord) = write(
         gameFile(model, index),
         JSONObject().put("side", game.side.name).put("seed", game.seed).put("result", game.result?.name)
-            .put("turns", JSONArray(game.turns)).put("exchanges", json(game.exchanges)),
+            .put("open", game.open).put("turns", JSONArray(game.turns)).put("exchanges", json(game.exchanges)),
     )
+
+    /** How many games [model] has here, also from a run that asked for more. */
+    fun games(model: String): Int = generateSequence(0) { it + 1 }.first { !gameFile(model, it).exists() }
 
     fun saveReport(markdown: String) = writeSafely(path.resolve("results.md"), markdown)
 
@@ -124,7 +129,18 @@ class RunFolder private constructor(private val path: Path, private val about: J
             Files.createDirectories(file.parent)
             val temporary = file.resolveSibling("${file.fileName}.tmp")
             temporary.writeText(text)
-            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            for (attempt in 1..MOVES) {
+                try {
+                    Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                    return
+                } catch (e: FileSystemException) {
+                    // On Windows, another program that has the file open, such as a virus scanner, is in the way.
+                    if (attempt == MOVES) throw e
+                    Thread.sleep(200)
+                }
+            }
         }
+
+        private const val MOVES = 10
     }
 }
