@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const brand = join(root, "docs/brand");
-const font = (file) => pathToFileURL(join(root, "app/src/main/res/font", file)).href;
+const font = (file) => pathToFileURL(join(root, "shared/src/commonFonts/font", file)).href;
 const chrome = process.argv[2] ?? [
   "C:/Program Files/Google/Chrome/Application/chrome.exe",
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",

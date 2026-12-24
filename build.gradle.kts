@@ -2,12 +2,15 @@ plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.kotlin.jvm) apply false
+    alias(libs.plugins.kotlin.multiplatform) apply false
+    alias(libs.plugins.android.multiplatform.library) apply false
+    alias(libs.plugins.compose.multiplatform) apply false
 }
 
 // What CI runs (.github/workflows/ci.yml): `./gradlew verify`. The relay's tests are separate:
 // `npm --prefix relay test`.
 tasks.register("verify") {
     group = "verification"
-    description = "Runs the engine's and the benchmark's tests, the app's unit tests and lint, and builds a debug APK."
-    dependsOn(":engine:test", ":bench:test", ":app:testDebugUnitTest", ":app:lintDebug", ":app:assembleDebug")
+    description = "Runs the engine's and the benchmark's tests, the shared code's unit tests, the app's lint, and builds a debug APK."
+    dependsOn(":engine:test", ":bench:test", ":shared:desktopTest", ":app:lintDebug", ":app:assembleDebug")
 }

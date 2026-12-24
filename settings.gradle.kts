@@ -21,4 +21,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "MultiverseChess"
-include(":app", ":engine", ":bench")
+include(":app", ":shared", ":engine", ":bench")

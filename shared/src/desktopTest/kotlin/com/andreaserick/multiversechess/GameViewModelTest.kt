@@ -1,0 +1,114 @@
+package com.andreaserick.multiversechess
+
+import com.andreaserick.multiversechess.ai.AiProvider
+import com.andreaserick.multiversechess.engine.GameMode
+import com.andreaserick.multiversechess.engine.Pos
+import com.andreaserick.multiversechess.engine.Puzzles
+import com.andreaserick.multiversechess.ui.Appearance
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.junit.jupiter.api.io.TempDir
+
+/** What the game keeps on the device, and finds again the next time it's opened. */
+class GameViewModelTest {
+    @TempDir
+    lateinit var dir: File
+
+    /** Runs [action] where the app does: on the main thread. */
+    private fun onMain(action: suspend () -> Unit) = runBlocking { withContext(Dispatchers.Main) { withTimeout(20_000) { action() } } }
+
+    private suspend fun until(condition: () -> Boolean) {
+        while (!condition()) delay(10)
+    }
+
+    private fun square(name: String, t: Int) = Pos.of(0, t, name)
+
+    @Test
+    fun `a turn is saved and offered under Continue game`() = onMain {
+        val platform = FakePlatform(dir)
+        val first = GameViewModel(platform)
+        first.startGame(GameMode())
+        val start = first.session!!.state
+        val t = start.present
+        first.tap(square("e2", t))
+        first.tap(square("e4", t))
+        first.submit()
+        until { !first.thinking && first.session!!.state.turnMoves.isEmpty() && first.session!!.state.sideToMove != start.sideToMove }
+        until { File(dir, "game.txt").exists() && File(dir, "game.txt").readText().contains("e4", ignoreCase = true) }
+
+        val next = GameViewModel(platform)
+        until { next.resumable != null }
+        next.continueGame()
+        assertEquals(first.session!!.state.sideToMove, next.session!!.state.sideToMove)
+        assertEquals(first.session!!.state.present, next.session!!.state.present)
+    }
+
+    @Test
+    fun `solved puzzles and the appearance are still there next time`() = onMain {
+        val platform = FakePlatform(dir)
+        val puzzle = Puzzles.all.first()
+        val first = GameViewModel(platform)
+        first.chooseAppearance(Appearance.DARK)
+        first.startPuzzle(puzzle)
+        for ((from, to) in puzzle.solution) {
+            first.tap(from)
+            first.tap(to)
+        }
+        first.submit()
+        until { puzzle.id in first.solvedPuzzles }
+
+        val next = GameViewModel(platform)
+        assertEquals(setOf(puzzle.id), next.solvedPuzzles)
+        assertEquals(Appearance.DARK, next.appearance)
+    }
+
+    /** The names under which the Android app has kept things since before this code was shared. */
+    @Test
+    fun `what an earlier version kept is found`() = onMain {
+        val platform = FakePlatform(dir)
+        platform.values("progress").edit {
+            put("solved_puzzles", setOf("one", "two"))
+            put("player_name", "Tester")
+            put("tip_turns_left", 3)
+            put("appearance", "LIGHT")
+            put("ended_a_turn", true)
+        }
+        platform.values("online").edit {
+            put("game", """{"code":"ABCDEFGHJK","token":"t","side":"WHITE","variant":"STANDARD","limit":2,"opponent":"Friend"}""")
+        }
+        platform.values("ai").edit {
+            put("provider", "GEMINI")
+            put("gemini_key", platform.seal("key"))
+            put("gemini_model", "gemini-flash")
+            put("server_url", "http://localhost:1234")
+            put("server_model", "model")
+            put("server_key", platform.seal("other"))
+            put("device_model", "a.litertlm")
+        }
+        val found = GameViewModel(platform)
+        assertEquals(setOf("one", "two"), found.solvedPuzzles)
+        assertEquals("Tester", found.playerName)
+        assertEquals(3, found.tipTurnsLeft)
+        assertEquals(Appearance.LIGHT, found.appearance)
+        assertEquals(false, found.firstSteps)
+        assertEquals("Friend", assertNotNull(found.resumableOnline).opponentName)
+        with(found.ai.settings) {
+            assertEquals(AiProvider.GEMINI, provider)
+            assertEquals(listOf("key", "gemini-flash"), listOf(geminiKey, geminiModel))
+            assertEquals(listOf("http://localhost:1234", "model", "other"), listOf(serverUrl, serverModel, serverKey))
+            assertEquals("a.litertlm", deviceModel)
+        }
+        val before = platform.stored.getValue("ai").toMap()
+        found.ai.save(found.ai.settings)
+        assertEquals(before, platform.stored.getValue("ai").toMap())
+        assertTrue(platform.stored.keys == setOf("progress", "online", "ai"))
+    }
+}
