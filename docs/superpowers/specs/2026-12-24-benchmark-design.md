@@ -48,7 +48,12 @@ legal moves listed, no engine move played for it.
 
 ## My calls
 
-- A new `:bench` module that depends only on `:engine`, with Java's own HTTP client.
+- A new `:bench` module on top of `:engine`. Claude is called through Anthropic's Java SDK, the others
+  through Java's own HTTP client.
+- A refused answer is a failure, counted separately. It's never passed to another model, which the Claude
+  API can do, because the score would then belong to two models.
+- Three groups of puzzles: *one board* (a mate without time travel), *through time* (one timeline, every
+  mate travels), and *several timelines*. In 99 generated puzzles they came up 20, 65 and 14 times.
 - Prices are entered in the models file; without them the table shows tokens only.
 - Models use their provider's default settings unless the file says otherwise.
 - A game that reaches its turn cap counts as half a point and is listed as unfinished.
