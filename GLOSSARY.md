@@ -22,3 +22,6 @@ The game's own words, as the code uses them.
 - **Online event** (`OnlineEvent`): one step of an online game: a turn, an ending, or a soul freed. The relay keeps the game's events in order.
 - **Online sync** (`OnlineSync`): where this device stands in the relay's events: how many it has played, and the one it sent that hasn't come back yet.
 - **Relay**: the Cloudflare Worker online games meet through (`relay/`).
+- **Benchmark** (`bench/`): scores language models on puzzles and games they play without help (see [ADR 0006](docs/adr/0006-the-benchmark-gives-models-no-help.md)).
+- **Puzzle set** (`PuzzleSet`): the puzzles every model in a benchmark gets, made from a seed, in three **groups** (`Group`) by how hard they are.
+- **Unjudged**: a benchmark puzzle where the engine couldn't settle whether the turn was mate. **Not run**: one whose answer never came.

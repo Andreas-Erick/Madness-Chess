@@ -36,7 +36,7 @@ internal class Main(private val connect: (ModelConfig) -> Model, private val say
         val file = Path.of(options.needed("out"))
         require(perGroup > 0) { "--per-group must be more than 0." }
         require(!file.exists()) { "$file already exists. Choose another name." }
-        say("Making ${perGroup * Group.entries.size} puzzles. This takes a few minutes…")
+        say("Making ${perGroup * Group.entries.size} puzzles. This can take a few minutes.")
         val set = PuzzleSet.generate(seed, perGroup, threads = (Runtime.getRuntime().availableProcessors() - 1).coerceAtLeast(1))
         file.toAbsolutePath().parent.toFile().mkdirs()
         file.writeText(set.encode())
