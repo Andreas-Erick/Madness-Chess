@@ -47,9 +47,10 @@ kotlin {
             // The typefaces, which Android has as resources.
             resources.srcDir("src/commonFonts")
             dependencies {
-                implementation(compose.desktop.common)
                 // Android has it built in.
                 implementation(libs.org.json)
+                // Windows' own encryption, for API keys, and its setting for animations.
+                implementation(libs.jna.platform)
             }
         }
         val desktopTest by getting {

@@ -6,6 +6,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 
+/** Whether this is a computer, with a mouse and keyboard, rather than a phone or tablet. */
+internal expect val OnComputer: Boolean
+
+private val TAP = Regex("\\b[Tt]ap\\b")
+
+/** [text], written for a touch screen, as it reads on this device: with a mouse one clicks. */
+internal fun forDevice(text: String): String =
+    if (OnComputer) TAP.replace(text) { if (it.value == "Tap") "Click" else "click" } else text
+
 /** The game's typeface called [name] (in src/commonFonts), with its variable axes at [settings]. */
 internal expect fun gameFont(name: String, weight: FontWeight, settings: FontVariation.Settings): Font
 

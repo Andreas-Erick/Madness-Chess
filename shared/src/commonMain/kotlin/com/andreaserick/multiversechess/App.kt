@@ -322,6 +322,7 @@ private fun Screen(screen: Screen, viewModel: GameViewModel, modifier: Modifier)
             BackHandler { viewModel.back() }
             AiSettingsScreen(
                 AiSettingsState(
+                    runsDeviceModels = viewModel.ai.runsDeviceModels,
                     settings = viewModel.ai.settings,
                     onChange = { settings ->
                         viewModel.ai.clearTest()

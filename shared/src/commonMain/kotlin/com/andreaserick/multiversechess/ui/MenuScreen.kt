@@ -576,7 +576,7 @@ private fun InviteDialog(
             // Scrolls, so the choice of side stays in reach with the keyboard up or in landscape.
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "You'll get a link to send to your friend, to play on their own phone or tablet. " +
+                    "You'll get a link to send to your friend, to play on their own phone, tablet or PC. " +
                         "${variant.displayName}, ${limitLabel(timelineLimit).lowercase()}${listOfNotNull("the Inferno".takeIf { inferno }, "Quantum".takeIf { quantum }).takeIf { it.isNotEmpty() }?.joinToString(" and ", prefix = ", with ").orEmpty()}, as chosen under Multiplayer.",
                     style = MaterialTheme.typography.bodyMedium,
                 )

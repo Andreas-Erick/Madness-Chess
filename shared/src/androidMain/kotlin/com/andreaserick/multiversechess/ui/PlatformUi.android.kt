@@ -26,6 +26,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.core.content.ContextCompat
 import com.andreaserick.multiversechess.shared.R
 
+internal actual val OnComputer: Boolean = false
+
 @OptIn(ExperimentalTextApi::class)
 internal actual fun gameFont(name: String, weight: FontWeight, settings: FontVariation.Settings): Font {
     val resource = when (name) {

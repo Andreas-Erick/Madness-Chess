@@ -40,7 +40,7 @@ fun RulesDialog(onDismiss: () -> Unit, onShowTipsAgain: (() -> Unit)? = null) {
                 for ((heading, body) in RULES) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(heading, style = MaterialTheme.typography.titleSmall, color = Palette.accent)
-                        Text(body, style = MaterialTheme.typography.bodyMedium)
+                        Text(forDevice(body), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
                 Text("Reading the boards", style = MaterialTheme.typography.titleSmall, color = Palette.accent)
@@ -111,7 +111,7 @@ private fun ButtonHelpRow(button: ButtonHelp) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(button.name, style = MaterialTheme.typography.labelLarge)
-            Text(button.text, style = MaterialTheme.typography.bodySmall, color = Palette.inkSoft)
+            Text(forDevice(button.text), style = MaterialTheme.typography.bodySmall, color = Palette.inkSoft)
         }
     }
 }
@@ -120,11 +120,13 @@ private val RULES = listOf(
     "The short version" to
         "It's chess, but pieces can also move to earlier boards, and that starts a new timeline: a " +
         "new row of boards. Tap one of your pieces, tap a marked square, and once every board with " +
-        "a chequered ring has a move, tap End turn. Checkmate a king on any board to win. Hold an icon " +
-        "button (or point at it with a mouse) to see what it does. The rest below is for when you want it.",
+        "a chequered ring has a move, tap End turn. Checkmate a king on any board to win. " +
+        (if (OnComputer) "Point at an icon button" else "Hold an icon button (or point at it with a mouse)") +
+        " to see what it does. The rest below is for when you want it.",
     "The multiverse" to
         "Each row is a timeline (a wide band) and each column a half-move, advancing to the right. " +
-        "Drag to pan and pinch to zoom, or zoom with a mouse wheel. With a keyboard, Enter ends your " +
+        (if (OnComputer) "Drag to pan, and zoom with the mouse wheel. F11 fills the screen. " else "Drag to pan and pinch to zoom, or zoom with a mouse wheel. ") +
+        "With a keyboard, Enter ends your " +
         "turn, Ctrl+Z takes back a move, P returns to the present, Esc puts a piece down, the " +
         "arrows pan and + and - zoom.",
     "Finding your way" to
@@ -167,12 +169,12 @@ private val RULES = listOf(
         "moves to see why.",
     "AI opponent" to
         "In AI opponent (below the menu) you can connect a language model: Gemini with your API key, " +
-        "a model on your computer (LM Studio or Ollama), or one downloaded to this device. Choose it " +
+        (if (OnComputer) "or a model on this computer (LM Studio or Ollama). Choose it " else "a model on your computer (LM Studio or Ollama), or one downloaded to this device. Choose it ") +
         "as your Opponent under Singleplayer to play it: it picks one of the legal turns the engine finds and says " +
         "something about it. Under Puzzles it can also design puzzles; the engine checks each one " +
         "really is mate in one turn, and makes one itself if the AI's don't work out.",
     "Playing a friend" to
-        "Invite a friend gives you a link to send. When your friend opens it on their phone or tablet and " +
+        "Invite a friend gives you a link to send. When your friend opens it on their phone, tablet or PC and " +
         "gives their name, the game begins; without the app, the link shows a code they can type " +
         "under Join a friend. The names you both give are shown to each other in that game. " +
         "Undo only takes back moves you haven't submitted. If either of you leaves, the game " +

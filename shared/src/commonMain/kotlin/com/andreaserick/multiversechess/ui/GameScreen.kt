@@ -68,6 +68,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -447,7 +448,7 @@ fun GameScreen(
                         LingeringText(aiRemark) {
                             Text(it, style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic, color = Palette.ink)
                         }
-                        LingeringText(session.message) {
+                        LingeringText(session.message?.let(::forDevice)) {
                             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                         }
                     }
@@ -650,7 +651,7 @@ private fun tip(session: GameSession): String? {
     val state = session.state
     if (!session.isPlayersTurn || session.isExploring) return null
     val boards = state.mandatoryTimelines.size
-    return when {
+    val tip = when {
         session.splitting != null -> null
         session.selected != null && session.targets.isEmpty() ->
             "This piece has nowhere to go. Tap another of your pieces."
@@ -667,6 +668,7 @@ private fun tip(session: GameSession): String? {
             "Each row is a timeline. Move on every board with a chequered ring, then End turn."
         else -> "Tap one of your pieces to see where it can go."
     }
+    return tip?.let(::forDevice)
 }
 
 /** A newcomer's tip, with a way to stop seeing them. */
@@ -704,7 +706,14 @@ private fun InfernoBar(souls: List<WaitingSoul>, closed: String?, onPlaced: (Off
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                if (souls.isEmpty()) "Inferno" else "Inferno · " + souls.joinToString("  ") { "${pieceSymbol(it.soul.type)} ${it.solved}/${it.soul.trials}" },
+                buildAnnotatedString {
+                    append(if (souls.isEmpty()) "Inferno" else "Inferno · ")
+                    souls.forEachIndexed { i, soul ->
+                        if (i > 0) append("  ")
+                        append(pieceSymbol(soul.soul.type))
+                        append(" ${soul.solved}/${soul.soul.trials}")
+                    }
+                },
                 style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TABULAR_NUMS),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -753,8 +762,8 @@ private fun QuantumBar(session: GameSession, onToggleSplit: () -> Unit) {
                 when {
                     splitting == null && session.canSplit -> "Move this piece, or split it onto two squares."
                     splitting == null -> "Select a piece to split it. Kings, pawns and halves can't."
-                    splitting.first == null -> "Tap a square for the first half."
-                    else -> "Tap a square for the second half."
+                    splitting.first == null -> forDevice("Tap a square for the first half.")
+                    else -> forDevice("Tap a square for the second half.")
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = Palette.inkSoft,

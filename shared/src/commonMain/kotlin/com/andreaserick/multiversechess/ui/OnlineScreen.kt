@@ -93,15 +93,15 @@ fun LobbyScreen(status: OnlineStatus, onBack: () -> Unit, modifier: Modifier = M
         if (share != null) {
             PrimaryButton(onClick = { share("Invite a friend", "Play Madness Chess with me: ${status.link}") }, modifier = Modifier.fillMaxWidth()) { Text("Share link") }
         }
-        SecondaryButton(
-            onClick = {
-                copy(status.link)
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                copied = true
-            },
-            // Announced when it changes to "Copied", for those who can't see it.
-            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-        ) { Text(if (copied) "Copied \u2713" else "Copy link") }
+        val copyLink = {
+            copy(status.link)
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            copied = true
+        }
+        // Announced when it changes to "Copied", for those who can't see it.
+        val announced = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }
+        val label: @Composable () -> Unit = { Text(if (copied) "Copied \u2713" else "Copy link") }
+        if (share != null) SecondaryButton(copyLink, announced) { label() } else PrimaryButton(copyLink, announced) { label() }
         Text(ticketSummary(status.ticket), style = MaterialTheme.typography.bodySmall, color = Palette.inkSoft)
         when {
             status.problem != null -> Text(status.problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)

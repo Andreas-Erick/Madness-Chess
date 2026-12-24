@@ -47,6 +47,8 @@ import com.andreaserick.multiversechess.ai.GeminiModel
 
 /** Everything the AI settings screen shows and does; see [AiSettingsScreen]. */
 class AiSettingsState(
+    /** Whether models can run in the app itself, besides on a computer or at Google. */
+    val runsDeviceModels: Boolean,
     val settings: AiSettings,
     val onChange: (AiSettings) -> Unit,
     val test: Result<String>?,
@@ -85,6 +87,7 @@ fun AiSettingsScreen(state: AiSettingsState, onBack: () -> Unit, modifier: Modif
             color = Palette.inkSoft,
         )
         for ((provider, label, detail) in PROVIDERS) {
+            if (provider == AiProvider.ON_DEVICE && !state.runsDeviceModels) continue
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -127,7 +130,11 @@ fun AiSettingsScreen(state: AiSettingsState, onBack: () -> Unit, modifier: Modif
             Text(
                 when (settings.provider) {
                     AiProvider.GEMINI -> "Your API key is kept encrypted on this device. The positions of your games are sent to Google to answer."
-                    AiProvider.SERVER -> "The positions of your games are sent to your computer, and nowhere else."
+                    AiProvider.SERVER -> if (OnComputer) {
+                        "The positions of your games are sent to the address above, and nowhere else."
+                    } else {
+                        "The positions of your games are sent to your computer, and nowhere else."
+                    }
                     else -> "Everything stays on this device, and works offline."
                 },
                 style = MaterialTheme.typography.bodySmall,
@@ -140,7 +147,11 @@ fun AiSettingsScreen(state: AiSettingsState, onBack: () -> Unit, modifier: Modif
 private val PROVIDERS = listOf(
     Triple(AiProvider.OFF, "Off", "Play the built-in computer only."),
     Triple(AiProvider.GEMINI, "Gemini", "Google's models, with your own API key (free to get)."),
-    Triple(AiProvider.SERVER, "A model on your computer", "LM Studio or Ollama, on your network."),
+    if (OnComputer) {
+        Triple(AiProvider.SERVER, "A model on this computer", "LM Studio or Ollama, here or on your network.")
+    } else {
+        Triple(AiProvider.SERVER, "A model on your computer", "LM Studio or Ollama, on your network.")
+    },
     Triple(AiProvider.ON_DEVICE, "A model on this device", "Runs offline, once downloaded."),
 )
 
@@ -160,8 +171,13 @@ private fun ServerSettings(state: AiSettingsState, onListModels: () -> Unit) {
     val settings = state.settings
     val focusManager = LocalFocusManager.current
     Text(
-        "In LM Studio, open Developer, start the server and turn on \"Serve on Local Network\". For Ollama, start it " +
-            "with OLLAMA_HOST=0.0.0.0. Then enter the computer's address and port.",
+        if (OnComputer) {
+            "In LM Studio, open Developer and start the server; its address is http://localhost:1234. Ollama's is " +
+                "http://localhost:11434 while it runs. For one on another computer, enter that computer's address and port."
+        } else {
+            "In LM Studio, open Developer, start the server and turn on \"Serve on Local Network\". For Ollama, start it " +
+                "with OLLAMA_HOST=0.0.0.0. Then enter the computer's address and port."
+        },
         style = MaterialTheme.typography.bodySmall,
         color = Palette.inkSoft,
     )
@@ -169,7 +185,7 @@ private fun ServerSettings(state: AiSettingsState, onListModels: () -> Unit) {
         value = settings.serverUrl,
         onValueChange = { state.onChange(settings.copy(serverUrl = it.trim())) },
         label = { Text("Address") },
-        placeholder = { Text("http://192.168.1.20:1234") },
+        placeholder = { Text(if (OnComputer) "http://localhost:1234" else "http://192.168.1.20:1234") },
         singleLine = true,
         // On to the API key below, as the next thing to fill in.
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Next),

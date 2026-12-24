@@ -67,6 +67,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -300,7 +302,7 @@ fun InfernoScreen(
                                 )
                             }
                         }
-                        LingeringText(trial?.message?.takeIf { !passed }) {
+                        LingeringText(trial?.message?.takeIf { !passed }?.let(::forDevice)) {
                             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                         }
                     }
@@ -460,13 +462,16 @@ private fun SoulChip(soul: WaitingSoul, selected: Boolean, onClick: () -> Unit) 
     }
 }
 
-/** A piece's symbol for text: the solid chess symbol, or a fairy piece's letter. */
-internal fun pieceSymbol(type: PieceType): String = when (type) {
-    PieceType.KING -> "♚︎"
-    PieceType.QUEEN -> "♛︎"
-    PieceType.ROOK -> "♜︎"
-    PieceType.BISHOP -> "♝︎"
-    PieceType.KNIGHT -> "♞︎"
-    PieceType.PAWN -> "♟︎"
-    else -> type.letter.toString()
+/** A piece's symbol for text: the solid chess symbol, in the pieces' font, or a fairy piece's letter. */
+internal fun pieceSymbol(type: PieceType): AnnotatedString {
+    val symbol = when (type) {
+        PieceType.KING -> "♚︎"
+        PieceType.QUEEN -> "♛︎"
+        PieceType.ROOK -> "♜︎"
+        PieceType.BISHOP -> "♝︎"
+        PieceType.KNIGHT -> "♞︎"
+        PieceType.PAWN -> "♟︎"
+        else -> type.letter.toString()
+    }
+    return AnnotatedString(symbol, SpanStyle(fontFamily = PieceFont))
 }
