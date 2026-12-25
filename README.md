@@ -5,14 +5,14 @@
   </picture>
 </p>
 
-# Madness Chess (Android)
+# Madness Chess (Android and Windows)
 
 [![CI](https://github.com/Andreas-Erick/Madness-Chess/actions/workflows/ci.yml/badge.svg)](https://github.com/Andreas-Erick/Madness-Chess/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-7253c9.svg)](LICENSE)
 [![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-5c5769.svg)](app/build.gradle.kts)
 [![Kotlin & Compose](https://img.shields.io/badge/Kotlin%202.4-Jetpack%20Compose-d9583c.svg)](gradle/libs.versions.toml)
 
-Chess with time travel and parallel timelines, for Android phones and tablets. Send a knight two
+Chess with time travel and parallel timelines, for Android phones and tablets, and for Windows PCs. Send a knight two
 turns into the past and the timeline splits; play both futures at once; protect your kings in the
 present *and* the past. Play the computer, a friend on the same device, or a friend on their own,
 anywhere. And
@@ -22,7 +22,7 @@ where a piece can be in two places at once.
 When the queen got her modern move around 1500, Italians called the new game *scacchi alla rabiosa*,
 chess of the maddened queen. She has since discovered time travel.
 
-**[Download the latest APK](https://github.com/Andreas-Erick/Madness-Chess/releases/latest)**
+**[Download the latest version](https://github.com/Andreas-Erick/Madness-Chess/releases/latest)**
 
 Inspired by *5D Chess With Multiverse Time Travel*. This is an independent fan project. It is not
 affiliated with or endorsed by the original game's developers, and it uses none of the original
@@ -39,6 +39,7 @@ game's code or assets.
 * [Features](#features)
 * [Installing](#installing)
 * [On a tablet](#on-a-tablet)
+* [On a PC](#on-a-pc)
 * [How to play](#how-to-play)
 * [Madness](#madness)
 * [Playing a friend online](#playing-a-friend-online)
@@ -67,12 +68,12 @@ game's code or assets.
   across timelines and promotion, plus five fairy-piece variants.
 * **Several ways to play:** against the computer as either side, **pass and play** on one device,
   **online with a friend** (send them a link, and the game opens on their phone or tablet with both
-  your names on it), or against an **AI opponent**: Gemini, a model on your computer, or one running
-  on your device.
+  your names on it; on a PC they paste it), or against an **AI opponent**: Gemini, a model on your computer, or one running
+  on your phone.
 * **Choose the size of the multiverse:** each player may create up to 1 to 8 timelines, or as many
   as they like.
 * **Six puzzles** that teach the core ideas, each checked by an exhaustive solver, **new puzzles
-  generated on your phone** once you've solved them all, and **puzzles designed by your AI**, checked
+  generated on your device** once you've solved them all, and **puzzles designed by your AI**, checked
   the same way.
 * **Three levels of madness:** each mode you switch on makes the game, and the way it looks, one
   level madder.
@@ -85,6 +86,8 @@ game's code or assets.
 * **Phones and tablets, held either way.** On a tablet held sideways the menu sits beside its
   title and the turn controls move to the corner under your thumb; a keyboard, mouse or trackpad
   works too.
+* **On a PC as well:** the same game in a window or full screen, and you can play online with friends on
+  their phones.
 * **A benchmark for AI models:** a command for your computer that scores language models on puzzles and
   games they play without any help.
 * **Nothing gets lost:** your game is saved as you play, **Continue game** picks it up after the app
@@ -97,12 +100,24 @@ game's code or assets.
 
 ## Installing
 
+**Android**
+
 1. On your phone or tablet (Android 7.0 or newer), open the
    [latest release](https://github.com/Andreas-Erick/Madness-Chess/releases/latest) and download the
    `.apk` file.
 2. Open it, and allow installing from your browser or file manager when Android asks.
 
+**Windows** (10 or 11, 64-bit)
+
+1. From the [latest release](https://github.com/Andreas-Erick/Madness-Chess/releases/latest), download the
+   `.msi` file and open it. It installs for you only, without an administrator, and brings everything it
+   needs.
+2. The installer isn't signed, so Windows may say it protected your PC from an unknown publisher. If you
+   downloaded it from the page above, choose **More info**, then **Run anyway**.
+3. Start **Madness Chess** from the Start menu or the desktop.
+
 A new version installs over the old one and keeps your saved game, solved puzzles and online games.
+Phone and PC each keep their own.
 Online play needs an internet connection; everything else works offline.
 
 ## On a tablet
@@ -126,6 +141,27 @@ With a keyboard, **Enter** ends your turn, **Ctrl+Z** takes back a move, **P** r
 present, **Esc** puts a piece down, the arrows pan and **+** and **-** zoom; a blue ring shows which
 button Tab has reached. With a mouse, the wheel zooms around the pointer, and a sideways swipe on a
 trackpad (or Shift and the wheel) pans.
+
+## On a PC
+
+<p align="center">
+  <img src="docs/screenshots/desktop.png" width="700" alt="Puzzle Crossing over in a window on Windows, in the dark appearance: two timelines, a knight picked up, and blue squares showing where it can go on its own board, on the other timeline and in the past">
+</p>
+
+| Key or mouse | What it does |
+| --- | --- |
+| Click | Pick up a piece, then choose where it goes |
+| Drag, wheel | Move around, zoom at the pointer |
+| **Enter** | End your turn |
+| **Ctrl+Z** | Take back a move |
+| **P** | Return to the present |
+| Arrows, **+**, **-** | Move around, zoom |
+| **F11** | Full screen, and back |
+| **Esc** | Put a piece down, close a dialog, or go back |
+
+To play a friend online, **Copy link** and send it. To join one, choose **Join a friend** and paste the
+link or type the code; the link itself opens only the Android app. The window remembers its size and
+place, and your games are in `%APPDATA%\Madness Chess`. Uninstalling leaves them there.
 
 ## How to play
 
@@ -274,14 +310,14 @@ claim a checkmate that isn't one.
 
 * **Gemini.** You need a free API key from
   [Google AI Studio](https://aistudio.google.com/apikey). The app suggests the newest "Flash"
-  model. The key is stored encrypted with a key that never leaves the phone. Positions are sent to
-  Google.
+  model. The key is stored encrypted: on Android with a key that never leaves the device, on a PC for
+  your Windows account. Positions are sent to Google.
 * **A model on your computer.** You need [LM Studio](https://lmstudio.ai) or
   [Ollama](https://ollama.com), serving on your network (in LM Studio: Developer › start the
   server, and turn on *Serve on Local Network*; for Ollama, `OLLAMA_HOST=0.0.0.0`). Enter the
   computer's address, e.g. `http://192.168.1.20:1234`, and pick a model. Android asks once to allow
   access to your local network.
-* **A model on this phone.** A download: Gemma 4 E2B (2.6 GB, plays and designs best) or Qwen3
+* **A model on this phone** (Android only). A download: Gemma 4 E2B (2.6 GB, plays and designs best) or Qwen3
   0.6B (613 MB, quick but weak). It runs offline with Google's LiteRT-LM, and needs a 64-bit phone
   and plenty of free memory.
 
@@ -487,13 +523,17 @@ isn't allowed to send.
 
 ```mermaid
 flowchart TD
-    UI["Screens and MultiverseView<br>(Compose)"]
+    APP[":app<br>Android"]
+    PC[":desktop<br>Windows"]
+    UI[":shared<br>screens and MultiverseView<br>(Compose)"]
     VM["GameViewModel<br>(files, threads)"]
     AI["Opponent, LanguageModel<br>(Gemini, LAN, LiteRT-LM)"]
     RC["RelayClient<br>(OkHttp WebSocket)"]
     EN[":engine<br>rules, search, puzzles,<br>sessions, online events"]
     DO["relay/<br>Durable Object per game"]
 
+    APP --> UI
+    PC --> UI
     UI --> VM
     VM --> EN
     VM --> AI
@@ -506,9 +546,11 @@ flowchart TD
   boards and timelines, move generation, the turn search, check and checkmate, the computer
   player, puzzles, sessions and undo, Inferno progress, quantum halves, and online events. Its states are
   immutable, so undo, replays and parallel search share them safely.
-* **`:app`** draws the multiverse, keeps games on the device, runs searches off the main thread,
+* **`:shared`** draws the multiverse, keeps games on the device, runs searches off the main thread,
   and connects the engine to the relay and to language models. It depends on `:engine`, never the
   other way round.
+* **`:app`** and **`:desktop`** start it on Android and Windows, and give it what differs there: where
+  settings are kept, how keys are encrypted, a window or an activity.
 * **`bench/`** has language models play unaided and scores them. It depends on `:engine` only.
 * **`relay/`** keeps each online game's events in order and stamps who sent them. It doesn't know
   chess.
@@ -522,7 +564,8 @@ flowchart TD
 
 | Decision | Trade-off | ADR |
 | --- | --- | --- |
-| The rules live in a plain JVM module | `GameViewModel` isn't unit-tested | [2](docs/adr/0002-the-rules-live-in-a-plain-jvm-module.md) |
+| Android and the PC share their screens | Library versions have to suit both | [7](docs/adr/0007-android-and-the-pc-share-their-screens.md) |
+| The rules live in a plain JVM module | The rules can't use anything of Android's | [2](docs/adr/0002-the-rules-live-in-a-plain-jvm-module.md) |
 | The relay orders events; the phones check them | A cheater can spoil a game, not win it | [3](docs/adr/0003-the-relay-orders-events-and-the-phones-check-them.md) |
 | Models choose from the engine's turns | An AI plays no better than the shortlist | [4](docs/adr/0004-language-models-choose-from-the-engines-turns.md) |
 | The benchmark gives models no help | Scores can be compared, but only runs by this program count | [6](docs/adr/0006-the-benchmark-gives-models-no-help.md) |
@@ -530,7 +573,7 @@ flowchart TD
 | Quantum measurements wait for the end of the turn | Only the check test sees open results | [5](docs/adr/0005-measurements-wait-for-the-end-of-the-turn.md) |
 
 **Adding an AI provider** doesn't touch the game: implement `LanguageModel`
-(`app/.../ai/LanguageModel.kt`), add an `AiProvider` and return the model from `AiStore.model`, and
+(`shared/.../ai/LanguageModel.kt`), add an `AiProvider` and return the model from `AiStore.model`, and
 give it its fields in `AiSettingsScreen`. `Opponent` and the engine's shortlist do the rest, so a
 new provider can't break the rules either.
 
@@ -543,8 +586,11 @@ new provider can't break the rules either.
 
 ```bash
 # Everything CI runs for the app: the engine's and
-# the benchmark's tests, the app's unit tests and lint, and a debug APK
+# the benchmark's tests, the shared code's and the PC app's, Android lint, and a debug APK
 ./gradlew verify
+
+# The PC app, from the code
+./gradlew :desktop:run
 
 # Only the rules (quick, no Android SDK needed)
 ./gradlew :engine:test
@@ -564,19 +610,34 @@ Release builds (`./gradlew :app:assembleRelease`) are minified, and signed if a
 `keystore.properties` file in the repository root names a keystore (`storeFile`, `storePassword`,
 `keyAlias`, `keyPassword`). That file and the keystore are kept out of git.
 
-Online games go through the relay in `relay/`, a Cloudflare Worker; its address is `relay.url` in
+### The Windows installer
+
+```bash
+./gradlew :desktop:packageMsi -Pdesktop.jdk="C:/path/to/jdk-21"
+```
+
+This writes `desktop/build/compose/binaries/main/msi/Madness Chess-<version>.msi`. It needs a full JDK 17+
+with `jpackage`, such as [Microsoft's build of OpenJDK](https://learn.microsoft.com/java/openjdk/download)
+(the one in Android Studio has none), and the installer brings that JDK's runtime along. The version of
+both apps is `app.version` in `gradle.properties`.
+
+### Online games
+
+They go through the relay in `relay/`, a Cloudflare Worker; its address is `relay.url` in
 `gradle.properties`, and a build without one leaves out online play. To run your own relay, or one
 on your computer for debug builds, see [relay/README.md](relay/README.md).
 
 | Path | What it contains |
 | --- | --- |
 | `engine/` | Game rules: multiverse state, move generation, turn search, check and checkmate, computer player, variants, puzzles, session and undo logic, Inferno trial progress, and online game events and their delivery. Unit-tested. |
-| `app/` | Android app: Compose UI that draws the multiverse, handles navigation and taps, runs the computer on a background thread, connects online games to the relay, and talks to language models (Gemini, LM Studio/Ollama, or LiteRT-LM on the phone). |
+| `shared/` | What both apps have in common: Compose UI that draws the multiverse, handles navigation, taps and keys, runs the computer on a background thread, connects online games to the relay, and talks to language models (Gemini, LM Studio/Ollama). Unit-tested. |
+| `app/` | The Android app: its activity, settings, encrypted keys and invitation links, and LiteRT-LM for models on the phone. |
+| `desktop/` | The PC app: its window, full screen, and the Windows installer. |
 | `bench/` | The benchmark for language models: what they read and write, the judging, the providers, and the results. Unit-tested. |
 | `docs/adr/` | Architecture decision records: what was decided, and why. |
 | `docs/icon/` | The scripts that draw the launcher icon and the logos. |
 | `docs/brand/` | The icon, the logo at the top of this README, and the card GitHub shows when the repository is shared. |
-| `relay/` | Cloudflare Worker that online games meet through: it keeps each game's turns in order and passes them between the two phones. |
+| `relay/` | Cloudflare Worker that online games meet through: it keeps each game's turns in order and passes them between the two players. |
 | `docs/screenshots/` | The screenshots in this README. |
 
 ## Known simplifications
@@ -601,13 +662,16 @@ on your computer for debug builds, see [relay/README.md](relay/README.md).
 
 ## License
 
-The code is released under the [MIT License](LICENSE). Also in the app, with their licenses in
+The code is released under the [MIT License](LICENSE). Also in the Android app, with their licenses in
 `app/src/main/assets/licenses/`:
 
 * the Anybody and Archivo typefaces (SIL Open Font License);
 * Google's [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM) runtime for on-device models
   (Apache License 2.0, with its third-party notices), and [OkHttp](https://square.github.io/okhttp/)
   (Apache License 2.0).
+
+The PC app comes with the same typefaces and OkHttp, Skia, and Microsoft's build of OpenJDK. What each is
+under is in `desktop/licenses/README.txt`, and installed with it.
 
 The on-device models are downloaded from Hugging Face only when you choose to, and come under their
 own license (both on offer are Apache 2.0).

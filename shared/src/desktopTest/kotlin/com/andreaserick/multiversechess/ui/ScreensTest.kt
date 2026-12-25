@@ -25,9 +25,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Image
+import org.junit.jupiter.api.condition.EnabledOnOs
+import org.junit.jupiter.api.condition.OS
 import org.junit.jupiter.api.io.TempDir
 
-/** Draws the game's screens as the PC shows them. The pictures are in build/screens, to look at. */
+/** Draws the game's screens as the PC shows them, with Windows' fonts. The pictures are in build/screens, to look at. */
+@EnabledOnOs(OS.WINDOWS)
 class ScreensTest {
     @TempDir
     lateinit var dir: File

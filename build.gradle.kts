@@ -11,6 +11,6 @@ plugins {
 // `npm --prefix relay test`.
 tasks.register("verify") {
     group = "verification"
-    description = "Runs the engine's and the benchmark's tests, the shared code's unit tests, the app's lint, and builds a debug APK."
-    dependsOn(":engine:test", ":bench:test", ":shared:desktopTest", ":app:lintDebug", ":app:assembleDebug")
+    description = "Runs the engine's, the benchmark's, the shared code's and the PC app's tests and Android's lint, and builds a debug APK and the PC app."
+    dependsOn(":engine:test", ":bench:test", ":shared:desktopTest", ":desktop:test", ":desktop:jar", ":app:lintDebug", ":app:assembleDebug")
 }
