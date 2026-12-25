@@ -17,7 +17,8 @@ crown has five points, for the game's dimensions.
 `render.mjs` turns those into PNG files with headless Chrome, in the app's Anybody and Archivo
 typefaces: `icon-512.png` (store icon and avatar), `logo-dark.png` and `logo-light.png` (used by the
 README) and `social-preview.png` (upload it under the repository's Settings > General > Social
-preview).
+preview). It also makes the PC app's icon, with rounded corners: `desktop/icon.ico`, and the same
+pictures for its window in `desktop/src/main/resources/icon/`.
 
 The crown is drawn on a 1024 grid and scaled to 0.067 into the 108-unit viewport, so that its farthest
 point stays within the 66-unit circle every launcher mask shows. Nothing needs installing but Node and

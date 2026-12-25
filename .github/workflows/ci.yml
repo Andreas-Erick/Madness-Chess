@@ -34,7 +34,31 @@ jobs:
           path: |
             engine/build/reports/
             bench/build/reports/
+            shared/build/reports/
+            desktop/build/reports/
             app/build/reports/
+
+  windows:
+    name: Tests that need Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: microsoft
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test the PC app
+        run: ./gradlew :shared:desktopTest :desktop:test --console=plain
+      - name: Keep the reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-windows
+          path: |
+            shared/build/reports/
+            desktop/build/reports/
 
   relay:
     name: Relay tests

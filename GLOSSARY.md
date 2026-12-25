@@ -21,6 +21,7 @@ The game's own words, as the code uses them.
 - **Madness** (`GameMode.madness`): 1 for a game as it comes, and 1 more for each mode: Strange, Unhinged, Raving mad.
 - **Online event** (`OnlineEvent`): one step of an online game: a turn, an ending, or a soul freed. The relay keeps the game's events in order.
 - **Online sync** (`OnlineSync`): where this device stands in the relay's events: how many it has played, and the one it sent that hasn't come back yet.
+- **Platform** (`Platform`): what the shared code asks of the device it runs on: files, settings, encryption, on-device models. Android and the PC each have one (see [ADR 0007](docs/adr/0007-android-and-the-pc-share-their-screens.md)).
 - **Relay**: the Cloudflare Worker online games meet through (`relay/`).
 - **Benchmark** (`bench/`): scores language models on puzzles and games they play without help (see [ADR 0006](docs/adr/0006-the-benchmark-gives-models-no-help.md)).
 - **Puzzle set** (`PuzzleSet`): the puzzles every model in a benchmark gets, made from a seed, in three **groups** (`Group`) by how hard they are.
