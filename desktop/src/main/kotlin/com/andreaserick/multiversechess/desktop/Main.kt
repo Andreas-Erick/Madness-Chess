@@ -29,12 +29,16 @@ import java.awt.GraphicsEnvironment
 import java.awt.Rectangle
 import java.awt.Toolkit
 import java.io.File
+import javax.imageio.ImageIO
 import kotlin.system.exitProcess
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.jetbrains.skiko.SystemTheme
 import org.jetbrains.skiko.currentSystemTheme
+
+/** The pictures of the icon there are, in pixels (docs/icon/render.mjs makes them). */
+private val ICON_SIZES = listOf(16, 24, 32, 48, 64, 128, 256)
 
 fun main() {
     // Apart from the program itself, so that saved games are still there after it's removed or updated.
@@ -97,6 +101,7 @@ private fun GameWindow(viewModel: GameViewModel, memory: WindowMemory, onOpen: (
     ) {
         LaunchedEffect(Unit) {
             window.minimumSize = Dimension(420, 600)
+            window.iconImages = ICON_SIZES.map { ImageIO.read(ComposeWindow::class.java.getResource("/icon/$it.png")) }
             placed.fullScreen = FullScreen(window.windowHandle)
             onOpen(window)
         }

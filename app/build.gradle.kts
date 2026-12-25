@@ -37,7 +37,7 @@ android {
         minSdk = 24
         targetSdk = 37
         versionCode = 19
-        versionName = "2.0.0"
+        versionName = providers.gradleProperty("app.version").get()
         relay(relayUrl)
     }
 
