@@ -7,6 +7,7 @@ import com.andreaserick.multiversechess.engine.Puzzles
 import com.andreaserick.multiversechess.engine.SavedGame
 import com.andreaserick.multiversechess.ui.Appearance
 import java.io.File
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -22,6 +23,10 @@ import org.junit.jupiter.api.io.TempDir
 class GameViewModelTest {
     @TempDir
     lateinit var dir: File
+    private val games = Games()
+
+    @AfterTest
+    fun close() = games.close()
 
     /** Runs [action] where the app does: on the main thread. */
     private fun onMain(action: suspend () -> Unit) = runBlocking { withContext(Dispatchers.Main) { withTimeout(20_000) { action() } } }
@@ -35,7 +40,7 @@ class GameViewModelTest {
     @Test
     fun `a turn is saved and offered under Continue game`() = onMain {
         val platform = FakePlatform(dir)
-        val first = GameViewModel(platform)
+        val first = games.open(platform)
         first.startGame(GameMode())
         val start = first.session!!.state
         val t = start.present
@@ -45,7 +50,7 @@ class GameViewModelTest {
         until { !first.thinking && first.session!!.state.turnMoves.isEmpty() && first.session!!.state.sideToMove != start.sideToMove }
         until { File(dir, "game.txt").exists() && File(dir, "game.txt").readText().contains("e4", ignoreCase = true) }
 
-        val next = GameViewModel(platform)
+        val next = games.open(platform)
         until { next.resumable != null }
         next.continueGame()
         assertEquals(first.session!!.state.sideToMove, next.session!!.state.sideToMove)
@@ -56,7 +61,7 @@ class GameViewModelTest {
     fun `a move is on disk before the app closes right after it`() = onMain {
         for (round in 1..20) {
             val folder = File(dir, "$round").apply { mkdirs() }
-            val game = GameViewModel(FakePlatform(folder))
+            val game = games.open(FakePlatform(folder))
             game.startGame(GameMode())
             val t = game.session!!.state.present
             game.tap(square("e2", t))
@@ -70,7 +75,7 @@ class GameViewModelTest {
     fun `solved puzzles and the appearance are still there next time`() = onMain {
         val platform = FakePlatform(dir)
         val puzzle = Puzzles.all.first()
-        val first = GameViewModel(platform)
+        val first = games.open(platform)
         first.chooseAppearance(Appearance.DARK)
         first.startPuzzle(puzzle)
         for ((from, to) in puzzle.solution) {
@@ -80,7 +85,7 @@ class GameViewModelTest {
         first.submit()
         until { puzzle.id in first.solvedPuzzles }
 
-        val next = GameViewModel(platform)
+        val next = games.open(platform)
         assertEquals(setOf(puzzle.id), next.solvedPuzzles)
         assertEquals(Appearance.DARK, next.appearance)
     }
@@ -108,7 +113,7 @@ class GameViewModelTest {
             put("server_key", platform.seal("other"))
             put("device_model", "a.litertlm")
         }
-        val found = GameViewModel(platform)
+        val found = games.open(platform)
         assertEquals(setOf("one", "two"), found.solvedPuzzles)
         assertEquals("Tester", found.playerName)
         assertEquals(3, found.tipTurnsLeft)

@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.Density
 import com.andreaserick.multiversechess.FakePlatform
 import com.andreaserick.multiversechess.GameViewModel
+import com.andreaserick.multiversechess.Games
 import com.andreaserick.multiversechess.MadnessChess
 import com.andreaserick.multiversechess.engine.GameMode
 import com.andreaserick.multiversechess.engine.Pos
@@ -34,9 +35,11 @@ import org.junit.jupiter.api.io.TempDir
 class ScreensTest {
     @TempDir
     lateinit var dir: File
+    private val games = Games()
 
     @AfterTest
-    fun light() {
+    fun close() {
+        games.close()
         Palette.dark = false
     }
 
@@ -62,7 +65,7 @@ class ScreensTest {
     private fun drawGame(name: String, relayUrl: String = "", prepare: suspend (GameViewModel) -> Unit) = onMain {
         for ((size, width, height) in listOf(Triple("wide", 1280, 800), Triple("narrow", 480, 800))) {
             for (dark in listOf(false, true)) {
-                val viewModel = GameViewModel(FakePlatform(File(dir, "$size$dark").apply { mkdirs() }, relayUrl))
+                val viewModel = games.open(FakePlatform(File(dir, "$size$dark").apply { mkdirs() }, relayUrl))
                 prepare(viewModel)
                 draw("$name-$size-${if (dark) "dark" else "light"}", width, height) { MadnessChess(viewModel, systemDark = dark, onDark = {}) }
             }
@@ -116,7 +119,7 @@ class ScreensTest {
     /** In Windows' default font they're purple emoji. */
     @Test
     fun `pawns are drawn in ink`() = onMain {
-        val viewModel = GameViewModel(FakePlatform(dir))
+        val viewModel = games.open(FakePlatform(dir))
         viewModel.startGame(GameMode())
         val pixels = draw("pawns", 1280, 800) { MadnessChess(viewModel, systemDark = false, onDark = {}) }.toComposeImageBitmap().toPixelMap()
         // A pawn's body is one flat colour, so the emoji's shades of purple show up as purple pixels in Black's row.
@@ -130,7 +133,7 @@ class ScreensTest {
 
     @Test
     fun `a taken pawn has no emoji in the Inferno`() = onMain {
-        val viewModel = GameViewModel(FakePlatform(dir))
+        val viewModel = games.open(FakePlatform(dir))
         viewModel.startGame(GameMode(inferno = true))
         viewModel.play("e2e4", "d7d5", "e4d5")
         viewModel.enterHell()
