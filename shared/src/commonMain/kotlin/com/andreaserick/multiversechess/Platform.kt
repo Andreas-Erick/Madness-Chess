@@ -24,6 +24,9 @@ interface Platform {
     val deviceModels: DeviceModelRunner?
 }
 
+/** Writes [text] to [file] so that the old text is there until the new one is complete, even if the power goes. */
+internal expect fun replace(file: File, text: String)
+
 /** A small set of settings that stays on the device. */
 interface KeyValues {
     fun getString(key: String): String?

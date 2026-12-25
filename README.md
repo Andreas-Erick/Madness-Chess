@@ -316,7 +316,8 @@ claim a checkmate that isn't one.
   [Ollama](https://ollama.com), serving on your network (in LM Studio: Developer › start the
   server, and turn on *Serve on Local Network*; for Ollama, `OLLAMA_HOST=0.0.0.0`). Enter the
   computer's address, e.g. `http://192.168.1.20:1234`, and pick a model. Android asks once to allow
-  access to your local network.
+  access to your local network. In the PC app, a model on the same computer needs no network settings:
+  the address is `http://localhost:1234` for LM Studio, or `http://localhost:11434` for Ollama.
 * **A model on this phone** (Android only). A download: Gemma 4 E2B (2.6 GB, plays and designs best) or Qwen3
   0.6B (613 MB, quick but weak). It runs offline with Google's LiteRT-LM, and needs a 64-bit phone
   and plenty of free memory.

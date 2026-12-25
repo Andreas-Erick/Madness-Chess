@@ -11,6 +11,8 @@ import androidx.core.content.edit
 import com.andreaserick.multiversechess.ai.DeviceModelRunner
 import com.andreaserick.multiversechess.ai.OnDeviceModels
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -68,6 +70,15 @@ class AndroidPlatform(private val context: Context, override val relayUrl: Strin
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val IV_LENGTH = 12
     }
+}
+
+internal actual fun replace(file: File, text: String) {
+    val temporary = File(file.path + ".tmp")
+    FileOutputStream(temporary).use {
+        it.write(text.toByteArray())
+        it.fd.sync()
+    }
+    if (!temporary.renameTo(file)) throw IOException("Couldn't replace ${file.name}")
 }
 
 private class Preferences(private val prefs: SharedPreferences) : KeyValues {

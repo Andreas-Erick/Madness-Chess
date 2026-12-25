@@ -20,7 +20,7 @@ import okhttp3.WebSocketListener
 import org.json.JSONObject
 import org.junit.jupiter.api.io.TempDir
 
-/** Closing the app in an online game, whose turns are kept by the relay and not on the device. */
+/** Closing or leaving an online game, whose turns are kept by the relay and not on the device. */
 class ClosingOnlineTest {
     @TempDir
     lateinit var dir: File
@@ -73,12 +73,31 @@ class ClosingOnlineTest {
     }
 
     @Test
+    fun `a turn ended just before going back to the menu still reaches the friend`() = onMain {
+        val game = gameWithTurnEnded(answers = true)
+        game.back()
+        withTimeout(8_000) { while (game.online != null) delay(10) }
+        assertEquals(listOf(0), received.map { it.getInt("index") })
+        assertEquals(null, game.session)
+    }
+
+    @Test
+    fun `going back twice doesn't wait for the relay`() = onMain {
+        val game = gameWithTurnEnded(answers = false)
+        game.back()
+        game.back()
+        assertEquals(null, game.online)
+        assertEquals(null, game.session)
+    }
+
+    @Test
     fun `the app closes even if the relay doesn't answer`() = onMain {
         val game = gameWithTurnEnded(answers = false)
         val started = System.nanoTime()
         game.finishSaving()
         assertTrue((System.nanoTime() - started) / 1_000_000 < 8_000)
         // The test itself needn't wait for it again.
+        game.back()
         game.back()
     }
 }

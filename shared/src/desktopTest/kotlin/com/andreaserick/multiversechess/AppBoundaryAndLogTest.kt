@@ -17,6 +17,16 @@ import kotlinx.coroutines.runBlocking
 
 class AppBoundaryAndLogTest {
     @Test
+    fun `a crash report says where it happened, without keys`() {
+        val cause = IllegalStateException("Authorization: Bearer abc123.def")
+        val report = AppLog.crashReport("main", RuntimeException("outer", cause))
+        assertContains(report, "RuntimeException: outer")
+        assertContains(report, "AppBoundaryAndLogTest.kt:")
+        assertContains(report, "Caused by: java.lang.IllegalStateException")
+        assertFalse("abc123" in report)
+    }
+
+    @Test
     fun `Ticket parseCode handles plain codes, hyphenated codes, full URLs, and rejects garbage`() {
         assertEquals("ABCDEFGHJK", Ticket.parseCode("abcde-fghjk"))
         assertEquals("23456789AB", Ticket.parseCode("  https://multiverse-chess.workers.dev/join/23456-789ab/  "))

@@ -1,6 +1,7 @@
 package com.andreaserick.multiversechess
 
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -49,11 +50,13 @@ internal class JsonValues(private val file: File) : KeyValues {
     }
 }
 
-/** Writes [text] to [file] so that the old text is there until the new one is complete. */
-internal fun replace(file: File, text: String) {
+internal actual fun replace(file: File, text: String) {
     file.absoluteFile.parentFile.mkdirs()
     val temporary = File(file.path + ".tmp")
-    temporary.writeText(text)
+    FileOutputStream(temporary).use {
+        it.write(text.toByteArray())
+        it.fd.sync()
+    }
     onceFree { Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE) }
 }
 

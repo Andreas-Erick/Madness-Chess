@@ -2,8 +2,11 @@ package com.andreaserick.multiversechess.desktop
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.input.key.Key
@@ -78,6 +81,8 @@ private fun GameWindow(viewModel: GameViewModel, memory: WindowMemory, onOpen: (
     }
     val placed = remember { Placed(opened) }
     val scope = rememberCoroutineScope()
+    // Windows repeats a key that's held down.
+    var f11Held by remember { mutableStateOf(false) }
     Window(
         onCloseRequest = {
             scope.launch {
@@ -90,12 +95,16 @@ private fun GameWindow(viewModel: GameViewModel, memory: WindowMemory, onOpen: (
         title = "Madness Chess",
         onKeyEvent = { event ->
             when {
-                event.type != KeyEventType.KeyDown -> false
-                event.key == Key.F11 -> {
-                    placed.toggleFullScreen(state)
+                event.key != Key.F11 -> false
+                event.type == KeyEventType.KeyDown -> {
+                    if (!f11Held) placed.toggleFullScreen(state)
+                    f11Held = true
                     true
                 }
-                else -> false
+                else -> {
+                    f11Held = false
+                    true
+                }
             }
         },
     ) {
@@ -116,6 +125,8 @@ private fun GameWindow(viewModel: GameViewModel, memory: WindowMemory, onOpen: (
         LaunchedEffect(state.isMinimized) { viewModel.setAppInForeground(!state.isMinimized) }
         // Windows' own setting, looked at again whenever the player returns to the window.
         val focused = LocalWindowInfo.current.isWindowFocused
+        // Let go of in another window, it isn't heard here.
+        LaunchedEffect(focused) { if (!focused) f11Held = false }
         val systemDark = remember(focused) { currentSystemTheme == SystemTheme.DARK }
         MadnessChess(viewModel, systemDark, onDark = { setTitleBarDark(window.windowHandle, it) })
     }

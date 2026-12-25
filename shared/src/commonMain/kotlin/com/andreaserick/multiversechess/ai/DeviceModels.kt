@@ -57,6 +57,7 @@ object DeviceModels {
      * keeping what was downloaded for next time.
      */
     suspend fun download(model: DeviceModel, dir: File, progress: (Long?) -> Unit): File = withContext(Dispatchers.IO) {
+        dir.mkdirs()
         val target = File(dir, model.file)
         val partial = File(dir, model.file + ".part")
         val needed = model.bytes - partial.length()

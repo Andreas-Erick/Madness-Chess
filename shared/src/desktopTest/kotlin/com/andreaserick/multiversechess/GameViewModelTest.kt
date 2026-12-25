@@ -7,9 +7,13 @@ import com.andreaserick.multiversechess.engine.Puzzles
 import com.andreaserick.multiversechess.engine.SavedGame
 import com.andreaserick.multiversechess.ui.Appearance
 import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +73,42 @@ class GameViewModelTest {
             game.finishSaving()
             assertTrue(SavedGame.load(File(folder, "game.txt").readText())!!.game.state.turnMoves.isNotEmpty())
         }
+    }
+
+    /** What a power cut would leave behind. */
+    @Test
+    fun `at every moment of saving there is a whole game on disk`() = onMain {
+        val game = games.open(FakePlatform(dir))
+        game.startGame(GameMode())
+        game.finishSaving()
+        val file = File(dir, "game.txt").toPath()
+        val t = game.session!!.state.present
+        var broken = 0
+        var reads = 0
+        val stop = AtomicBoolean()
+        val reader = thread {
+            while (!stop.get()) {
+                val text = runCatching { Files.readString(file) }.getOrNull() ?: continue
+                reads++
+                if (runCatching { SavedGame.load(text) }.getOrNull() == null) broken++
+            }
+        }
+        repeat(60) {
+            game.tap(square("e2", t))
+            game.tap(square("e4", t))
+            game.undo()
+            game.finishSaving()
+        }
+        stop.set(true)
+        reader.join()
+        assertTrue(reads > 0)
+        assertEquals(0, broken, "of $reads reads")
+    }
+
+    @Test
+    fun `no folder for AI models until one is downloaded`() = onMain {
+        games.open(FakePlatform(dir)).finishSaving()
+        assertFalse(File(dir, "models").exists())
     }
 
     @Test

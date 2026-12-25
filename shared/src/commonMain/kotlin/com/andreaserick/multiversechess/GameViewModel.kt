@@ -78,6 +78,9 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
 
     private var job: Job? = null
 
+    /** The [job] that ends a turn, whether it still runs or not. */
+    private var endingTurn: Job? = null
+
     /** Where the current game is kept, so it survives the app being closed. */
     private val saveFile = File(platform.filesDir, "game.txt")
 
@@ -207,7 +210,7 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
             }
             generatedPuzzles = generatedPuzzles + puzzle
             val all = generatedPuzzles
-            launch(saving) { runCatching { puzzleFile.writeText(PuzzleCodec.encodeAll(all)) } }
+            launch(saving) { runCatching { replace(puzzleFile, PuzzleCodec.encodeAll(all)) } }
             startPuzzle(puzzle)
         }
     }
@@ -247,9 +250,25 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
 
     /**
      * Leaves the game, back to the puzzle list if it was a puzzle; from the puzzle list, to the
-     * menu. Stops creating or joining an online game.
+     * menu. Stops creating or joining an online game. A turn on its way to a friend gets there
+     * first, unless the player goes back again.
      */
     fun back() {
+        if (turnOnItsWay && !showingAiSettings && leaving?.isActive != true) {
+            leaving = viewModelScope.launch {
+                awaitLastTurn()
+                goBack()
+            }
+        } else {
+            leaving?.cancel()
+            goBack()
+        }
+    }
+
+    /** Going back, once the turn just ended has reached the friend. */
+    private var leaving: Job? = null
+
+    private fun goBack() {
         stopJob()
         if (showingAiSettings) {
             showingAiSettings = false
@@ -276,6 +295,7 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
 
     /** Closes the game; an unfinished one stays on offer in the menu. */
     private fun leaveGame() {
+        leaving?.cancel()
         stopJob()
         val current = session
         if (current != null && current.isResumable) {
@@ -314,6 +334,7 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         val current = session?.takeIf { !sync.sending } ?: return
         if (current.outcome == Outcome.Ongoing && current.state.canSubmit) countTurnEnded()
         runInBackground(current) { session, _ -> session.submit() }
+        endingTurn = job
     }
 
     /** Searches every turn; this can take a while, and Undo or leaving the game cancels it. */
@@ -383,7 +404,7 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         val trials = progress
         viewModelScope.launch(saving) {
             runCatching {
-                if (game.isResumable) saveFile.writeText(SavedGame.encode(game, trials)) else saveFile.delete()
+                if (game.isResumable) replace(saveFile, SavedGame.encode(game, trials)) else saveFile.delete()
             }
         }
     }
@@ -393,12 +414,16 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
      * game's turns are kept by the relay, so one just ended has to get there, unless the connection is down.
      */
     suspend fun finishSaving() {
-        withTimeoutOrNull(LAST_TURN_MILLIS) {
-            // Ending a turn first searches for the friend's replies, and only then sends it.
-            while (online != null && (job?.isActive == true || sync.sending)) delay(20)
-        }
+        awaitLastTurn()
         // Saves run in order, so this is after all that were started before it.
         withContext(saving) {}
+    }
+
+    /** Whether a turn, or another event of an online game, hasn't reached the relay. Ending a turn first searches for the friend's replies, and only then sends it. */
+    private val turnOnItsWay: Boolean get() = online != null && (endingTurn?.isActive == true || sync.sending)
+
+    private suspend fun awaitLastTurn() {
+        withTimeoutOrNull(LAST_TURN_MILLIS) { while (turnOnItsWay) delay(20) }
     }
 
     private fun recordSolved(previous: GameSession?, next: GameSession) {
@@ -725,7 +750,7 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
                 val puzzle = AiGames.designPuzzle(model, generatedPuzzles.size + 1, theme) { designing = it }
                 generatedPuzzles = generatedPuzzles + puzzle
                 val all = generatedPuzzles
-                launch(saving) { runCatching { puzzleFile.writeText(PuzzleCodec.encodeAll(all)) } }
+                launch(saving) { runCatching { replace(puzzleFile, PuzzleCodec.encodeAll(all)) } }
                 designing = null
                 startPuzzle(puzzle)
             } catch (e: AiException) {
@@ -1062,7 +1087,7 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         const val RECONNECT_MIN_MILLIS = 1_000L
         const val RECONNECT_MAX_MILLIS = 15_000L
 
-        /** How long closing the app waits for a turn on its way to the friend. Checking it takes up to three seconds. */
+        /** How long closing the app or the game waits for a turn on its way to the friend. Checking it takes up to three seconds. */
         const val LAST_TURN_MILLIS = 5_000L
 
         const val FORGED_AHEAD = 2

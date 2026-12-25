@@ -99,15 +99,18 @@ object AppLog {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             runCatching {
-                val report = buildString {
-                    appendLine("Unhandled fault on thread ${thread.name} at ${isoNow()}: ${throwable.javaClass.name}: ${redactValue("message", throwable.message.orEmpty())}")
-                    for (entry in breadcrumbs()) appendLine(entry.format())
-                }
-                File(filesDir, "last_crash.log").writeText(report)
+                File(filesDir, "last_crash.log").writeText(crashReport(thread.name, throwable))
                 emit(Level.ERROR, "crash", "uncaught_exception", context = mapOf("thread" to thread.name, "type" to throwable.javaClass.simpleName), cause = throwable)
             }
             previous?.uncaughtException(thread, throwable)
         }
+    }
+
+    internal fun crashReport(thread: String, fault: Throwable): String = buildString {
+        appendLine("Unhandled fault on thread $thread at ${isoNow()}: ${fault.javaClass.name}: ${redactValue("message", fault.message.orEmpty())}")
+        // Line by line, as each is cut to a safe length.
+        for (line in fault.stackTraceToString().lines()) appendLine(redactValue("trace", line))
+        for (entry in breadcrumbs()) appendLine(entry.format())
     }
 
     private fun emit(

@@ -34,7 +34,7 @@ class AiStore(private val platform: Platform) {
     private val prefs = platform.values("ai")
 
     /** Downloaded models; left out of backups (see backup_rules.xml), as they're large and can be downloaded again. */
-    val modelsDir: File get() = File(platform.filesDir, "models").apply { mkdirs() }
+    val modelsDir: File get() = File(platform.filesDir, "models")
 
     fun load(): AiSettings = AiSettings(
         provider = prefs.getString("provider")?.let { runCatching { AiProvider.valueOf(it) }.getOrNull() } ?: AiProvider.OFF,
