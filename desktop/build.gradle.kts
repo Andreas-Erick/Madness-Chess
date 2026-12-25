@@ -63,6 +63,8 @@ compose.desktop {
                 // Without asking for an administrator.
                 perUserInstall = true
                 menu = true
+                // Without one, its folder in the Start menu is called "Unknown".
+                menuGroup = "Madness Chess"
                 shortcut = true
                 // How Windows knows a new version of the same program; never to be changed.
                 upgradeUuid = "6bfb6cd4-9a3a-491d-86f1-6050be446243"
