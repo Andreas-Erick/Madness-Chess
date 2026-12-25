@@ -37,6 +37,6 @@ internal expect fun rememberLocalNetworkAccess(): (action: () -> Unit) -> Unit
 @Composable
 internal expect fun rememberShare(): ((title: String, text: String) -> Unit)?
 
-/** Copies a text to the clipboard. */
+/** Copies a text to the clipboard, and tells whether that worked: on a PC, another program can be using it. */
 @Composable
-internal expect fun rememberCopy(): (text: String) -> Unit
+internal expect fun rememberCopy(): (text: String) -> Boolean

@@ -1,7 +1,7 @@
 package com.andreaserick.multiversechess
 
 import java.io.File
-import java.nio.file.FileSystemException
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import org.json.JSONArray
@@ -15,10 +15,10 @@ internal class JsonValues(private val file: File) : KeyValues {
     private fun load(): JSONObject {
         if (!file.exists()) return JSONObject()
         return try {
-            JSONObject(file.readText())
+            JSONObject(onceFree(file::readText))
         } catch (e: JSONException) {
             AppLog.warn("storage", "settings_damaged", context = mapOf("file" to file.name), cause = e)
-            Files.move(file.toPath(), File(file.path + ".damaged").toPath(), StandardCopyOption.REPLACE_EXISTING)
+            onceFree { Files.move(file.toPath(), File(file.path + ".damaged").toPath(), StandardCopyOption.REPLACE_EXISTING) }
             JSONObject()
         }
     }
@@ -54,15 +54,17 @@ internal fun replace(file: File, text: String) {
     file.absoluteFile.parentFile.mkdirs()
     val temporary = File(file.path + ".tmp")
     temporary.writeText(text)
-    var attempt = 1
-    while (true) {
+    onceFree { Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE) }
+}
+
+/** Runs [action] on a file, trying for a second if another program that has it open, such as a virus scanner, is in the way. */
+private fun <T> onceFree(action: () -> T): T {
+    repeat(19) {
         try {
-            Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            return
-        } catch (e: FileSystemException) {
-            // Another program that has the file open, such as a virus scanner, is in the way.
-            if (attempt++ == 5) throw e
+            return action()
+        } catch (_: IOException) {
             Thread.sleep(50)
         }
     }
+    return action()
 }

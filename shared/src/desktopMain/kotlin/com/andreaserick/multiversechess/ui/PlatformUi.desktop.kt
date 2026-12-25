@@ -18,6 +18,7 @@ import com.sun.jna.ptr.IntByReference
 import com.sun.jna.win32.StdCallLibrary
 import com.sun.jna.win32.W32APIOptions
 import java.awt.Toolkit
+import java.awt.datatransfer.Clipboard
 import java.awt.datatransfer.StringSelection
 
 internal actual val OnComputer: Boolean = true
@@ -64,6 +65,17 @@ internal actual fun rememberLocalNetworkAccess(): (action: () -> Unit) -> Unit =
 internal actual fun rememberShare(): ((title: String, text: String) -> Unit)? = null
 
 @Composable
-internal actual fun rememberCopy(): (text: String) -> Unit = { text ->
-    Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
+internal actual fun rememberCopy(): (text: String) -> Boolean = { Toolkit.getDefaultToolkit().systemClipboard.copy(it) }
+
+/** Windows lets one program at a time use the clipboard, usually for a moment. */
+internal fun Clipboard.copy(text: String): Boolean {
+    repeat(5) {
+        try {
+            setContents(StringSelection(text), null)
+            return true
+        } catch (_: IllegalStateException) {
+            Thread.sleep(20)
+        }
+    }
+    return false
 }

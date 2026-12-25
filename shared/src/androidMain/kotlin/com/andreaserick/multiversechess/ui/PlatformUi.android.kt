@@ -96,7 +96,10 @@ internal actual fun rememberShare(): ((title: String, text: String) -> Unit)? {
 }
 
 @Composable
-internal actual fun rememberCopy(): (text: String) -> Unit {
+internal actual fun rememberCopy(): (text: String) -> Boolean {
     val context = LocalContext.current
-    return { text -> context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Invitation", text)) }
+    return { text ->
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Invitation", text))
+        true
+    }
 }

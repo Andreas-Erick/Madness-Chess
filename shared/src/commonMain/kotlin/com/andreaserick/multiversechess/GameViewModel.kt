@@ -47,6 +47,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class GameViewModel(private val platform: Platform) : ViewModel() {
     /** The current game, or null while a menu is showing. */
@@ -387,8 +388,15 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         }
     }
 
-    /** Waits until everything there is to save is on disk, for closing the app right after a move. */
+    /**
+     * Waits until everything there is to save is on disk, for closing the app right after a move. An online
+     * game's turns are kept by the relay, so one just ended has to get there, unless the connection is down.
+     */
     suspend fun finishSaving() {
+        withTimeoutOrNull(LAST_TURN_MILLIS) {
+            // Ending a turn first searches for the friend's replies, and only then sends it.
+            while (online != null && (job?.isActive == true || sync.sending)) delay(20)
+        }
         // Saves run in order, so this is after all that were started before it.
         withContext(saving) {}
     }
@@ -1053,6 +1061,9 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         const val TIP_TURNS = 6
         const val RECONNECT_MIN_MILLIS = 1_000L
         const val RECONNECT_MAX_MILLIS = 15_000L
+
+        /** How long closing the app waits for a turn on its way to the friend. Checking it takes up to three seconds. */
+        const val LAST_TURN_MILLIS = 5_000L
 
         const val FORGED_AHEAD = 2
 

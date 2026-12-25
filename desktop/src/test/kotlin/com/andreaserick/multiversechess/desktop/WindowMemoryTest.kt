@@ -51,7 +51,7 @@ class WindowMemoryTest {
         assertEquals(Rectangle(0, 0, 1366, 728), reopened(Rectangle(100, 50, 1800, 1000), Rectangle(0, 0, 1366, 728)))
     }
 
-    
+    @Test
     fun `the first time on a small screen, it fills it`() {
         assertEquals(Rectangle(0, 0, 1024, 728), memory().load(listOf(Rectangle(0, 0, 1024, 728))).bounds)
     }

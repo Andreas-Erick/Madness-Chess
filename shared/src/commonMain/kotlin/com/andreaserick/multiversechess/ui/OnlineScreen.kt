@@ -94,9 +94,10 @@ fun LobbyScreen(status: OnlineStatus, onBack: () -> Unit, modifier: Modifier = M
             PrimaryButton(onClick = { share("Invite a friend", "Play Madness Chess with me: ${status.link}") }, modifier = Modifier.fillMaxWidth()) { Text("Share link") }
         }
         val copyLink = {
-            copy(status.link)
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            copied = true
+            if (copy(status.link)) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                copied = true
+            }
         }
         // Announced when it changes to "Copied", for those who can't see it.
         val announced = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }

@@ -1,10 +1,15 @@
 package com.andreaserick.multiversechess
 
 import java.io.File
+import java.nio.channels.FileChannel
+import java.nio.file.StandardOpenOption
+import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import org.junit.jupiter.api.condition.EnabledOnOs
+import org.junit.jupiter.api.condition.OS
 import org.junit.jupiter.api.io.TempDir
 
 class JsonValuesTest {
@@ -39,6 +44,17 @@ class JsonValuesTest {
         assertEquals(true, values.getBoolean("text", true))
         assertEquals(emptySet(), values.getStringSet("text"))
         assertNull(values.getString("number"))
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    fun `settings another program is reading are waited for, not lost`() {
+        JsonValues(file).edit { put("name", "Tester") }
+        val scanner = FileChannel.open(file.toPath(), StandardOpenOption.READ, StandardOpenOption.WRITE)
+        scanner.lock()
+        val letsGo = thread { Thread.sleep(300); scanner.close() }
+        assertEquals("Tester", JsonValues(file).getString("name"))
+        letsGo.join()
     }
 
     @Test
