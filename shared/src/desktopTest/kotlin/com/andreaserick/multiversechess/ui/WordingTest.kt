@@ -26,6 +26,19 @@ class WordingTest {
     }
 
     @Test
+    fun `forgetting an online game says what becomes of it`() {
+        val menu = "You won't be able to come back to it, and Maria won't be told. To end it properly, continue the game and resign from ⋮ instead."
+        assertEquals(menu, forgetOnlineText("Maria", replaced = false))
+        assertEquals(
+            "Only one online game is kept at a time. " + menu.replace("continue the game", "continue it from the menu"),
+            forgetOnlineText("Maria", replaced = true),
+        )
+        val unjoined = "Nobody has joined it yet. You won't be able to come back to it, so don't send its link."
+        assertEquals(unjoined, forgetOnlineText(null, replaced = false))
+        assertEquals("Only one online game is kept at a time. $unjoined", forgetOnlineText(null, replaced = true))
+    }
+
+    @Test
     fun `every level of madness has a name of its own`() {
         assertEquals(listOf("Strange", "Unhinged", "Raving mad", "Possessed"), (1..GameMode.MAX_MADNESS).map(::madnessName))
     }

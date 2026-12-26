@@ -47,6 +47,11 @@ export function validSettings(body) {
   return { variant, limit, side, name, inferno, quantum, possession };
 }
 
+/** What a game is played by, for its players and whoever is invited; rules from after a game was made are off in it. */
+export function rules(meta) {
+  return { variant: meta.variant, limit: meta.limit, inferno: meta.inferno === true, quantum: meta.quantum === true, possession: meta.possession === true };
+}
+
 /**
  * A random 64-bit number as 16 hexadecimal digits, which decides what a turn's measurements find
  * in a game with the Quantum rule. Made once the turn is in, so no player can know or choose it.
@@ -72,6 +77,11 @@ export function validName(name) {
     return null;
   }
   return trimmed;
+}
+
+/** [key], which a seat is taken with, if it's 16 to 64 letters, digits or hyphens; otherwise null, as if there were none. */
+export function validKey(key) {
+  return typeof key === "string" && /^[A-Za-z0-9-]{16,64}$/.test(key) ? key : null;
 }
 
 /** Validates an incoming client WebSocket event payload; returns {index, event} or null. */

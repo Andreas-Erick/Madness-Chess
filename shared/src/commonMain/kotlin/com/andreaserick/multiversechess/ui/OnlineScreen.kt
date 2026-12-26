@@ -21,10 +21,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -113,9 +115,30 @@ fun LobbyScreen(status: OnlineStatus, onBack: () -> Unit, modifier: Modifier = M
 
 /** An invitation opened: who invites this player, to what, and their name to join with. */
 @Composable
-fun InvitationScreen(invitation: Invitation, playerName: String, onJoin: (String) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun InvitationScreen(
+    invitation: Invitation,
+    playerName: String,
+    /** Another online game, which joining this one replaces. */
+    resumableOnline: Ticket?,
+    onJoin: (String) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var name by rememberSaveable { mutableStateOf(playerName) }
     val valid = Ticket.parseName(name)
+    var confirmForget by remember { mutableStateOf(false) }
+    val join = { if (resumableOnline != null) confirmForget = true else valid?.let(onJoin) }
+    if (confirmForget && resumableOnline != null) {
+        ForgetOnlineDialog(
+            resumableOnline,
+            replaced = true,
+            onForget = {
+                confirmForget = false
+                valid?.let(onJoin)
+            },
+            onKeep = { confirmForget = false },
+        )
+    }
     OnlinePage(onBack, modifier) {
         Text("${invitation.hostName} invites you to play", style = MaterialTheme.typography.titleLarge)
         val limit = invitation.timelineLimit?.let { "up to $it timelines each" } ?: "unlimited timelines"
@@ -124,8 +147,32 @@ fun InvitationScreen(invitation: Invitation, playerName: String, onJoin: (String
             style = MaterialTheme.typography.bodyMedium,
             color = Palette.inkSoft,
         )
-        NameField(name, onChange = { name = it }, onDone = { valid?.let(onJoin) })
-        PrimaryButton(onClick = { valid?.let(onJoin) }, enabled = valid != null, modifier = Modifier.fillMaxWidth()) { Text("Join the game") }
+        NameField(name, onChange = { name = it }, onDone = { if (valid != null) join() })
+        PrimaryButton(onClick = { join() }, enabled = valid != null, modifier = Modifier.fillMaxWidth()) { Text("Join the game") }
+    }
+}
+
+/** Asks before the online game [game] is forgotten: thrown away from the menu, or [replaced] by another one. */
+@Composable
+internal fun ForgetOnlineDialog(game: Ticket, replaced: Boolean, onForget: () -> Unit, onKeep: () -> Unit) {
+    AlertDialog(
+        modifier = MenuDialogWidth,
+        onDismissRequest = onKeep,
+        confirmButton = { DestructiveTextButton("Forget it", onForget) },
+        dismissButton = { TextButton(onClick = onKeep) { Text("Keep it") } },
+        title = { Text(if (replaced) "Forget your other online game?" else "Forget this online game?") },
+        text = { Text(forgetOnlineText(game.opponentName, replaced)) },
+    )
+}
+
+/** What forgetting an online game means, with [friend] if they've joined it. */
+internal fun forgetOnlineText(friend: String?, replaced: Boolean): String {
+    val why = if (replaced) "Only one online game is kept at a time. " else ""
+    return why + if (friend == null) {
+        "Nobody has joined it yet. You won't be able to come back to it, so don't send its link."
+    } else {
+        "You won't be able to come back to it, and $friend won't be told. To end it properly, " +
+            "continue ${if (replaced) "it from the menu" else "the game"} and resign from ⋮ instead."
     }
 }
 

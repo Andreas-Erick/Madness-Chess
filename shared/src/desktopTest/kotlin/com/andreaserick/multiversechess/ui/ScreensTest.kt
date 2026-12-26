@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.IntSize
 import com.andreaserick.multiversechess.FakePlatform
 import com.andreaserick.multiversechess.GameViewModel
 import com.andreaserick.multiversechess.Games
+import com.andreaserick.multiversechess.InvitingRelay
 import com.andreaserick.multiversechess.MadnessChess
 import com.andreaserick.multiversechess.engine.GameMode
 import com.andreaserick.multiversechess.engine.GameSession
@@ -40,12 +41,14 @@ import java.io.File
 import kotlin.math.abs
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.jetbrains.skia.IRect
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.Surface as SkiaSurface
@@ -163,6 +166,75 @@ class ScreensTest {
         val ticket = Ticket("ABCDEFGHJK", "token", Side.WHITE, Variant.STANDARD, timelineLimit = 4)
         draw("lobby", 1280, 800) {
             MultiverseChessTheme { Surface { LobbyScreen(OnlineStatus(ticket, "https://relay.invalid/join/ABCDEFGHJK"), onBack = {}) } }
+        }
+    }
+
+    /** A game with Maria is saved, or nobody has joined it yet, and the player gives their name as Bo. */
+    private fun bo(relay: InvitingRelay, folder: String, savedGame: Boolean = true, friend: String? = "Maria"): GameViewModel {
+        val platform = FakePlatform(File(dir, folder).apply { mkdirs() }, relay.url)
+        platform.values("progress").edit { put("player_name", "Bo") }
+        val saved = Ticket("23456789AB", "t", Side.WHITE, Variant.STANDARD, timelineLimit = 4, opponentName = friend)
+        if (savedGame) platform.values("online").edit { put("game", saved.encode()) }
+        return games.open(platform)
+    }
+
+    /** Presses [presses] on the screens of [viewModel], in both sizes and appearances. */
+    private suspend fun drawAll(name: String, viewModel: GameViewModel, vararg presses: String) {
+        for ((size, width, height) in listOf(Triple("wide", 1280, 800), Triple("narrow", 480, 800))) {
+            for (dark in listOf(false, true)) {
+                draw("$name-$size-${if (dark) "dark" else "light"}", width, height, presses.toList()) { MadnessChess(viewModel, systemDark = dark, onDark = {}) }
+            }
+        }
+    }
+
+    private suspend fun until(condition: () -> Boolean) = withTimeout(10_000) { while (!condition()) delay(10) }
+
+    /** Only one online game is kept, and the one before it was forgotten without a word. */
+    @Test
+    fun `joining a game with another one saved asks first`() = onMain {
+        InvitingRelay().use { relay ->
+            val viewModel = bo(relay, "join")
+            viewModel.joinFriend("ABCDEFGHJK")
+            until { viewModel.invitation != null }
+            drawAll("join-forget", viewModel, "Join the game")
+            drawAll("join-keep", viewModel, "Join the game", "Keep it")
+            assertEquals(emptyList(), relay.posts)
+            assertEquals("ABCDEFGHJK", viewModel.invitation?.code)
+            assertEquals("23456789AB", viewModel.resumableOnline?.code)
+
+            draw("join-forgotten", 480, 800, listOf("Join the game", "Forget it")) { MadnessChess(viewModel, systemDark = false, onDark = {}) }
+            until { viewModel.online?.connected == true }
+            assertEquals("ABCDEFGHJK", viewModel.resumableOnline?.code)
+        }
+    }
+
+    @Test
+    fun `inviting a friend with another game saved asks first`() = onMain {
+        InvitingRelay().use { relay ->
+            val viewModel = bo(relay, "invite", friend = null)
+            drawAll("invite-forget", viewModel, "Multiplayer", "Invite a friend", "I play White")
+            drawAll("invite-keep", viewModel, "Multiplayer", "Invite a friend", "I play White", "Keep it")
+            assertEquals(emptyList(), relay.posts)
+            assertEquals("23456789AB", viewModel.resumableOnline?.code)
+
+            draw("invite-forgotten", 480, 800, listOf("Multiplayer", "Invite a friend", "I play White", "Forget it")) { MadnessChess(viewModel, systemDark = false, onDark = {}) }
+            until { viewModel.online?.connected == true }
+            assertEquals("KJHGFEDCBA", viewModel.resumableOnline?.code)
+        }
+    }
+
+    @Test
+    fun `with no other game saved, joining and inviting go straight on`() = onMain {
+        InvitingRelay().use { relay ->
+            val joining = bo(relay, "join-first", savedGame = false)
+            joining.joinFriend("ABCDEFGHJK")
+            until { joining.invitation != null }
+            draw("join-first", 480, 800, listOf("Join the game")) { MadnessChess(joining, systemDark = false, onDark = {}) }
+            until { joining.online?.connected == true }
+
+            val inviting = bo(relay, "invite-first", savedGame = false)
+            draw("invite-first", 480, 800, listOf("Multiplayer", "Invite a friend", "I play White")) { MadnessChess(inviting, systemDark = false, onDark = {}) }
+            until { inviting.online?.connected == true }
         }
     }
 

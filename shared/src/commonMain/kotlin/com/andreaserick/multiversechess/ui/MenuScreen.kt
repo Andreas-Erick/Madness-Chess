@@ -351,28 +351,14 @@ fun MenuScreen(
         )
     }
     if (confirmDiscardOnline && resumableOnline != null) {
-        val friend = resumableOnline.opponentName
-        AlertDialog(
-            modifier = MenuDialogWidth,
-            onDismissRequest = { confirmDiscardOnline = false },
-            confirmButton = {
-                DestructiveTextButton("Forget it") {
-                    confirmDiscardOnline = false
-                    onDiscardOnline()
-                }
+        ForgetOnlineDialog(
+            resumableOnline,
+            replaced = false,
+            onForget = {
+                confirmDiscardOnline = false
+                onDiscardOnline()
             },
-            dismissButton = { TextButton(onClick = { confirmDiscardOnline = false }) { Text("Keep it") } },
-            title = { Text("Forget this online game?") },
-            text = {
-                Text(
-                    if (friend == null) {
-                        "Nobody has joined it yet. You won't be able to come back to it, so don't send its link."
-                    } else {
-                        "You won't be able to come back to it, and $friend won't be told. To end it properly, " +
-                            "continue the game and resign from ⋮ instead."
-                    },
-                )
-            },
+            onKeep = { confirmDiscardOnline = false },
         )
     }
     if (showAppearance) {
@@ -400,6 +386,7 @@ fun MenuScreen(
             timelineLimit = timelineLimit,
             modes = modes,
             playerName = playerName,
+            resumableOnline = resumableOnline,
             onInvite = { side, name ->
                 showInvite = false
                 onInvite(variant, timelineLimit, side, name, modes)
@@ -442,7 +429,7 @@ fun MenuScreen(
  * The menu's dialogs are no wider than its card: on a tablet they'd otherwise stretch to 560 dp,
  * with lines too long to read comfortably. Phones are narrower than this anyway.
  */
-private val MenuDialogWidth = Modifier.widthIn(max = 440.dp)
+internal val MenuDialogWidth = Modifier.widthIn(max = 440.dp)
 
 /** A game on offer to continue, with a button to throw it away. */
 @Composable
@@ -558,11 +545,21 @@ private fun InviteDialog(
     timelineLimit: Int?,
     modes: Set<Mode>,
     playerName: String,
+    /** Another online game, which the new one replaces. */
+    resumableOnline: Ticket?,
     onInvite: (Side, String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf(playerName) }
     val valid = Ticket.parseName(name)
+    // The side chosen, until the player has agreed to forget the other game.
+    var chosen by remember { mutableStateOf<Side?>(null) }
+    val invite = { side: Side -> if (resumableOnline != null) chosen = side else valid?.let { onInvite(side, it) } }
+    val side = chosen
+    if (side != null && resumableOnline != null) {
+        ForgetOnlineDialog(resumableOnline, replaced = true, onForget = { valid?.let { onInvite(side, it) } }, onKeep = { chosen = null })
+        return
+    }
     val rules = namesInSentence(modes)
     AlertDialog(
         modifier = MenuDialogWidth,
@@ -578,10 +575,10 @@ private fun InviteDialog(
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 NameField(name, onChange = { name = it })
-                PrimaryButton(onClick = { valid?.let { onInvite(Side.WHITE, it) } }, enabled = valid != null, modifier = Modifier.fillMaxWidth()) {
+                PrimaryButton(onClick = { invite(Side.WHITE) }, enabled = valid != null, modifier = Modifier.fillMaxWidth()) {
                     Text("I play White")
                 }
-                SecondaryButton(onClick = { valid?.let { onInvite(Side.BLACK, it) } }, enabled = valid != null, modifier = Modifier.fillMaxWidth()) {
+                SecondaryButton(onClick = { invite(Side.BLACK) }, enabled = valid != null, modifier = Modifier.fillMaxWidth()) {
                     Text("I play Black")
                 }
             }

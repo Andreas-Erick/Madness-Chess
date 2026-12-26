@@ -226,9 +226,9 @@ class RelayClient(private val baseUrl: String) {
         }
     }
 
-    /** Takes the free seat in the game [code], as [name]. */
-    suspend fun join(code: String, name: String): Ticket =
-        ticket(request("/api/rooms/$code/join", JSONObject().put("name", name).toString()))
+    /** Takes the free seat in the game [code], as [name]; again with the same [key] it's the same seat (see [JoinKeys]). */
+    suspend fun join(code: String, name: String, key: String): Ticket =
+        ticket(request("/api/rooms/$code/join", JSONObject().put("name", name).put("key", key).toString()))
 
     /**
      * Connects to [ticket]'s game. The flow delivers the relay's messages, starting with
@@ -289,7 +289,11 @@ class RelayClient(private val baseUrl: String) {
 
     /**
      * POSTs [body] to [path], or GETs it without one. Safe GET requests auto-retry transient
-     * failures with exponential backoff + jitter (honoring Retry-After); POSTs are never retried.
+     * failures with exponential backoff + jitter (honoring Retry-After); POSTs aren't. But OkHttp
+     * sends one again by itself if it went out on a connection that then turned out to be gone, so
+     * the relay may get it twice. Joining twice gives the same seat, by its key. Creating twice makes
+     * two games: this player gets the second, and the first, whose code nobody was told, is
+     * forgotten after a month.
      */
     private suspend fun request(path: String, body: String?): JSONObject = withContext(Dispatchers.IO) {
         val maxAttempts = if (body == null) 3 else 1

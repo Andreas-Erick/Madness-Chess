@@ -32,6 +32,7 @@ import com.andreaserick.multiversechess.engine.Variant
 import com.andreaserick.multiversechess.engine.WaitingSoul
 import com.andreaserick.multiversechess.online.Connecting
 import com.andreaserick.multiversechess.online.Invitation
+import com.andreaserick.multiversechess.online.JoinKeys
 import com.andreaserick.multiversechess.online.OnlineStatus
 import com.andreaserick.multiversechess.online.RelayClient
 import com.andreaserick.multiversechess.online.RelayConnection
@@ -799,8 +800,10 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
 
     private val relay = RelayClient(platform.relayUrl)
 
-    /** The seat in an unfinished online game. Kept apart from progress, so backups leave it out (see backup_rules.xml). */
+    /** The seat in an unfinished online game, and the keys to join with. Kept apart from progress, so backups leave it out (see backup_rules.xml). */
     private val onlinePrefs = platform.values("online")
+
+    private val joinKeys = JoinKeys(onlinePrefs)
 
     /** Whether this build knows a relay to play online through. */
     val canPlayOnline: Boolean get() = relay.isConfigured
@@ -848,7 +851,8 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
     /**
      * Looks up the game [code], from an invitation link or typed in, to show who invites this
      * player before they give their name ([acceptInvitation]). A game this player is already in
-     * just opens.
+     * just opens. One that's full may be so because the relay gave this player the seat and they
+     * never heard of it, so with a key kept for it they can still ask.
      */
     fun joinFriend(code: String) {
         val wanted = Ticket.parseCode(code) ?: return
@@ -860,8 +864,8 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
             return startOnline(saved)
         }
         openOnline("Looking up game ${Ticket.displayCode(wanted)}…") {
-            val found = relay.invitation(wanted)
-            if (found.full) throw RelayException("Full", 409)
+            val found = askAbout(wanted) { relay.invitation(wanted) }
+            if (found.full && wanted !in joinKeys) throw RelayException("Full", 409)
             invitation = found
         }
     }
@@ -871,7 +875,19 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         val accepted = invitation ?: return
         invitation = null
         rememberName(name)
-        openOnline("Joining ${accepted.hostName}'s game…") { startOnline(relay.join(accepted.code, name)) }
+        openOnline("Joining ${accepted.hostName}'s game…") {
+            startOnline(askAbout(accepted.code) { relay.join(accepted.code, name, joinKeys.of(accepted.code)) })
+            // Only now that the ticket is stored.
+            joinKeys.drop(accepted.code)
+        }
+    }
+
+    /** Runs [request] about the game [code]. If the game is gone or someone else has the seat, the key kept to join it is of no more use. */
+    private suspend fun <T> askAbout(code: String, request: suspend () -> T): T = try {
+        request()
+    } catch (e: RelayException) {
+        if (e.status == 404 || e.status == 409) joinKeys.drop(code)
+        throw e
     }
 
     private fun rememberName(name: String) {

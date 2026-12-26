@@ -686,8 +686,8 @@ on your computer for debug builds, see [relay/README.md](relay/README.md).
 * An AI opponent only chooses among up to ten turns the engine likes; a small model on a phone
   chooses close to randomly among them, and takes a while to answer.
 * Online, there's no notification when your friend moves while the app is closed: their turn
-  shows when you open it. The menu remembers one online game to continue, so joining another
-  replaces it.
+  shows when you open it. The menu remembers one online game to continue, so starting or
+  joining another replaces it, once you've agreed.
 * Pieces are drawn with the Unicode chess symbols from the system font.
 
 ## License

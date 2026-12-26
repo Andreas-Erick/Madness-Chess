@@ -22,7 +22,9 @@ The free Workers plan is plenty for this.
 * **Names.** Each player gives a name for the game, 1 to 20 characters without control
   characters, kept with the game and deleted along with it. The invitation page escapes it.
 * **Seats.** A game's 10-character code is the secret that takes the free seat, so only send the
-  link to the friend you mean to play: whoever opens it first gets the seat. Each player then
+  link to the friend you mean to play: whoever opens it first gets the seat. The friend's app joins
+  with a random key of its own, kept with the game: if the answer gets lost on its way, asking again
+  with that key gives the same seat, and nobody else learns it. Each player then
   connects with their own token, sent in an `Authorization` header (not in the address, which can
   end up in logs).
 * **Abuse.** Creating and joining games are limited to 10 a minute per IP address, connecting to

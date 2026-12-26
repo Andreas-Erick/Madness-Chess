@@ -347,7 +347,14 @@ private fun Screen(screen: Screen, viewModel: GameViewModel, modifier: Modifier)
         Screen.INVITATION -> {
             val invitation = viewModel.invitation ?: return
             BackHandler { viewModel.back() }
-            InvitationScreen(invitation, viewModel.playerName, onJoin = viewModel::acceptInvitation, onBack = viewModel::back, modifier = modifier)
+            InvitationScreen(
+                invitation,
+                viewModel.playerName,
+                resumableOnline = viewModel.resumableOnline,
+                onJoin = viewModel::acceptInvitation,
+                onBack = viewModel::back,
+                modifier = modifier,
+            )
         }
         Screen.CONNECTING -> {
             val connecting = viewModel.connecting ?: return

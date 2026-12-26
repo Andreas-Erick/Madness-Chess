@@ -23,6 +23,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -229,6 +230,109 @@ class OnlineTicketTest {
             assertEquals(played.game.log, game.session?.log)
             assertNull(game.online?.problem)
             assertEquals("ABCDEFGHJK", game.resumableOnline?.code)
+        }
+    }
+
+    /** Opens the invitation to [code] and joins as Bo, once it's there. */
+    private suspend fun GameViewModel.acceptInvitationTo(code: String) {
+        joinFriend(code)
+        until { invitation != null }
+        acceptInvitation("Bo")
+        until { connecting?.error != null || online?.connected == true }
+    }
+
+    /** What this device keeps for online games, as text. */
+    private fun FakePlatform.keptOnline() = stored["online"].orEmpty().toString()
+
+    /** It took the friend's seat for good: the relay had given it out, and told everyone after that the game was full. */
+    @Test
+    fun `a seat whose answer was lost is still there after the app is opened again`() = onMain {
+        InvitingRelay().use { relay ->
+            // However often the connection itself asks again.
+            relay.answersToLose = 100
+            val platform = FakePlatform(dir, relay.url)
+            val game = games.open(platform)
+            game.acceptInvitationTo("ABCDEFGHJK")
+            assertEquals("Couldn't reach the server. Check your internet connection.", game.connecting?.error)
+            assertNull(game.resumableOnline)
+
+            relay.answersToLose = 0
+            val reopened = games.open(platform)
+            reopened.acceptInvitationTo("ABCDEFGHJK")
+            assertNull(reopened.connecting?.error)
+            assertEquals("guest", reopened.resumableOnline?.token)
+            assertEquals(Side.BLACK, reopened.online?.ticket?.side)
+
+            val key = relay.posts.map { it.second.getString("key") }.distinct().single()
+            assertTrue(Regex("[A-Za-z0-9-]{16,64}").matches(key), key)
+            assertFalse(key in platform.keptOnline(), "kept after the seat was taken")
+            assertFalse(key in assertNotNull(reopened.online).link)
+        }
+    }
+
+    /** OkHttp does so by itself when a connection it had open turns out to be gone. */
+    @Test
+    fun `a join the connection sends twice gets the seat`() = onMain {
+        InvitingRelay().use { relay ->
+            relay.answersToLose = 1
+            val game = games.open(FakePlatform(dir, relay.url))
+            game.acceptInvitationTo("ABCDEFGHJK")
+            assertEquals(2, relay.posts.size)
+            assertNull(game.connecting?.error)
+            assertEquals("guest", game.resumableOnline?.token)
+        }
+    }
+
+    @Test
+    fun `trying again after a lost answer gets the seat`() = onMain {
+        InvitingRelay().use { relay ->
+            relay.answersToLose = 100
+            val game = games.open(FakePlatform(dir, relay.url))
+            game.acceptInvitationTo("ABCDEFGHJK")
+            relay.answersToLose = 0
+            game.retryConnecting()
+            until { game.online?.connected == true }
+            assertEquals(1, relay.posts.map { it.second.getString("key") }.distinct().size)
+        }
+    }
+
+    @Test
+    fun `a game someone else joined first is full, and its key is dropped`() = onMain {
+        InvitingRelay().use { relay ->
+            val platform = FakePlatform(dir, relay.url)
+            val game = games.open(platform)
+            game.joinFriend("ABCDEFGHJK")
+            until { game.invitation != null }
+            relay.fill("ABCDEFGHJK")
+            game.acceptInvitation("Bo")
+            until { game.connecting?.error != null }
+            assertEquals("This game already has two players.", game.connecting?.error)
+            assertFalse(relay.posts.single().second.getString("key") in platform.keptOnline())
+
+            // From now on that's clear without joining.
+            game.back()
+            game.joinFriend("ABCDEFGHJK")
+            until { game.connecting?.error != null }
+            assertEquals("This game already has two players.", game.connecting?.error)
+            assertEquals(1, relay.posts.size)
+        }
+    }
+
+    @Test
+    fun `keys for games never joined don't pile up`() = onMain {
+        InvitingRelay().use { relay ->
+            relay.answersToLose = 1_000
+            val platform = FakePlatform(dir, relay.url)
+            val game = games.open(platform)
+            val codes = "ABCDEFGHJKMN".map { "ABCDEFGHJ$it" }
+            for (code in codes) {
+                game.acceptInvitationTo(code)
+                game.back()
+            }
+            val keys = relay.posts.map { it.first to it.second.getString("key") }.distinct()
+            assertEquals(codes.size, keys.map { it.second }.distinct().size)
+            // The last ones asked for are the ones still wanted.
+            assertEquals(codes.takeLast(8).map { "/api/rooms/$it/join" }, keys.filter { it.second in platform.keptOnline() }.map { it.first })
         }
     }
 

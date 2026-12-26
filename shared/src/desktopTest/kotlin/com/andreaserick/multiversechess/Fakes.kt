@@ -5,6 +5,7 @@ import com.andreaserick.multiversechess.ai.ChatMessage
 import com.andreaserick.multiversechess.ai.DeviceModelRunner
 import com.andreaserick.multiversechess.ai.LanguageModel
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -12,6 +13,15 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONObject
 
 /** A device that keeps its files in [filesDir] and everything else in memory. */
 internal class FakePlatform(
@@ -60,6 +70,63 @@ internal fun GameViewModel.jobOf(start: GameViewModel.() -> Unit): Job {
     val before = jobs.toSet()
     start()
     return jobs.single { it !in before }
+}
+
+/** A relay where Ada invites a friend to play Black in any game asked for; it gives out the seat as relay/src/index.js does. */
+internal class InvitingRelay : AutoCloseable {
+    private val server = MockWebServer()
+
+    /** Every request to create or join a game: its path and what was sent. */
+    val posts = CopyOnWriteArrayList<Pair<String, JSONObject>>()
+
+    /** The keys of the seats taken, by the path they were taken at; empty for a join without one. */
+    private val seats = HashMap<String, String>()
+
+    /** How many more joins go unanswered, as when the connection drops once the relay has given out the seat. */
+    @Volatile
+    var answersToLose = 0
+    val url: String
+
+    init {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = answer(request)
+        }
+        server.start()
+        url = server.url("/").toString().trimEnd('/')
+    }
+
+    /** Someone else takes the seat in the game [code]. */
+    fun fill(code: String) = synchronized(seats) { seats["/api/rooms/$code/join"] = "someone else's key" }
+
+    private fun answer(request: RecordedRequest): MockResponse = synchronized(seats) {
+        val path = request.url.encodedPath
+        val rules = """"side":"WHITE","variant":"STANDARD","limit":2"""
+        when {
+            request.method == "POST" -> {
+                val body = JSONObject(request.body?.utf8().orEmpty())
+                posts += path to body
+                if (!path.endsWith("/join")) return MockResponse(body = """{"code":"KJHGFEDCBA","token":"host",$rules}""")
+                val key = body.optString("key")
+                val taken = seats.getOrPut(path) { key }
+                when {
+                    answersToLose > 0 -> {
+                        answersToLose--
+                        MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build()
+                    }
+                    taken != key || (key.isEmpty() && posts.count { it.first == path } > 1) -> MockResponse(code = 409, body = """{"error":"Full"}""")
+                    else -> MockResponse(body = """{"code":"${path.split('/')[3]}","token":"guest","side":"BLACK","variant":"STANDARD","limit":2}""")
+                }
+            }
+            path.endsWith("/socket") -> MockResponse.Builder().webSocketUpgrade(object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    webSocket.send("""{"type":"hello","events":[],"joined":true,"opponent":true,"names":{"WHITE":"Ada","BLACK":"Bo"}}""")
+                }
+            }).build()
+            else -> MockResponse(body = """{"hostName":"Ada",$rules,"full":${"$path/join" in seats}}""")
+        }
+    }
+
+    override fun close() = server.close()
 }
 
 /** The puzzle "Crossing over", as a model would write it. */

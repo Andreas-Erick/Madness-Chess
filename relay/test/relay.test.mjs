@@ -11,8 +11,10 @@ import {
   randomCode,
   randomRoll,
   readBoundedJson,
+  rules,
   validCode,
   validEventMessage,
+  validKey,
   validName,
   validSettings,
 } from "../src/protocol.js";
@@ -82,6 +84,19 @@ test("validSettings enforces strict schema and resists prototype/type confusion"
   ]) {
     assert.equal(validSettings(bad), null);
   }
+});
+
+test("validKey takes 16 to 64 letters, digits or hyphens", () => {
+  for (const key of ["a".repeat(16), "Z9-".repeat(21) + "x", "123e4567-e89b-42d3-a456-426614174000"]) assert.equal(validKey(key), key);
+  for (const bad of [undefined, null, 1234567890123456, ["a".repeat(16)], {}, "", "a".repeat(15), "a".repeat(65), "a".repeat(16) + "\n", "é".repeat(16), "with spaces in it"]) {
+    assert.equal(validKey(bad), null, JSON.stringify(bad));
+  }
+});
+
+test("a room stored before a rule was added is without it", () => {
+  const stored = { variant: "STANDARD", limit: 4, side: "WHITE", hostName: "Ada", guestName: null, hostToken: "t", guestToken: null, count: 0 };
+  assert.deepEqual(rules(stored), { variant: "STANDARD", limit: 4, inferno: false, quantum: false, possession: false });
+  for (const rule of ["inferno", "quantum", "possession"]) assert.equal(rules({ ...stored, [rule]: true })[rule], true);
 });
 
 test("randomRoll is 16 hexadecimal digits, different each time", () => {
