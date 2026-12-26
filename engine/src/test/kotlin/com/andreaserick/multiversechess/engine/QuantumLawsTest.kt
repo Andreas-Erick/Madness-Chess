@@ -19,7 +19,7 @@ class QuantumLawsTest {
     private fun position(vararg rows: String, halves: Map<String, Piece> = emptyMap()): GameState {
         val board = Board.parse(*rows).with(halves.map { (square, piece) -> Square.parse(square) to piece })
         assertTrue(Quantum.isConsistent(board))
-        return GameState(mapOf(0 to Timeline(0, 0, listOf(board))), Side.WHITE, timelineLimit = 0, quantum = true)
+        return GameState(mapOf(0 to Timeline(0, 0, listOf(board))), Side.WHITE, timelineLimit = 0, modes = setOf(Mode.QUANTUM))
     }
 
     private fun everySplit(state: GameState): List<Move> = state.playableTimelines().flatMap { timeline ->
@@ -52,7 +52,7 @@ class QuantumLawsTest {
         var measured = 0
         for (variant in Variant.entries) for (game in 0 until 30) {
             val random = Random(variant.ordinal * 100 + game)
-            var state = GameState.initial(variant, timelineLimit = 1 + game % 3, quantum = true)
+            var state = GameState.initial(variant, timelineLimit = 1 + game % 3, modes = setOf(Mode.QUANTUM))
             for (turn in 0 until 20) {
                 val inCheck = state.isInCheck(state.sideToMove)
                 for (move in state.allMoves().shuffled(random).take(60)) {
@@ -86,7 +86,7 @@ class QuantumLawsTest {
                 List(4) { next(listOf(PieceType.QUEEN, PieceType.ROOK, PieceType.ROOK, PieceType.BISHOP).random(random), Side.BLACK) } +
                 next(PieceType.KING, Side.BLACK)
             val board = Board.parse(*Array(8) { "........" }).with(pieces)
-            val start = GameState(mapOf(0 to Timeline(0, 0, listOf(board))), Side.WHITE, timelineLimit = 0, quantum = true)
+            val start = GameState(mapOf(0 to Timeline(0, 0, listOf(board))), Side.WHITE, timelineLimit = 0, modes = setOf(Mode.QUANTUM))
             val whole = start.allMoves().any { !start.apply(it).isInCheck(Side.WHITE) }
             if (whole) return@repeat
             val split = everySplit(start).any { !start.apply(it).isInCheck(Side.WHITE) }
@@ -104,7 +104,7 @@ class QuantumLawsTest {
         var travelled = 0
         for (game in 0 until 40) {
             val random = Random(game)
-            val mode = GameMode(variant = Variant.entries[game % Variant.entries.size], timelineLimit = 2, inferno = true, quantum = true)
+            val mode = GameMode(variant = Variant.entries[game % Variant.entries.size], timelineLimit = 2, modes = setOf(Mode.INFERNO, Mode.QUANTUM))
             // Their own seeds differ, and mustn't matter.
             var white = GameSession(mode.copy(onlineSide = Side.WHITE), seed = random.nextLong())
             var black = GameSession(mode.copy(onlineSide = Side.BLACK), seed = random.nextLong())
@@ -156,7 +156,7 @@ class QuantumLawsTest {
         var collapses = 0
         for (game in 0 until 30) {
             val random = Random(1_000 + game)
-            var session = GameSession(GameMode(variant = Variant.entries[game % Variant.entries.size], timelineLimit = 1, inferno = true, quantum = true), seed = random.nextLong())
+            var session = GameSession(GameMode(variant = Variant.entries[game % Variant.entries.size], timelineLimit = 1, modes = setOf(Mode.INFERNO, Mode.QUANTUM)), seed = random.nextLong())
             for (turn in 0 until 10) {
                 val moves = randomTurn(session.state, random) ?: break
                 val played = moves.fold(session, GameSession::play)
@@ -213,7 +213,7 @@ class QuantumLawsTest {
         val start = position(*rows, halves = mapOf("e4" to half(PieceType.KNIGHT, Side.WHITE), "b5" to half(PieceType.KNIGHT, Side.WHITE)))
         val takes = assertNotNull(start.moveTo(at("e4"), at("d6")))
         val seen = (0L until 20L).map { seed ->
-            val mode = GameMode(timelineLimit = 0, inferno = true, quantum = true)
+            val mode = GameMode(timelineLimit = 0, modes = setOf(Mode.INFERNO, Mode.QUANTUM))
             val byComputer = GameSession(mode.copy(computerSide = Side.WHITE), state = start, seed = seed).applyComputerTurn(listOf(takes))
             val byPlayer = GameSession(mode, state = start, seed = seed).play(takes).submit()
             val found = byComputer.collapses.single().found
@@ -246,7 +246,7 @@ class QuantumLawsTest {
     fun `a piece back from the Inferno leaves the game quantum and its halves alone`() {
         val rows = arrayOf("....k...", "........", "........", "........", "........", "........", "........", "....K...")
         val start = position(*rows, halves = mapOf("e4" to half(PieceType.KNIGHT, Side.WHITE), "b5" to half(PieceType.KNIGHT, Side.WHITE)))
-        val session = GameSession(GameMode(timelineLimit = 0, inferno = true, quantum = true), state = start, souls = listOf(Soul(PieceType.ROOK, Side.WHITE)))
+        val session = GameSession(GameMode(timelineLimit = 0, modes = setOf(Mode.INFERNO, Mode.QUANTUM)), state = start, souls = listOf(Soul(PieceType.ROOK, Side.WHITE)))
         val freed = assertNotNull(session.free(0))
         val pos = assertNotNull(freed.returned)
         assertEquals(2, freed.state.last().pieces().count { it.second.isHalf })
@@ -259,7 +259,7 @@ class QuantumLawsTest {
             "....k...", "........", "........", "........", "........", "........", "........", "....K...",
             halves = mapOf("a3" to half(PieceType.KNIGHT, Side.WHITE), "c3" to half(PieceType.KNIGHT, Side.WHITE)),
         )
-        val text = SavedGame.encode(GameSession(GameMode(quantum = true), state = start, seed = 1))
+        val text = SavedGame.encode(GameSession(GameMode(modes = setOf(Mode.QUANTUM)), state = start, seed = 1))
         val pair = "N*~1.N*~1"
         assertTrue(pair in text)
         assertNotNull(SavedGame.decode(text))
@@ -292,7 +292,7 @@ class QuantumLawsTest {
         // White's bishop halves stand on e2, shielding the king from the rook, and b5. If b5 travels and is real, the shield is gone.
         val board = Board.parse("....r..k", "........", "........", "........", "........", "........", "........", "....K...")
             .with(listOf("e2", "b5").map { Square.parse(it) to half(PieceType.BISHOP, Side.WHITE) })
-        val start = GameState(mapOf(0 to Timeline(0, 0, List(5) { board })), Side.WHITE, timelineLimit = 2, quantum = true)
+        val start = GameState(mapOf(0 to Timeline(0, 0, List(5) { board })), Side.WHITE, timelineLimit = 2, modes = setOf(Mode.QUANTUM))
         val travels = start.legalMovesFrom(at("b5", t = 4)).filter { !it.isSpatial }
         assertTrue(travels.isNotEmpty() && travels.all { start.apply(it).isInCheck(Side.WHITE) })
         var offered = 0
@@ -308,7 +308,7 @@ class QuantumLawsTest {
     fun `castling works as ever beside halves`() {
         val castles = GameState(
             mapOf(0 to Timeline(0, 0, listOf(Board.parse("....k...", "........", "........", "........", "........", "........", "........", "....K..R").with(listOf("a3", "c3").map { Square.parse(it) to half(PieceType.KNIGHT, Side.WHITE) })))),
-            Side.WHITE, timelineLimit = 0, quantum = true,
+            Side.WHITE, timelineLimit = 0, modes = setOf(Mode.QUANTUM),
         )
         val castled = castles.apply(assertNotNull(castles.moveTo(at("e1"), at("g1"))))
         assertTrue(castled.measurements.isEmpty())
@@ -337,7 +337,7 @@ class QuantumLawsTest {
             val boards = latest[l]?.let { listOf(empty, it) } ?: listOf(empty, empty, if (l == -1) board("rd2") else empty)
             if (l == 0) Timeline(0, 0, listOf(empty) + boards) else Timeline(l, 1, boards, parent = 0)
         }
-        return GameState(timelines, Side.WHITE, timelineLimit = 5, quantum = true)
+        return GameState(timelines, Side.WHITE, timelineLimit = 5, modes = setOf(Mode.QUANTUM))
     }
 
     @Test

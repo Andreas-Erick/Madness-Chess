@@ -102,7 +102,7 @@ internal fun matedPresent(random: Random, quantum: Boolean): GameState {
         Timeline(l, end - length + 1, List(length) { i -> board(if (i == length - 1) 1 + random.nextInt(2) else random.nextInt(2)).withHalves() }, parent = 0)
     }
     val limit = listOf(null, 0, 1, 2, 3, 4).random(random)?.coerceAtLeast(ours)
-    val state = GameState(timelines, Side.WHITE, timelineLimit = limit, quantum = quantum)
+    val state = GameState(timelines, Side.WHITE, timelineLimit = limit, modes = if (quantum) setOf(Mode.QUANTUM) else emptySet())
     // Every turn starts with a present board to play.
     if (state.mandatoryTimelines.isEmpty()) return matedPresent(random, quantum)
     val start = if (random.nextBoolean()) state else state.mirrored()
@@ -120,7 +120,7 @@ internal fun GameState.mirrored() = GameState(
         }
         -timeline.index to Timeline(-timeline.index, timeline.start + 1, boards, timeline.parent)
     },
-    sideToMove.opponent, timelineLimit = timelineLimit, quantum = quantum,
+    sideToMove.opponent, timelineLimit = timelineLimit, modes = modes,
 )
 
 private val EMPTY = Board.parse(*Array(8) { "........" })

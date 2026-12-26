@@ -36,11 +36,14 @@ class GameState(
     val sideToMove: Side,
     val turnMoves: List<Move> = emptyList(),
     val timelineLimit: Int? = null,
-    /** Whether pieces can split in two (the Quantum rule, see [settle]). */
-    val quantum: Boolean = false,
+    /** The optional rules the game is played with. */
+    val modes: Set<Mode> = emptySet(),
     /** What this turn's moves measure, still open until it's submitted; the boards here show the halves as they were. */
     internal val measurements: List<Measurement> = emptyList(),
 ) {
+    /** Whether pieces can split in two (the Quantum rule, see [settle]). */
+    val quantum: Boolean get() = Mode.QUANTUM in modes
+
     val timelineIndices: List<Int> by lazy { timelines.keys.sorted() }
 
     /** Number of timelines White has created (they are numbered 1..n). */
@@ -165,14 +168,14 @@ class GameState(
             }
             measured = if (quantum) Quantum.measure(move, board, reached, left, BoardId(index, move.to.t + 1), movedPiece) else null
         }
-        return GameState(updated, sideToMove, turnMoves + move, timelineLimit, quantum, if (measured == null) measurements else measurements + measured)
+        return copy(timelines = updated, turnMoves = turnMoves + move, measurements = if (measured == null) measurements else measurements + measured)
     }
 
     /** Passes the turn. One that measures something needs [settle] instead, to say how that falls. */
     fun submit(): GameState {
         check(canSubmit) { "Turn is not complete" }
         check(measurements.isEmpty()) { "The turn has open measurements" }
-        return GameState(timelines, sideToMove.opponent, timelineLimit = timelineLimit, quantum = quantum)
+        return copy(sideToMove = sideToMove.opponent, turnMoves = emptyList())
     }
 
     /** Whether [side] has created as many timelines as the [timelineLimit] allows. */
@@ -222,7 +225,7 @@ class GameState(
         require(timeline.end == pos.t) { "Not a latest board: $pos" }
         val board = timeline.last.with(listOf(pos.square to piece), timeline.last.enPassant)
         val updated = Timeline(timeline.index, timeline.start, timeline.boards.dropLast(1) + board, timeline.parent)
-        return GameState(timelines + (pos.l to updated), sideToMove, turnMoves, timelineLimit, quantum, measurements)
+        return copy(timelines = timelines + (pos.l to updated))
     }
 
     /** True if, were [side] to submit now, the opponent could capture one of [side]'s kings. */
@@ -285,7 +288,7 @@ class GameState(
             val timeline = passed.getValue(l)
             passed[l] = timeline.appended(timeline.last.with(emptyList()))
         }
-        return GameState(passed, sideToMove, turnMoves, timelineLimit, quantum, measurements).kingCaptures(sideToMove.opponent)
+        return copy(timelines = passed).kingCaptures(sideToMove.opponent)
     }
 
     /**
@@ -311,7 +314,15 @@ class GameState(
         }
 
     companion object {
-        fun initial(variant: Variant = Variant.STANDARD, timelineLimit: Int? = null, quantum: Boolean = false): GameState =
-            GameState(mapOf(0 to Timeline(0, 0, listOf(variant.board()))), Side.WHITE, timelineLimit = timelineLimit, quantum = quantum)
+        fun initial(variant: Variant = Variant.STANDARD, timelineLimit: Int? = null, modes: Set<Mode> = emptySet()): GameState =
+            GameState(mapOf(0 to Timeline(0, 0, listOf(variant.board()))), Side.WHITE, timelineLimit = timelineLimit, modes = modes)
     }
 }
+
+/** This position with the given parts changed and the game's rules kept. Every copy of a position is made here. */
+internal fun GameState.copy(
+    timelines: Map<Int, Timeline> = this.timelines,
+    sideToMove: Side = this.sideToMove,
+    turnMoves: List<Move> = this.turnMoves,
+    measurements: List<Measurement> = this.measurements,
+): GameState = GameState(timelines, sideToMove, turnMoves, timelineLimit, modes, measurements)

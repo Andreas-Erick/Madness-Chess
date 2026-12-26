@@ -18,7 +18,7 @@ class InfernoTest {
 
     @Test
     fun `a taken piece goes to the Inferno, and undo takes it back out`() {
-        val session = pawnTaken(GameMode(inferno = true))
+        val session = pawnTaken(GameMode(modes = setOf(Mode.INFERNO)))
         assertEquals(listOf(Soul(PieceType.PAWN, Side.BLACK)), session.souls)
         assertEquals(emptyList(), session.undo().souls)
         assertEquals(emptyList(), pawnTaken(GameMode()).souls)
@@ -26,7 +26,7 @@ class InfernoTest {
 
     @Test
     fun `the computer's captures send pieces to the Inferno too`() {
-        val session = GameSession(GameMode(computerSide = Side.BLACK, inferno = true)).move("e2", "e4").submit()
+        val session = GameSession(GameMode(computerSide = Side.BLACK, modes = setOf(Mode.INFERNO))).move("e2", "e4").submit()
         val take = { s: GameSession -> s.applyComputerTurn(listOf(s.state.legalMovesFrom(Pos.of(0, 1, "d7")).first { it.to == Pos.of(0, 1, "d5") })) }
         val replied = take(session).move("e4", "d5").submit()
         val captured = replied.applyComputerTurn(listOf(replied.state.legalMovesFrom(Pos.of(0, 3, "d8")).first { it.to == Pos.of(0, 3, "d5") }))
@@ -56,7 +56,7 @@ class InfernoTest {
             "....K...",
         )
         return GameSession(
-            GameMode(inferno = true),
+            GameMode(modes = setOf(Mode.INFERNO)),
             state = GameState(mapOf(0 to Timeline(0, 0, listOf(board))), Side.WHITE),
             souls = listOf(Soul(PieceType.ROOK, Side.WHITE)),
         )
@@ -81,7 +81,7 @@ class InfernoTest {
         val session = rookInHell()
         assertNull(session.move("a2", "a3").free(0))
         assertNull(session.copy(souls = listOf(Soul(PieceType.ROOK, Side.BLACK))).free(0))
-        assertNull(session.copy(mode = GameMode(computerSide = Side.WHITE, inferno = true)).free(0))
+        assertNull(session.copy(mode = GameMode(computerSide = Side.WHITE, modes = setOf(Mode.INFERNO))).free(0))
     }
 
     @Test
@@ -98,7 +98,7 @@ class InfernoTest {
             "K......k",
         )
         val session = GameSession(
-            GameMode(inferno = true),
+            GameMode(modes = setOf(Mode.INFERNO)),
             state = GameState(mapOf(0 to Timeline(0, 0, listOf(board))), Side.WHITE),
             souls = listOf(Soul(PieceType.QUEEN, Side.WHITE)),
         )
@@ -109,7 +109,7 @@ class InfernoTest {
 
     @Test
     fun `the Inferno is saved with the game, without counting this turn's captures twice`() {
-        val session = pawnTaken(GameMode(inferno = true))
+        val session = pawnTaken(GameMode(modes = setOf(Mode.INFERNO)))
         val restored = assertNotNull(SavedGame.decode(SavedGame.encode(session)))
         assertTrue(restored.mode.inferno)
         assertEquals(session.souls, restored.souls)

@@ -32,6 +32,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.andreaserick.multiversechess.engine.GameMode
+import com.andreaserick.multiversechess.engine.Mode
 
 /** What each level of [GameMode.madness] is called. */
 internal fun madnessName(level: Int): String = when (level) {
@@ -98,7 +99,7 @@ fun GameTitle(madness: Int, modifier: Modifier = Modifier) {
 /** The madness as squares: one for the game itself, and one more in its own colour for each mode. */
 @Composable
 fun MadnessSquares(mode: GameMode, square: Dp, modifier: Modifier = Modifier) {
-    val colours = listOfNotNull(Palette.ink, Palette.inferno.takeIf { mode.inferno }, Palette.quantum.takeIf { mode.quantum })
+    val colours = listOf(Palette.ink) + Mode.entries.filter { it in mode.modes }.map { it.colour }
     Row(modifier.clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(square / 5)) {
         for (i in 0 until GameMode.MAX_MADNESS) {
             Box(Modifier.size(square).background(colours.getOrElse(i) { Palette.ink.copy(alpha = 0.12f) }, RoundedCornerShape(1.dp)))

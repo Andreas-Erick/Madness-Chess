@@ -281,7 +281,7 @@ fun GameScreen(
             camera.coveredCornerWidth = if (docked) cardWidth + cardMargin + coveredGap else 0f
         }
         LaunchedEffect(docked) { reportCovered() }
-        val floor = remember(session.mode) { FloorPattern(session.mode.inferno, session.mode.quantum) }
+        val floor = remember(session.mode) { FloorPattern(session.mode.modes) }
         MultiverseView(session, camera, onTap, Modifier.fillMaxSize(), slice, backdrop = { floor.draw(this) })
 
         // Top: back, title and tools, floating over the multiverse on a band of the background that
@@ -329,7 +329,7 @@ fun GameScreen(
                             GameKind.ONLINE -> online?.let { "Online · ${it.nameOf(it.ticket.side)} vs ${it.opponentName}" } ?: "Online"
                             GameKind.COMPUTER, GameKind.AI -> "vs ${aiName ?: "computer"}"
                             GameKind.PASS_AND_PLAY -> "Pass and play"
-                        } + ruleNames(session.mode.inferno, session.mode.quantum),
+                        } + ruleNames(session.mode.modes),
                         style = MaterialTheme.typography.bodySmall,
                         color = Palette.inkSoft,
                         maxLines = 1,
@@ -773,9 +773,6 @@ private fun QuantumBar(session: GameSession, onToggleSplit: () -> Unit) {
         SecondaryButton(onClick = onToggleSplit, enabled = splitting != null || session.canSplit) { Text(if (splitting == null) "Split" else "Cancel") }
     }
 }
-
-/** The optional rules a game is played with, to follow its other details in a line. */
-internal fun ruleNames(inferno: Boolean, quantum: Boolean): String = (if (inferno) " · Inferno" else "") + if (quantum) " · Quantum" else ""
 
 /** How the connection to an online game stands, when there's something to say. */
 @Composable

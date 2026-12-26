@@ -14,6 +14,7 @@ import com.andreaserick.multiversechess.engine.GameMode
 import com.andreaserick.multiversechess.engine.GameSession
 import com.andreaserick.multiversechess.ui.Appearance
 import com.andreaserick.multiversechess.engine.InfernoProgress
+import com.andreaserick.multiversechess.engine.Mode
 import com.andreaserick.multiversechess.engine.Notation
 import com.andreaserick.multiversechess.engine.OnlineEvent
 import com.andreaserick.multiversechess.engine.OnlineSync
@@ -807,9 +808,9 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         private set
 
     /** Opens a game online, with this player, called [name], on [side], and a link to invite a friend to it. */
-    fun inviteFriend(variant: Variant, timelineLimit: Int?, side: Side, name: String, inferno: Boolean, quantum: Boolean) {
+    fun inviteFriend(variant: Variant, timelineLimit: Int?, side: Side, name: String, modes: Set<Mode>) {
         rememberName(name)
-        openOnline("Creating the game…") { startOnline(relay.create(variant, timelineLimit, side, name, inferno, quantum)) }
+        openOnline("Creating the game…") { startOnline(relay.create(variant, timelineLimit, side, name, modes)) }
     }
 
     /**

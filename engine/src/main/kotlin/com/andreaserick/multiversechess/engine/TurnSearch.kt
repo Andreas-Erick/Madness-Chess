@@ -303,11 +303,11 @@ internal class WholeTurnSearch(
         val before = start.timelines.toMutableMap()
         for (i in 1 until branch) before[direction * (created + i)] = standIn
         if (branch > 0 && landsOnLatest(move)) before[move.to.l] = before.getValue(move.to.l).let { it.appended(it.last) }
-        val made = GameState(before, sideToMove, emptyList(), timelineLimit, quantum).apply(move)
+        val made = copy(timelines = before, turnMoves = emptyList(), measurements = emptyList()).apply(move)
         val changed = listOf(move.from.l, if (branch > 0) direction * (created + branch) else move.to.l)
-        return GameState(
-            timelines + changed.associateWith { made.timelines.getValue(it) },
-            sideToMove, turnMoves, timelineLimit, quantum, measurements + made.measurements,
+        return copy(
+            timelines = timelines + changed.associateWith { made.timelines.getValue(it) },
+            measurements = measurements + made.measurements,
         )
     }
 

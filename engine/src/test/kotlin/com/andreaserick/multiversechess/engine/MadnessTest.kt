@@ -7,9 +7,15 @@ class MadnessTest {
     @Test
     fun `each mode added to a game makes it one madder`() {
         assertEquals(1, GameMode().madness)
-        assertEquals(2, GameMode(inferno = true).madness)
-        assertEquals(2, GameMode(quantum = true).madness)
-        assertEquals(GameMode.MAX_MADNESS, GameMode(inferno = true, quantum = true).madness)
+        assertEquals(2, GameMode(modes = setOf(Mode.INFERNO)).madness)
+        assertEquals(2, GameMode(modes = setOf(Mode.QUANTUM)).madness)
+        assertEquals(GameMode.MAX_MADNESS, GameMode(modes = setOf(Mode.INFERNO, Mode.QUANTUM)).madness)
+    }
+
+    /** The keys name the modes in saved games and tickets, and to the relay: they mustn't change. */
+    @Test
+    fun `each mode keeps its key`() {
+        assertEquals(listOf("inferno", "quantum"), Mode.entries.map { it.key }.take(2))
     }
 
     @Test

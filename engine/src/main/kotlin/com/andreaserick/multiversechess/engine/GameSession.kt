@@ -17,11 +17,13 @@ data class GameMode(
     val timelineLimit: Int? = null,
     val onlineSide: Side? = null,
     val aiOpponent: Boolean = false,
-    /** Taken pieces go to the [Inferno], where their owner can win them back by solving puzzles. */
-    val inferno: Boolean = false,
-    /** Pieces can split into two halves, only one of which is really there (see [GameState.splitsFrom] and [settle]). */
-    val quantum: Boolean = false,
+    /** The optional rules the game is played with. */
+    val modes: Set<Mode> = emptySet(),
 ) {
+    val inferno: Boolean get() = Mode.INFERNO in modes
+
+    val quantum: Boolean get() = Mode.QUANTUM in modes
+
     /** The side played on this device throughout the game, or null when two people share it (pass and play, or a puzzle). */
     val localSide: Side? get() = onlineSide ?: computerSide?.opponent
 
@@ -38,10 +40,10 @@ data class GameMode(
     val savedOnDevice: Boolean get() = puzzle == null && onlineSide == null
 
     /** How mad the game is: 1 as it comes, and 1 more for each mode added to it, up to [MAX_MADNESS]. */
-    val madness: Int get() = 1 + listOf(inferno, quantum).count { it }
+    val madness: Int get() = 1 + modes.size
 
     companion object {
-        const val MAX_MADNESS = 3
+        val MAX_MADNESS = 1 + Mode.entries.size
     }
 }
 
@@ -57,7 +59,7 @@ data class SplitChoice(val from: Pos, val first: Square? = null)
  */
 data class GameSession(
     val mode: GameMode,
-    val state: GameState = mode.puzzle?.start() ?: GameState.initial(mode.variant, mode.timelineLimit, mode.quantum),
+    val state: GameState = mode.puzzle?.start() ?: GameState.initial(mode.variant, mode.timelineLimit, mode.modes),
     val selected: Pos? = null,
     val outcome: Outcome = Outcome.Ongoing,
     /** Explanation of why the last action was refused, if it was. */

@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import com.andreaserick.multiversechess.engine.Mode
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.min
@@ -23,17 +24,17 @@ import kotlin.math.sin
 /**
  * The menu's wallpaper: a chessboard that starts below the title and bends as the game gets madder.
  * It's faint and holds still, so it's easy on the eyes: it only moves when a mode is switched. Each mode winds its middle further into a whirlpool and brings a colour of
- * its own into the squares: red for [inferno], violet for [quantum].
+ * its own into the squares: red for the Inferno, violet for Quantum.
  *
  * [title] is the middle of the title's lower edge: the board starts there, with the whirlpool right
  * below. Until it's known, a place for a typical phone.
  */
 @Composable
-fun Wallpaper(title: () -> Offset?, inferno: Boolean, quantum: Boolean, modifier: Modifier = Modifier) {
+fun Wallpaper(title: () -> Offset?, modes: Set<Mode>, modifier: Modifier = Modifier) {
     val reducedMotion = LocalReducedMotion.current
     val winding = tween<Float>(if (reducedMotion) 0 else 900, easing = FastOutSlowInEasing)
-    val burning by animateFloatAsState(if (inferno) 1f else 0f, winding, label = "inferno")
-    val splitting by animateFloatAsState(if (quantum) 1f else 0f, winding, label = "quantum")
+    val burning by animateFloatAsState(if (Mode.INFERNO in modes) 1f else 0f, winding, label = "inferno")
+    val splitting by animateFloatAsState(if (Mode.QUANTUM in modes) 1f else 0f, winding, label = "quantum")
     val board = remember { WarpedBoard() }
     Canvas(modifier.graphicsLayer()) {
         val u = wallpaperUnit()
@@ -56,7 +57,7 @@ fun Wallpaper(title: () -> Offset?, inferno: Boolean, quantum: Boolean, modifier
  * The floor under a game's boards: the menu's wallpaper gone faint and still, as wound up as the
  * game is mad. Laid out again only when the view's size or the game changes.
  */
-internal class FloorPattern(private val inferno: Boolean, private val quantum: Boolean) {
+internal class FloorPattern(private val modes: Set<Mode>) {
     private val board = WarpedBoard()
     private var laidFor = Size.Unspecified
 
@@ -66,14 +67,14 @@ internal class FloorPattern(private val inferno: Boolean, private val quantum: B
             laidFor = size
             val u = wallpaperUnit()
             val reach = min(size.width, size.height) * 0.62f
-            board.lay(size, -4 * CELL * u, 1.5f * CELL * u, Offset(size.width / 2, size.height * 0.45f), reach, (if (inferno) 1f else 0f) + (if (quantum) 1f else 0f))
+            board.lay(size, -4 * CELL * u, 1.5f * CELL * u, Offset(size.width / 2, size.height * 0.45f), reach, modes.size.toFloat())
         }
         val plain = Palette.floorCheck
         board.draw(
             this,
             plain,
-            if (inferno) Palette.inferno.copy(alpha = 0.13f) else plain,
-            if (quantum) Palette.quantum.copy(alpha = 0.13f) else plain,
+            if (Mode.INFERNO in modes) Palette.inferno.copy(alpha = 0.13f) else plain,
+            if (Mode.QUANTUM in modes) Palette.quantum.copy(alpha = 0.13f) else plain,
         )
     }
 }

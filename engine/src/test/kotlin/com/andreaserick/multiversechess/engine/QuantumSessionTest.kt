@@ -8,7 +8,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class QuantumSessionTest {
-    private val mode = GameMode(timelineLimit = 4, quantum = true)
+    private val mode = GameMode(timelineLimit = 4, modes = setOf(Mode.QUANTUM))
 
     private fun GameSession.tap(square: String): GameSession = tap(Pos.of(0, state.timelines.getValue(0).end, square))
     private fun GameSession.move(from: String, to: String): GameSession {
@@ -67,7 +67,7 @@ class QuantumSessionTest {
     fun `only a piece that was really there goes to the Inferno`() {
         val seen = HashSet<Boolean>()
         for (seed in 0L until 20L) {
-            val played = attackable(GameSession(mode.copy(inferno = true), seed = seed)).move("b4", "c3")
+            val played = attackable(GameSession(mode.copy(modes = mode.modes + Mode.INFERNO), seed = seed)).move("b4", "c3")
             assertEquals(emptyList(), played.souls, "nothing is known before the turn ends")
             val after = played.submit()
             val found = after.collapses.single().found
@@ -130,7 +130,7 @@ class QuantumSessionTest {
     fun `both devices find the same halves, as the relay rolls`() {
         val seen = HashSet<Boolean>()
         for (seed in 0L until 12L) {
-            val table = Table(mode.copy(inferno = true)) { seed * 1_000 + it }
+            val table = Table(mode.copy(modes = mode.modes + Mode.INFERNO)) { seed * 1_000 + it }
             table.play { it.tap("b1").toggleSplit().tap("a3").tap("c3") }
             table.play { it.move("e7", "e6") }
             table.play { it.move("h2", "h3") }
@@ -183,7 +183,7 @@ class QuantumSessionTest {
         val start = board.with(listOf(Square.parse("h1") to null, Square.parse("h3") to half, Square.parse("a3") to half))
         fun session(side: Side) = GameSession(
             mode.copy(onlineSide = side),
-            state = GameState(mapOf(0 to Timeline(0, 0, listOf(start))), Side.WHITE, timelineLimit = 0, quantum = true),
+            state = GameState(mapOf(0 to Timeline(0, 0, listOf(start))), Side.WHITE, timelineLimit = 0, modes = setOf(Mode.QUANTUM)),
         )
         val turn = OnlineEvent.Turn(listOf(Pos.of(0, 0, "h3") to Pos.of(0, 0, "h7")), Outcome.Ongoing, false)
         val endings = (0L until 20L).map { roll ->

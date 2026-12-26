@@ -158,7 +158,7 @@ private fun GameState.with(results: List<Measurement.Result>): GameState {
         val timeline = updated.getValue(id.l)
         updated[id.l] = Timeline(timeline.index, timeline.start, timeline.boards.dropLast(1) + board, timeline.parent)
     }
-    return GameState(updated, sideToMove, turnMoves, timelineLimit, quantum)
+    return copy(timelines = updated, measurements = emptyList())
 }
 
 /** Submits the turn, its measurements falling as [seed] says. */
@@ -217,7 +217,7 @@ internal fun GameState.kingCapturesWhateverFalls(attacker: Side, firstOnly: Bool
                 // A pawn's captures depend on no square in between, and royal pieces are never in doubt.
                 val board = versions.first { it.hasAttacker() }
                 val shown = Timeline(timeline.index, timeline.start, timeline.boards.dropLast(1) + board, timeline.parent)
-                val state = GameState(timelines + (here.l to shown), sideToMove, turnMoves, timelineLimit, quantum)
+                val state = copy(timelines = timelines + (here.l to shown), measurements = emptyList())
                 found += state.generateMoves(from, capturesOnly = true).filter { state.pieceAt(it.to)?.type?.isRoyal == true }
             } else {
                 val standing = narrow(anything, here) { it.hasAttacker() } ?: continue
@@ -263,7 +263,7 @@ internal fun GameState.blockingSplits(): List<Move> {
                 val squares = splitsFrom(from)
                 if (squares.isEmpty()) return@forEachPiece
                 val without = passed + (l to timeline.appended(timeline.last.with(listOf(from.square to null))))
-                val blocks = GameState(without, sideToMove, turnMoves, timelineLimit, quantum, measurements)
+                val blocks = copy(timelines = without)
                     .kingCaptures(sideToMove.opponent)
                     .flatMapTo(HashSet()) { it.squaresBetween(l, timeline.end + 1) }
                 val useful = squares.filter { it in blocks }

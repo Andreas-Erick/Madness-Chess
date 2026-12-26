@@ -11,6 +11,7 @@ import com.andreaserick.multiversechess.GameViewModel
 import com.andreaserick.multiversechess.Games
 import com.andreaserick.multiversechess.MadnessChess
 import com.andreaserick.multiversechess.engine.GameMode
+import com.andreaserick.multiversechess.engine.Mode
 import com.andreaserick.multiversechess.engine.Pos
 import com.andreaserick.multiversechess.engine.Side
 import com.andreaserick.multiversechess.engine.Variant
@@ -102,7 +103,7 @@ class ScreensTest {
 
     @Test
     fun inferno() = drawGame("inferno") {
-        it.startGame(GameMode(inferno = true))
+        it.startGame(GameMode(modes = setOf(Mode.INFERNO)))
         it.play("e2e4", "d7d5", "e4d5")
         it.enterHell()
         assertTrue(it.inHell, "closed: ${it.hellClosed}")
@@ -134,7 +135,7 @@ class ScreensTest {
     @Test
     fun `a taken pawn has no emoji in the Inferno`() = onMain {
         val viewModel = games.open(FakePlatform(dir))
-        viewModel.startGame(GameMode(inferno = true))
+        viewModel.startGame(GameMode(modes = setOf(Mode.INFERNO)))
         viewModel.play("e2e4", "d7d5", "e4d5")
         viewModel.enterHell()
         val pixels = draw("taken-pawn", 1280, 800) { MadnessChess(viewModel, systemDark = false, onDark = {}) }.toComposeImageBitmap().toPixelMap()
