@@ -67,9 +67,18 @@ test("both players of a quantum game get the same roll for each event, and again
   for (const player of [white, black, again]) player.close();
 });
 
+test("everyone in a possession game is told of it, and its events have no rolls", { timeout: 30_000 }, async () => {
+  const { host, invitation, guest, white, black } = await game({ possession: true });
+  for (const seen of [host, invitation, guest, await white.next("hello"), await black.next("hello")]) assert.equal(seen.possession, true);
+  white.send(0, "turn 0");
+  assert.deepEqual(await black.next("event"), { type: "event", index: 0, side: "WHITE", event: "turn 0" });
+  for (const player of [white, black]) player.close();
+});
+
 test("a game without the rule has no rolls", { timeout: 30_000 }, async () => {
   const { invitation, white, black } = await game({});
   assert.equal(invitation.quantum, false);
+  assert.equal(invitation.possession, false);
   await white.next("hello");
   await black.next("hello");
   white.send(0, "turn 0");

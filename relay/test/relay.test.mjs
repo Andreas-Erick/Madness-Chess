@@ -54,13 +54,15 @@ test("validName trims whitespace, counts Unicode code points, and blocks control
 test("validSettings enforces strict schema and resists prototype/type confusion", () => {
   assert.deepEqual(
     validSettings({ variant: "STANDARD", limit: 4, side: "WHITE", name: " Andreas ", inferno: true }),
-    { variant: "STANDARD", limit: 4, side: "WHITE", name: "Andreas", inferno: true, quantum: false },
+    { variant: "STANDARD", limit: 4, side: "WHITE", name: "Andreas", inferno: true, quantum: false, possession: false },
   );
   assert.equal(validSettings({ variant: "STANDARD", limit: 4, side: "WHITE", name: "A", quantum: true }).quantum, true);
   assert.equal(validSettings({ variant: "STANDARD", limit: 4, side: "WHITE", name: "A", quantum: "yes" }).quantum, false);
+  assert.equal(validSettings({ variant: "STANDARD", limit: 4, side: "WHITE", name: "A", possession: true }).possession, true);
+  assert.equal(validSettings({ variant: "STANDARD", limit: 4, side: "WHITE", name: "A", possession: "yes" }).possession, false);
   assert.deepEqual(
     validSettings({ variant: "ROYAL_QUEENS", limit: null, side: "BLACK", name: "Maria" }),
-    { variant: "ROYAL_QUEENS", limit: null, side: "BLACK", name: "Maria", inferno: false, quantum: false },
+    { variant: "ROYAL_QUEENS", limit: null, side: "BLACK", name: "Maria", inferno: false, quantum: false, possession: false },
   );
 
   for (const bad of [

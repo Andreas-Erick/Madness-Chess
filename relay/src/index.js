@@ -12,15 +12,15 @@
 // Each player gives a name for the game (1 to 20 characters), shown to the other player.
 //
 // HTTP:
-//   POST /api/rooms           {variant, limit, side, name, inferno, quantum} -> {code, token, side, variant, limit, inferno, quantum}
-//   GET  /api/rooms/CODE      -> {hostName, side, variant, limit, inferno, quantum, full}: the invitation, side being the host's
+//   POST /api/rooms           {variant, limit, side, name, inferno, quantum, possession} -> {code, token, side, variant, limit, inferno, quantum, possession}
+//   GET  /api/rooms/CODE      -> {hostName, side, variant, limit, inferno, quantum, possession, full}: the invitation, side being the host's
 //   POST /api/rooms/CODE/join {name}                       -> the same as creating, for the other seat
 //   GET  /api/rooms/CODE/socket (Authorization: Bearer TOKEN) -> WebSocket
 //   GET  /join/CODE                                        -> invitation page (the shared link)
 //   GET  /.well-known/assetlinks.json                      -> lets /join/ links open the app
 //
 // WebSocket, server to client:
-//   {type: "hello", side, variant, limit, inferno, quantum, joined, opponent, names: {WHITE, BLACK}, events: [{side, event, roll}, ...]}
+//   {type: "hello", side, variant, limit, inferno, quantum, possession, joined, opponent, names: {WHITE, BLACK}, events: [{side, event, roll}, ...]}
 //   {type: "event", index, side, event, roll} an event was added (also the sender's own, as its receipt)
 //   roll: only in a game with the Quantum rule, a random number for what the event's turn measures
 //   {type: "joined", name}              the second player took their seat
@@ -278,7 +278,7 @@ async function allowed(env, request, path) {
 
 /** What a game is played by, for its players and whoever is invited; rules from after a game was made are off in it. */
 function rules(meta) {
-  return { variant: meta.variant, limit: meta.limit, inferno: meta.inferno === true, quantum: meta.quantum === true };
+  return { variant: meta.variant, limit: meta.limit, inferno: meta.inferno === true, quantum: meta.quantum === true, possession: meta.possession === true };
 }
 
 function room(env, code) {

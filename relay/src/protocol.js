@@ -42,7 +42,9 @@ export function validSettings(body) {
   const inferno = body.inferno === true;
   // The Quantum rule (pieces split into halves, and the relay rolls for which is real); likewise.
   const quantum = body.quantum === true;
-  return { variant, limit, side, name, inferno, quantum };
+  // The Possession rule (a capturing piece becomes what it took); likewise.
+  const possession = body.possession === true;
+  return { variant, limit, side, name, inferno, quantum, possession };
 }
 
 /**
