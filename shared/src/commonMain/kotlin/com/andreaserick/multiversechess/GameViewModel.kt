@@ -47,6 +47,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -683,6 +684,8 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
             if (current.mode.onlineSide != null) {
                 if (!sync.sending) send(OnlineEvent.Free(ready, pos))
             } else {
+                // A search still running (Stuck? Check for a legal turn) is about the position without the piece.
+                stopJob()
                 show(next)
             }
             saveProgress(next)
@@ -755,6 +758,9 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         private set
     private var designJob: Job? = null
 
+    /** Whether a design, the open game or a test message needs the language model. */
+    private val modelInUse: Boolean get() = designJob?.isActive == true || session?.mode?.aiOpponent == true || ai.testing
+
     /** Stops designing an AI puzzle. */
     fun cancelDesign() {
         designJob?.cancel()
@@ -770,15 +776,20 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         designJob = viewModelScope.launch {
             try {
                 val puzzle = AiGames.designPuzzle(model, generatedPuzzles.size + 1, theme) { designing = it }
+                ensureActive()
                 generatedPuzzles = generatedPuzzles + puzzle
                 val all = generatedPuzzles
                 launch(saving) { runCatching { replace(puzzleFile, PuzzleCodec.encodeAll(all)) } }
                 designing = null
                 startPuzzle(puzzle)
             } catch (e: AiException) {
+                // A model can still fail after its design was cancelled, which is no news.
+                ensureActive()
                 designFailed = e.message
             } finally {
-                designing = null
+                // Once cancelled, `designing` may be another design's. The model on this phone was
+                // busy until now, and stays loaded only if something else has a use for it.
+                if (isActive) designing = null else if (!modelInUse) releaseDeviceModel()
             }
         }
     }

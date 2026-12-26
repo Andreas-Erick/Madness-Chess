@@ -16,12 +16,11 @@ import com.andreaserick.multiversechess.online.Ticket
 import com.andreaserick.multiversechess.online.requireModes
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlinx.coroutines.Dispatchers
@@ -29,10 +28,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import mockwebserver3.Dispatcher as RelayDispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
-import mockwebserver3.RecordedRequest
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -126,7 +123,7 @@ class OnlineTicketTest {
     }
 
     /** A relay with a game of [events], in which White's player has a seat; it passes on what they send, kept in [received]. */
-    private inner class Relay(modes: Set<Mode>, private val events: List<JSONObject>) : AutoCloseable {
+    private inner class Relay(modes: Set<Mode>, private val events: List<JSONObject>, deviceModel: FakeDeviceModel? = null) : AutoCloseable {
         private val server = MockWebServer()
         val received = CopyOnWriteArrayList<JSONObject>()
 
@@ -151,7 +148,7 @@ class OnlineTicketTest {
                 }
             }).build())
             server.start()
-            platform = FakePlatform(dir, server.url("/").toString().trimEnd('/'))
+            platform = FakePlatform(dir, server.url("/").toString().trimEnd('/'), deviceModel)
             val ticket = Ticket("ABCDEFGHJK", "t", Side.WHITE, Variant.STANDARD, timelineLimit = 2, modes = modes)
             platform.values("online").edit { put("game", ticket.encode()) }
         }
@@ -206,57 +203,35 @@ class OnlineTicketTest {
     @Test
     fun `a puzzle still being designed doesn't take the place of an online game`() = onMain {
         val played = Played(emptySet()).turn("e2", "e4")
-        val answer = CountDownLatch(1)
-        MockWebServer().use { model ->
-            model.dispatcher = object : RelayDispatcher() {
-                override fun dispatch(request: RecordedRequest): MockResponse {
-                    answer.await(20, TimeUnit.SECONDS)
-                    val message = JSONObject().put("content", DRAFT)
-                    return MockResponse(body = JSONObject().put("choices", JSONArray().put(JSONObject().put("message", message))).toString())
-                }
-            }
-            model.start()
-            Relay(emptySet(), played.events).use { relay ->
-                relay.platform.values("ai").edit {
-                    put("provider", "SERVER")
-                    put("server_url", model.url("/").toString())
-                    put("server_model", "m")
-                }
-                val game = games.open(relay.platform)
-                game.openPuzzles()
-                game.designPuzzle(null)
-                until { model.requestCount == 1 }
-                game.joinFriend("ABCDEFGHJK")
-                until { game.online?.connected == true && game.session!!.log.size == 1 }
-                answer.countDown()
-                until { game.designing == null }
+        val model = FakeDeviceModel()
+        Relay(emptySet(), played.events, model).use { relay ->
+            model.chosenOn(relay.platform)
+            val game = games.open(relay.platform)
+            game.finishSaving()
+            game.openPuzzles()
+            val design = game.jobOf { designPuzzle(null) }
+            until { model.asked.size == 1 }
+            game.joinFriend("ABCDEFGHJK")
+            until { game.online?.connected == true && game.session!!.log.size == 1 }
+            assertNull(game.designing)
 
-                relay.pass(1, played.turn("e7", "e5").events.last())
-                until { game.session?.log?.size != 1 }
-                assertEquals(played.game.log, game.session?.log)
-                assertNull(game.online?.problem)
-                assertEquals("ABCDEFGHJK", game.resumableOnline?.code)
-            }
+            // The model answers all the same, and nothing comes of it.
+            model.asked.single().complete(PUZZLE_DRAFT)
+            until { design.isCompleted }
+            assertEquals(played.game.log, game.session?.log)
+            assertEquals(emptyList(), game.generatedPuzzles)
+            game.finishSaving()
+            assertFalse(File(dir, "puzzles.txt").exists())
+            until { model.releases == 1 }
+
+            relay.pass(1, played.turn("e7", "e5").events.last())
+            until { game.session?.log?.size != 1 }
+            assertEquals(played.game.log, game.session?.log)
+            assertNull(game.online?.problem)
+            assertEquals("ABCDEFGHJK", game.resumableOnline?.code)
         }
     }
 
     private fun subsets(): List<Set<Mode>> =
         Mode.entries.fold(listOf(emptySet())) { sets, mode -> sets + sets.map { it + mode } }
-
-    private companion object {
-        /** The puzzle "Crossing over", as a model would write it. */
-        const val DRAFT = """TITLE: Crossing over
-HINT: One move can play two boards.
-WHITE: Kg1, Ne3, Pg2, Ph2
-BLACK: Kh8, Rb8, Rg8, Pg7, Ph7
-HISTORY:
-e3f5
-b8b7
-f5e3
-L0 T2 b7 > L0 T1 b7
-L-1 g1f1
-L-1 b7c7
-SOLUTION:
-L-1 T3 f5 > L0 T3 f7"""
-    }
 }

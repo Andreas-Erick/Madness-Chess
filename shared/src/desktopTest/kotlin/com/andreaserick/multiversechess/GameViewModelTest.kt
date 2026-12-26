@@ -1,7 +1,12 @@
 package com.andreaserick.multiversechess
 
+import com.andreaserick.multiversechess.ai.AiException
 import com.andreaserick.multiversechess.ai.AiProvider
+import com.andreaserick.multiversechess.engine.Board
 import com.andreaserick.multiversechess.engine.GameMode
+import com.andreaserick.multiversechess.engine.GameSession
+import com.andreaserick.multiversechess.engine.GameState
+import com.andreaserick.multiversechess.engine.InfernoProgress
 import com.andreaserick.multiversechess.engine.Mode
 import com.andreaserick.multiversechess.engine.Outcome
 import com.andreaserick.multiversechess.engine.Piece
@@ -10,6 +15,9 @@ import com.andreaserick.multiversechess.engine.Pos
 import com.andreaserick.multiversechess.engine.Puzzles
 import com.andreaserick.multiversechess.engine.SavedGame
 import com.andreaserick.multiversechess.engine.Side
+import com.andreaserick.multiversechess.engine.Soul
+import com.andreaserick.multiversechess.engine.Timeline
+import com.andreaserick.multiversechess.engine.Variant
 import com.andreaserick.multiversechess.ui.Appearance
 import java.io.File
 import java.nio.file.Files
@@ -24,6 +32,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -220,6 +229,73 @@ class GameViewModelTest {
         game.resign()
         assertEquals(Outcome.Resignation(Side.WHITE), game.session!!.outcome)
         assertFalse(game.thinking)
+    }
+
+    /** The check takes a while here, with White's king attacked and 32 more boards to play, but the piece's return doesn't. */
+    @Test
+    fun `a piece returning from the Inferno ends a check of the position without it`() = onMain {
+        val attacked = Board.parse("......k.", "........", "........", "........", "........", "........", "PPn.....", "KR......")
+        val timelines = (-16..16).associateWith { l ->
+            if (l == 0) Timeline(0, 4, listOf(attacked)) else Timeline(l, 4, listOf(Variant.STANDARD.board()), 0)
+        }
+        val modes = setOf(Mode.INFERNO)
+        val saved = GameSession(GameMode(modes = modes), state = GameState(timelines, Side.WHITE, modes = modes), souls = listOf(Soul(PieceType.PAWN, Side.WHITE)))
+        File(dir, "game.txt").writeText(SavedGame.encode(saved, InfernoProgress(mapOf(0 to 1))))
+        val game = games.open(FakePlatform(dir))
+        until { game.resumable != null }
+        game.continueGame()
+        game.claimNoLegalTurn()
+        assertTrue(game.thinking)
+        until { game.session!!.souls.single().freed }
+        assertFalse(game.thinking)
+    }
+
+    @Test
+    fun `a cancelled design leaves the one after it alone`() = onMain {
+        val model = FakeDeviceModel()
+        val game = games.open(FakePlatform(dir, deviceModels = model).also(model::chosenOn))
+        game.finishSaving()
+        game.openPuzzles()
+        val cancelled = game.jobOf { designPuzzle(null) }
+        until { model.asked.size == 1 }
+        game.cancelDesign()
+        game.designPuzzle(null)
+        until { model.asked.size == 2 }
+
+        model.asked[0].completeExceptionally(AiException("Too late"))
+        until { cancelled.isCompleted }
+        assertNotNull(game.designing)
+        assertNull(game.designFailed)
+        assertEquals(0, model.releases, "the second design still needs the model")
+
+        model.asked[1].complete(PUZZLE_DRAFT)
+        until { game.designing == null }
+        assertEquals("Crossing over", game.session?.mode?.puzzle?.title)
+    }
+
+    @Test
+    fun `leaving a design unloads the model on the device, unless a game needs it`() = onMain {
+        val model = FakeDeviceModel()
+        val game = games.open(FakePlatform(dir, deviceModels = model).also(model::chosenOn))
+        game.finishSaving()
+        suspend fun leaveDesign(): Job {
+            game.openPuzzles()
+            val design = game.jobOf { designPuzzle(null) }
+            until { model.asked.lastOrNull()?.isCompleted == false }
+            game.back()
+            return design
+        }
+        val first = leaveDesign()
+        model.asked.last().complete(PUZZLE_DRAFT)
+        until { first.isCompleted }
+        assertEquals(1, model.releases)
+
+        val second = leaveDesign()
+        val answer = model.asked.last()
+        game.startGame(GameMode(computerSide = Side.WHITE, aiOpponent = true))
+        answer.complete(PUZZLE_DRAFT)
+        until { second.isCompleted }
+        assertEquals(1, model.releases)
     }
 
     /** Leaves a game with one move in it on the device. */
