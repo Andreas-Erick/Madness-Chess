@@ -109,6 +109,8 @@ class CheckmateTest {
         }
         val side = start.sideToMove
         assertTrue(replayed.canSubmit && !replayed.isInCheck(side), "$message: ${end.turnMoves}")
+        assertTrue(end.canSubmit && !end.isInCheck(side), "$message: returned ${end.turnMoves}")
+        assertEquals(replayed.timelines.mapValues { it.value.boards }, end.timelines.mapValues { it.value.boards }, "$message: ${end.turnMoves}")
         val created = if (side == Side.WHITE) replayed.whiteTimelines else replayed.blackTimelines
         assertTrue(created <= (start.timelineLimit ?: Int.MAX_VALUE), "$message: past the limit with ${end.turnMoves}")
     }
