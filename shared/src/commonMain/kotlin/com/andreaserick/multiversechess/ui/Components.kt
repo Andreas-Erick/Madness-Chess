@@ -375,3 +375,12 @@ fun LingeringText(text: String?, content: @Composable (String) -> Unit) {
         exit = if (reduced) ExitTransition.None else shrinkVertically(tween(140)) + fadeOut(tween(110)),
     ) { content(last[0]) }
 }
+
+/** Whether a board's screen is held sideways, so its card sits in the bottom corner rather than over the board. */
+internal fun cardDocks(width: Dp, height: Dp) = width > height && (width >= 700.dp || height < 480.dp)
+
+/** Docked on a phone (a narrow or short screen), where the card must leave the board its room. */
+internal fun compactDock(width: Dp, height: Dp) = cardDocks(width, height) && (width < 840.dp || height < 480.dp)
+
+/** A docked card's width there: as on a phone held upright, and no narrower than its buttons' words need. */
+internal fun compactCardWidth(width: Dp) = (width * 0.46f).coerceIn(320.dp, 360.dp)

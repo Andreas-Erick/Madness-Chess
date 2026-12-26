@@ -262,8 +262,10 @@ internal fun InfernoAtmosphere(time: () -> Float, modifier: Modifier = Modifier)
         // A tongue every 56 dp or so, at least nine: on a wide screen more of them, not wider ones.
         val count = (size.width / 56.dp.toPx()).roundToInt().coerceIn(9, tongues.size)
         val step = size.width / (count - 1)
+        // On a short screen (a phone held sideways) the fire stays low, under the trial's boards.
+        val reach = if (size.height < 480.dp.toPx()) 32.dp.toPx() else 215.dp.toPx()
         // One gradient for every tongue, from the tallest a tongue can reach down to the floor.
-        val tallest = 215.dp.toPx() * 1.3f
+        val tallest = reach * 1.3f
         val fire = flameBrush.get(size.height, tallest) {
             Brush.verticalGradient(
                 0f to Color(0x00FFA688),
@@ -277,7 +279,7 @@ internal fun InfernoAtmosphere(time: () -> Float, modifier: Modifier = Modifier)
         for (i in 0 until count) {
             val seed = tongues[i]
             val x = i * step
-            val height = 215.dp.toPx() * (0.65f + 0.35f * seed) * flicker(t, seed * 40f)
+            val height = reach * (0.65f + 0.35f * seed) * flicker(t, seed * 40f)
             val tip = Offset(x + sin(t * 2.3f + seed * 12f) * 18.dp.toPx(), size.height - height)
             val half = step * 0.8f
             tongue.reset()

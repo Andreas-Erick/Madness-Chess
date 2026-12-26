@@ -130,8 +130,9 @@ fun GameScreen(
     tips: Boolean = false,
     onHideTips: () -> Unit = {},
     onShowTipsAgain: (() -> Unit)? = null,
+    /** Where the view is; given by a test that looks into it. */
+    camera: CameraState = remember { CameraState() },
 ) {
-    val camera = remember { CameraState() }
     val scope = rememberCoroutineScope()
     var showLog by remember { mutableStateOf(false) }
     var showRules by remember { mutableStateOf(false) }
@@ -266,10 +267,10 @@ fun GameScreen(
         val cardMaxHeight = if (maxWidth >= 600.dp) minOf(maxHeight * 0.55f, 400.dp) else maxHeight * 0.55f
         // On a screen held sideways, the card sits in the bottom corner, under the right thumb,
         // instead of over the middle of the board.
-        val docked = maxWidth > maxHeight && maxWidth >= 700.dp
-        // On a phone the card would reach up to the slice buttons, so it sits to the left of them,
-        // and is as narrow as on a phone held upright, to leave the board its room.
-        val besideRail = docked && maxWidth < 840.dp
+        val docked = cardDocks(maxWidth, maxHeight)
+        // On a phone the card would reach up to the slice buttons, so it sits to the left of them.
+        val besideRail = compactDock(maxWidth, maxHeight)
+        val compactWidth = compactCardWidth(maxWidth)
         val railSpace = if (besideRail) RAIL_SPACE else 0.dp
         // A navigation bar or cutout at the side pushes the card further in.
         val sideInset = if (besideRail) WindowInsets.safeDrawing.getRight(LocalDensity.current, LocalLayoutDirection.current) else 0
@@ -429,7 +430,7 @@ fun GameScreen(
             contentAlignment = if (docked) Alignment.BottomEnd else Alignment.BottomCenter,
         ) {
             // The news scrolls, and the turn's buttons stay in reach.
-            PlainCard(Modifier.widthIn(max = if (besideRail) 360.dp else if (docked) 460.dp else 560.dp).fillMaxWidth().onSizeChanged {
+            PlainCard(Modifier.widthIn(max = if (besideRail) compactWidth else if (docked) 460.dp else 560.dp).fillMaxWidth().onSizeChanged {
                 cardWidth = it.width
                 reportCovered()
             }.heightIn(max = cardMaxHeight)) {

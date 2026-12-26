@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsOwner
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import com.andreaserick.multiversechess.FakePlatform
@@ -28,6 +29,7 @@ import com.andreaserick.multiversechess.GameViewModel
 import com.andreaserick.multiversechess.Games
 import com.andreaserick.multiversechess.MadnessChess
 import com.andreaserick.multiversechess.engine.GameMode
+import com.andreaserick.multiversechess.engine.GameSession
 import com.andreaserick.multiversechess.engine.Mode
 import com.andreaserick.multiversechess.engine.Pos
 import com.andreaserick.multiversechess.engine.Side
@@ -35,6 +37,7 @@ import com.andreaserick.multiversechess.engine.Variant
 import com.andreaserick.multiversechess.online.OnlineStatus
 import com.andreaserick.multiversechess.online.Ticket
 import java.io.File
+import kotlin.math.abs
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertNotNull
@@ -61,6 +64,7 @@ class ScreensTest {
     fun close() {
         games.close()
         Palette.dark = false
+        Palette.heat = 0f
     }
 
     /** Draws [content] once each of [presses], the buttons and switches with these names, has been pressed. */
@@ -165,18 +169,37 @@ class ScreensTest {
     /** Phones held sideways, with the status bar on top and the navigation bar below or, with buttons, at the side. */
     @Test
     fun `a phone held sideways keeps the board and the slice buttons in view`() = onMain {
-        for ((width, height) in listOf(740 to 360, 780 to 360, 830 to 393)) {
-            for ((bars, right, bottom) in listOf(Triple("below", 0, 24), Triple("side", 48, 0))) {
+        for ((width, height) in SIDEWAYS_PHONES) {
+            for ((bars, right, bottom) in BARS) {
                 for (dark in listOf(false, true)) {
                     Phone("sideways-$width-$height-$bars-${if (dark) "dark" else "light"}", width, height, right, bottom, dark).use { phone ->
                         phone.settle()
                         phone.assertPlayable("tips")
-                        if (dark) return@use
                         phone.drag()
-                        phone.assertPlayable("dragged")
                         phone.press("Hide tips")
                         phone.press("Present")
-                        phone.assertPlayable("present")
+                        phone.assertPlayable("no-tips")
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * A trial on a phone held sideways: its boards and every button on the screen, none under another.
+     * Of the puzzles a trial can be, one with a single board to play, and the one with the tallest spread.
+     */
+    @Test
+    fun `a trial on a phone held sideways keeps its board and buttons in view`() = onMain {
+        for ((width, height) in listOf(640 to 360, 780 to 360, 830 to 393, 915 to 412)) {
+            for ((bars, right, bottom) in BARS) {
+                for (dark in listOf(false, true)) {
+                    for (boards in listOf("one", "many")) {
+                        Phone("trial-$boards-$width-$height-$bars-${if (dark) "dark" else "light"}", width, height, right, bottom, dark, inferno = true, camera = CameraState()).use { phone ->
+                            phone.descend(boards == "many")
+                            phone.settle()
+                            phone.assertTrialPlayable()
+                        }
                     }
                 }
             }
@@ -195,10 +218,24 @@ class ScreensTest {
                     phone.drag()
                     phone.press("Present")
                     phone.shot("turned-$tips-$width-$height")
-                    // In half a split screen the top bar and the card cover everything, so there's no
-                    // board to see until the window is tall again.
+                    // In half a split screen the card covers the board, so there's little to see: the
+                    // next test looks at the camera there instead.
                     if (height > 300) assertTrue(phone.boardPixels() > 4_000, "$tips $width x $height: ${phone.boardPixels()}")
                 }
+            }
+        }
+    }
+
+    @Test
+    fun `half a split screen leaves the camera a place to be`() = onMain {
+        val camera = CameraState()
+        Phone("split", 400, 800, right = 0, bottom = 24, dark = false, camera = camera).use { phone ->
+            phone.settle()
+            for ((width, height) in listOf(400 to 270, 400 to 800)) {
+                phone.resize(width, height)
+                phone.drag()
+                assertTrue(camera.scale > 0f && camera.scale.isFinite(), "$width x $height: scale ${camera.scale}")
+                assertTrue(camera.offset.x.isFinite() && camera.offset.y.isFinite(), "$width x $height: ${camera.offset}")
             }
         }
     }
@@ -212,14 +249,18 @@ class ScreensTest {
         private val right: Int,
         private val bottom: Int,
         dark: Boolean,
+        /** Draws the Inferno's screen alone, with a trial, rather than the app. */
+        private val inferno: Boolean = false,
+        /** Draws the game's screen alone, or the Inferno's, with this camera to look into. */
+        private val camera: CameraState? = null,
     ) : AutoCloseable {
         private val owners = mutableListOf<SemanticsOwner>()
         private val viewModel = games.open(FakePlatform(File(dir, name).apply { mkdirs() })).apply {
             startGame(GameMode(modes = Mode.entries.toSet()))
-        }
+        }.also { Palette.dark = dark }
         private var time = 0L
         private var size = IntSize(width, height)
-        private val surface = SkiaSurface.makeRasterN32Premul(900, 900)
+        private val surface = SkiaSurface.makeRasterN32Premul(1000, 900)
         private val scene = CanvasLayersComposeScene(
             density = Density(1f),
             size = size,
@@ -242,7 +283,30 @@ class ScreensTest {
         private fun insets() = PlatformInsets(top = STATUS_BAR, right = right, bottom = bottom)
 
         init {
-            scene.setContent { MadnessChess(viewModel, systemDark = dark, onDark = {}) }
+            scene.setContent {
+                when {
+                    inferno -> MultiverseChessTheme { Trial(assertNotNull(camera)) }
+                    camera != null -> MultiverseChessTheme {
+                        GameScreen(
+                            viewModel.session!!, thinking = false, online = null, aiName = null, aiRemark = null, nextPuzzle = null,
+                            onTap = {}, onSubmit = {}, onUndo = {}, onResign = {}, onShowSolution = {}, onRestartPuzzle = {},
+                            onClaimNoLegalTurn = {}, onStartPuzzle = {}, onExit = {}, camera = camera,
+                        )
+                    }
+                    else -> MadnessChess(viewModel, systemDark = dark, onDark = {})
+                }
+            }
+        }
+
+        @Composable
+        private fun Trial(camera: CameraState) {
+            val side = viewModel.session!!.playerSide
+            InfernoScreen(
+                side = side, opponent = side.opponent.displayName, souls = viewModel.hellSouls(), chosen = viewModel.trialSoul,
+                trial = trial, checking = false, seconds = 90, clockRunning = true,
+                notice = null, ended = null, onChoose = {}, onTap = {}, onSubmit = {}, onUndo = {}, onRestart = {},
+                onSkip = {}, onNext = {}, onLeave = {}, active = true, camera = camera,
+            )
         }
 
         override fun close() = scene.close()
@@ -250,6 +314,17 @@ class ScreensTest {
         private fun frame() {
             surface.canvas.clear(0)
             scene.render(surface.canvas.asComposeCanvas(), time)
+        }
+
+        private var trial: GameSession? = null
+
+        /** Takes a Black pawn down to the Inferno, to a trial on one board or on the most there are. */
+        suspend fun descend(manyBoards: Boolean) {
+            Palette.heat = 1f
+            viewModel.play("e2e4", "d7d5", "e4d5")
+            viewModel.enterHell()
+            val trials = viewModel.allPuzzles.map { GameSession(GameMode(puzzle = it)) }
+            trial = if (manyBoards) trials.maxBy { it.state.focusArea().height } else trials.minBy { it.state.focusArea().height }
         }
 
         suspend fun settle() = repeat(61) {
@@ -264,18 +339,23 @@ class ScreensTest {
             settle()
         }
 
-        private fun buttons(): List<SemanticsNode> {
+        private fun nodes(): List<SemanticsNode> {
             fun below(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::below)
-            return owners.flatMap { below(it.rootSemanticsNode) }.filter { SemanticsActions.OnClick in it.config }
+            return owners.flatMap { below(it.rootSemanticsNode) }
         }
 
-        /** The last so named: the Inferno's screen, waiting out of sight, has an Undo and an End turn too. */
+        private fun buttons() = nodes().filter { SemanticsActions.OnClick in it.config }
+
+        /**
+         * The last so named: the Inferno's screen, waiting out of sight, has an Undo and an End turn
+         * too. Down there, the board's screen is hidden from semantics, so there's only one.
+         */
         private fun button(label: String): SemanticsNode = assertNotNull(
             buttons().lastOrNull { node ->
                 node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label } ||
                     label in node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
             },
-            "no $label",
+            "$name: no $label",
         )
 
         suspend fun press(label: String) {
@@ -311,18 +391,95 @@ class ScreensTest {
             return (0 until pixels.height).sumOf { y -> (0 until pixels.width).count { x -> pixels[x, y] == light } }
         }
 
-        /** The board shows, at a size to play on, and the card leaves the slice buttons clear. */
-        fun assertPlayable(stage: String) {
-            shot("$name-$stage")
-            assertTrue(boardPixels() > 6_000, "$name $stage: ${boardPixels()} pixels of board")
-            // The card's buttons are inset from its edges by 18 and 14.
-            val undo = button("Undo").boundsInRoot
-            val card = Rect(undo.left - 18, 0f, button("End turn").boundsInRoot.right + 18, size.height.toFloat())
-            for (label in listOf("Show the whole multiverse", "History view: this timeline through time", "Parallel view: this moment across timelines")) {
-                val rail = button(label).boundsInRoot
-                assertTrue(!rail.overlaps(card), "$name $stage: the card at $card covers $label at $rail")
-                assertTrue(rail.bottom <= size.height - bottom && rail.right <= size.width - right, "$name $stage: $label at $rail")
+        /**
+         * Where the board is, found by its light squares. All of it shows only if what's found is
+         * square: a board cut off by the screen's edge or lying under a card isn't.
+         */
+        private fun board(): Rect {
+            frame()
+            val pixels = assertNotNull(surface.makeImageSnapshot(IRect.makeWH(size.width, size.height))).toComposeImageBitmap().toPixelMap()
+            val light = Palette.lightSquare
+            var found: Rect? = null
+            for (y in 0 until pixels.height) for (x in 0 until pixels.width) {
+                if (pixels[x, y] != light) continue
+                val here = Rect(x.toFloat(), y.toFloat(), x + 1f, y + 1f)
+                found = found?.let { Rect(minOf(it.left, here.left), minOf(it.top, here.top), maxOf(it.right, here.right), maxOf(it.bottom, here.bottom)) } ?: here
             }
+            return assertNotNull(found, "$name: no board")
+        }
+
+        /** Where the camera puts the boards the trial is played on. */
+        private fun trialBoards(): Rect {
+            val area = assertNotNull(trial).state.focusArea()
+            val camera = assertNotNull(camera)
+            val boards = Rect(camera.toScreen(area.topLeft), camera.toScreen(area.bottomRight))
+            assertTrue(boards.top >= camera.coveredTop, "$name: the trial at $boards, under the bar")
+            return boards
+        }
+
+        /** The label on [button] is all there, not cut short. */
+        private fun assertWhole(label: String) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            button(label).config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+            val text = assertNotNull(layouts.firstOrNull(), "$name: no text for $label")
+            assertTrue(text.lineCount == 1 && text.size.width + 1 >= text.multiParagraph.maxIntrinsicWidth, "$name: $label is cut short")
+        }
+
+        /**
+         * The whole board shows, at a size to play on, beside the card, whose buttons read in full;
+         * [others] are on the screen, clear of the card and the bars.
+         */
+        private fun assertPlayable(stage: String, title: String, turnButtons: List<String>, others: List<String>) {
+            shot("$name-$stage")
+            val screen = Rect(0f, STATUS_BAR.toFloat(), size.width - right.toFloat(), size.height - bottom.toFloat())
+            fun onScreen(part: Rect) = part.left >= screen.left && part.top >= screen.top && part.right <= screen.right && part.bottom <= screen.bottom
+            val turn = turnButtons.map { label ->
+                assertWhole(label)
+                button(label).boundsInRoot.also { assertTrue(onScreen(it), "$name $stage: $label at $it") }
+            }
+            // The card's title is 14 below its top edge, and its buttons are inset from its sides by 18.
+            val top = assertNotNull(
+                nodes().firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == title } },
+                "$name $stage: no $title",
+            ).boundsInRoot.top - 14
+            val card = Rect(turn.first().left - 18, top, turn.last().right + 18, size.height.toFloat())
+            val board = if (inferno) trialBoards() else board()
+            // A single board's light squares make a square, unless part of it is cut off or covered.
+            assertTrue(inferno || abs(board.width - board.height) <= 3f, "$name $stage: the board shows as $board")
+            // Several boards to play can't all be big: a tap on squares too small to aim at zooms in.
+            assertTrue(board.width >= if ("-many-" in name) 60f else 100f, "$name $stage: the board is only $board")
+            // A pixel of grace: a tall spread of boards is framed to the view's very edge.
+            assertTrue(onScreen(board.deflate(1f)) && board.right <= card.left, "$name $stage: the board at $board, the card from ${card.left}")
+            for (label in others) {
+                val other = button(label).boundsInRoot
+                assertTrue(onScreen(other) && other.width > 0f && !other.overlaps(card), "$name $stage: $label at $other, the card from ${card.left}")
+                assertTrue(!other.overlaps(board), "$name $stage: $label at $other over the board at $board")
+            }
+        }
+
+        fun assertPlayable(stage: String) = assertPlayable(
+            stage,
+            "White to move",
+            listOf("Undo", "Present", "End turn"),
+            listOf("Show the whole multiverse", "History view: this timeline through time", "Parallel view: this moment across timelines"),
+        )
+
+        fun assertTrialPlayable() {
+            assertPlayable(
+                "trial",
+                "Trial for your pawn",
+                listOf("New trial", "Undo", "End turn"),
+                listOf("Back to the board", "Start the trial over", "Hint"),
+            )
+            // The fire stays clear of the pieces nearest the bottom: the pale squares of the lowest
+            // rank still show pale.
+            val boards = trialBoards()
+            val square = Layout.SQ * assertNotNull(camera).scale
+            val pixels = assertNotNull(surface.makeImageSnapshot(IRect.makeWH(size.width, size.height))).toComposeImageBitmap().toPixelMap()
+            val rows = (boards.bottom - square).toInt()..<boards.bottom.toInt().coerceAtMost(size.height)
+            val columns = boards.left.toInt().coerceAtLeast(0)..<boards.right.toInt()
+            val pale = rows.sumOf { y -> columns.count { x -> pixels[x, y].green > 0.65f } }
+            assertTrue(pale > rows.count() * columns.count() / 4, "$name: $pale pale pixels in the lowest rank")
         }
     }
 
@@ -355,5 +512,7 @@ class ScreensTest {
 
     private companion object {
         const val STATUS_BAR = 24
+        val SIDEWAYS_PHONES = listOf(640 to 360, 667 to 375, 740 to 360, 780 to 360, 830 to 393, 915 to 412)
+        val BARS = listOf(Triple("below", 0, 24), Triple("side", 48, 0))
     }
 }

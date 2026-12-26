@@ -1,10 +1,13 @@
 package com.andreaserick.multiversechess.ui
 
+import androidx.compose.animation.core.exponentialDecay
+import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntSize
 import kotlin.random.Random
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 
@@ -61,11 +64,83 @@ class CameraStatePropertyTest {
         assertTrue(camera.toScreen(board.topLeft).y >= 132f && camera.toScreen(board.bottomRight).y <= 640f - 428f, "board out of the sliver")
     }
 
+    /** Frames as fast as they're asked for, so a glide runs to its end. */
+    private class Frames : MonotonicFrameClock {
+        var drawn = 0
+        override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R = onFrame(++drawn * 16_000_000L)
+    }
+
+    /** A window a little taller than wide, with 20 pixels left between the bars and the card. */
     @Test
-    fun `the view stays usable whatever covers it`() = runBlocking {
+    fun `a sliver too thin to play in is left out`() = runBlocking {
+        val camera = camera().apply {
+            viewSize = IntSize(400, 420)
+            coveredTop = 108f
+            coveredBottom = 292f
+        }
+        camera.focus(board)
+        assertTrue(camera.scale * Layout.SQ >= 10f, "squares of ${camera.scale * Layout.SQ} pixels")
+    }
+
+    /** The smallest upright phones have little more than that above the card, and keep the board there. */
+    @Test
+    fun `the smallest upright phone keeps the board above its card`() = runBlocking {
+        val camera = camera().apply {
+            viewSize = IntSize(320, 568)
+            coveredTop = 132f
+            coveredBottom = 388f
+        }
+        camera.focus(board)
+        assertTrue(camera.toScreen(board.bottomRight).y <= 568f - 388f, "board under the card")
+    }
+
+    @Test
+    fun `framing without a new zoom gets back a lost one`() = runBlocking {
+        for (lost in listOf(0f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            val camera = camera().apply { viewSize = IntSize(400, 800) }
+            camera.focus(board)
+            camera.scale = lost
+            camera.focus(board)
+            camera.assertUsable("from $lost")
+            camera.assertShows(board, "from $lost")
+        }
+    }
+
+    @Test
+    fun `a fling that isn't a number leaves the view where it was`() = runBlocking(Frames()) {
+        val camera = camera().apply { viewSize = IntSize(400, 800) }
+        camera.focus(board)
+        camera.fling(Offset(Float.NaN, 0f), exponentialDecay())
+        camera.assertUsable("flung")
+    }
+
+    @Test
+    fun `a gliding view jumps out of a place that isn't one`() {
+        val frames = Frames()
+        runBlocking(frames) {
+            val camera = camera().apply { viewSize = IntSize(400, 800) }
+            camera.focus(board)
+            camera.reducedMotion = false
+            camera.scale = 0f
+            camera.focus(board, resetZoom = true)
+            camera.assertUsable("framed again")
+            camera.assertShows(board, "framed again")
+            assertEquals(0, frames.drawn, "glided from nowhere")
+            camera.focus(board.translate(Offset(300f, 0f)))
+            assertTrue(frames.drawn > 0, "didn't glide")
+        }
+    }
+
+    @Test
+    fun `the view stays usable whatever covers it`() = runBlocking { checkCovers(runs = 2_000, gliding = false) }
+
+    @Test
+    fun `a gliding view stays usable whatever covers it`() = runBlocking(Frames()) { checkCovers(runs = 300, gliding = true) }
+
+    private suspend fun checkCovers(runs: Int, gliding: Boolean) {
         val random = Random(1)
-        repeat(2_000) { run ->
-            val camera = camera()
+        repeat(runs) { run ->
+            val camera = camera().apply { reducedMotion = !gliding }
             repeat(20) { step ->
                 val where = "run $run step $step"
                 when (random.nextInt(5)) {

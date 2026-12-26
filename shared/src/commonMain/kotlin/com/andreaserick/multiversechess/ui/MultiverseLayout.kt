@@ -145,9 +145,10 @@ class CameraState {
 
     /**
      * Where an area can be shown, in pixels: between the covered top and bottom, and with a covered
-     * corner, either above it across the full width or beside it down to the bottom. In a view wider
-     * than high, a sliver less than a fifth of it high is left out. With no area left (bars taller
-     * than the screen), the whole view is used, and the board shows partly behind them.
+     * corner, either above it across the full width or beside it down to the bottom. A sliver too
+     * thin to play in is left out: in a view wider than high, one under a fifth of its height. With
+     * no area left (bars taller than the screen), the whole view is used, and the board shows partly
+     * behind them.
      */
     private val regions: List<Rect>
         get() {
@@ -161,8 +162,8 @@ class CameraState {
                     Rect(0f, coveredTop, width - coveredCornerWidth, bottom),
                 )
             }
-            // A small phone held upright has only a sliver above its card, and keeps the board in it.
-            val lowest = if (viewSize.width > viewSize.height) viewSize.height * 0.2f else 0f
+            // A small phone held upright has little above its card, and keeps the board there.
+            val lowest = viewSize.height * if (viewSize.width > viewSize.height) 0.2f else 0.06f
             return candidates.filter { it.width > 0f && it.height > 0f && it.height >= lowest }
         }
 
@@ -215,7 +216,7 @@ class CameraState {
     suspend fun fling(velocity: Offset, decay: DecayAnimationSpec<Offset>) = mutex.mutate {
         moving = true
         try {
-            AnimationState(Offset.VectorConverter, offset, velocity).animateDecay(decay) { offset = value }
+            AnimationState(Offset.VectorConverter, offset, velocity).animateDecay(decay) { place(value, scale) }
         } finally {
             moving = false
         }
@@ -251,7 +252,8 @@ class CameraState {
             .coerceAtLeast(if (fitsAll) smallest else 0f)
             .coerceAtMost(maxSquare / Layout.SQ)
             .coerceIn(minScale, MAX_SCALE)
-        moveTo(shown.center, if (resetZoom || !initialized || fit < scale) fit else scale, region)
+        val rezoom = resetZoom || !initialized || !isPlace(offset, scale) || fit < scale
+        moveTo(shown.center, if (rezoom) fit else scale, region)
     }
 
     /**
