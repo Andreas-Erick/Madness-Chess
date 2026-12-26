@@ -24,5 +24,5 @@ object Judge {
     }
 
     /** Whether the side to move in [state] has a legal turn. */
-    fun legalTurn(state: GameState): TurnSearchResult = TurnSearch(BUDGET, maxOptionalMoves = 2).findLegalTurn(state)
+    fun legalTurn(state: GameState): TurnSearchResult = TurnSearch(BUDGET).findLegalTurn(state)
 }

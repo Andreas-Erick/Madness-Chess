@@ -280,7 +280,7 @@ data class GameSession(
             )
         }
         val after = state.submit()
-        val escape = (TurnSearch(Puzzle.VERIFY_BUDGET, maxOptionalMoves = 2).findLegalTurn(after) as? TurnSearchResult.Found)
+        val escape = (TurnSearch(Puzzle.VERIFY_BUDGET).findLegalTurn(after) as? TurnSearchResult.Found)
             ?.result?.turnMoves?.firstOrNull()
         val reason = if (escape != null) {
             "Not checkmate: ${after.sideToMove.displayName} escapes with ${Notation.describe(after, escape)}."

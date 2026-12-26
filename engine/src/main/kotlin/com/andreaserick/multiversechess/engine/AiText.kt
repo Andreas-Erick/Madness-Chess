@@ -376,7 +376,7 @@ object PuzzleDrafts {
         if (!s.canSubmit) return "Your solution doesn't move on every board in the present."
         if (s.isInCheck(Side.WHITE)) return "Your solution leaves White's king capturable."
         val after = s.submit()
-        val escape = (TurnSearch(Puzzle.VERIFY_BUDGET, maxOptionalMoves = 2).findLegalTurn(after) as? TurnSearchResult.Found)
+        val escape = (TurnSearch(Puzzle.VERIFY_BUDGET).findLegalTurn(after) as? TurnSearchResult.Found)
             ?.result?.turnMoves?.firstOrNull()
         return if (escape != null) "After your solution, Black escapes with ${Notation.describe(after, escape)}." else ""
     }

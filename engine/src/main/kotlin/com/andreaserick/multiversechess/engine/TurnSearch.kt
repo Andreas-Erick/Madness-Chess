@@ -8,22 +8,26 @@ sealed interface TurnSearchResult {
 }
 
 /**
- * Looks for any legal turn: one move on (or onto) each present board, plus up to
- * [maxOptionalMoves] extra moves elsewhere.
+ * Looks for any legal turn: one move on (or onto) each present board, plus any number of extra
+ * moves elsewhere.
  *
- * A full turn can combine many moves across many boards, so the search is capped at
+ * One extra move is nearly always enough, so turns with at most one are searched first. But a turn
+ * can need more (one to wake a timeline, another to pull the present back from it), so
+ * [TurnSearchResult.NoLegalTurn] is only the answer once turns with any number are ruled out.
+ *
+ * A full turn can combine many moves across many boards, so each stage of the search is capped at
  * [nodeBudget] positions and reports [TurnSearchResult.Inconclusive] if it runs out, or if
  * [stop] returns true (checked at every position, so a long search can be cancelled).
  */
 class TurnSearch(
     private val nodeBudget: Int = 4_000,
-    private val maxOptionalMoves: Int = 1,
     private val stop: () -> Boolean = { false },
 ) {
     /**
      * A quick depth-first search usually finds a legal turn within a few positions. If it can't
      * settle the question, a thorough search follows that checks every move at each position before
-     * going deeper, and carries the moves found losing down to the positions below.
+     * going deeper, and carries the moves found losing down to the positions below. If neither finds
+     * one, [exact] has the last word, or [FixedBoardsSearch] for a player who can't create timelines.
      */
     fun findLegalTurn(start: GameState): TurnSearchResult {
         val whole = find(start, splits = false)
@@ -33,8 +37,9 @@ class TurnSearch(
 
     /** [findLegalTurn], with [splits] also trying those that block attacks (see [blockingSplits]). */
     private fun find(start: GameState, splits: Boolean): TurnSearchResult {
-        val quick = search(start, minOf(nodeBudget, QUICK_BUDGET), thorough = false, splits)
-        if (quick != TurnSearchResult.Inconclusive || nodeBudget <= QUICK_BUDGET) return quick
+        val quick = search(start, minOf(nodeBudget, QUICK_BUDGET), maxOptionalMoves = 1, thorough = false, splits)
+        if (quick is TurnSearchResult.Found) return quick
+        if (quick == TurnSearchResult.Inconclusive && nodeBudget <= QUICK_BUDGET) return quick
         if (start.atTimelineLimit(start.sideToMove) && start.turnMoves.isEmpty()) {
             val fixed = try {
                 FixedBoardsSearch(nodeBudget, splits, stop).find(start)?.let { TurnSearchResult.Found(it) } ?: TurnSearchResult.NoLegalTurn
@@ -45,10 +50,23 @@ class TurnSearch(
             // split on another blocks, which isn't offered before. Finding none proves nothing then.
             if (!splits || fixed != TurnSearchResult.NoLegalTurn || start.mandatoryTimelines.size < 2) return fixed
         }
-        return search(start, nodeBudget, thorough = true, splits)
+        if (quick == TurnSearchResult.Inconclusive) {
+            val thorough = search(start, nodeBudget, maxOptionalMoves = 1, thorough = true, splits)
+            if (thorough != TurnSearchResult.NoLegalTurn) return thorough
+        }
+        // With a single board to play, turns with one extra move were all there are.
+        return if (start.playableTimelines().size <= 1) TurnSearchResult.NoLegalTurn else exact(start, splits)
     }
 
-    private fun search(start: GameState, budget: Int, thorough: Boolean, splits: Boolean): TurnSearchResult = try {
+    /**
+     * Looks through turns with as many extra moves as there are timelines to play, which is every
+     * turn there is: each move uses up a board the player could play, and the boards it adds are the
+     * opponent's to play.
+     */
+    internal fun exact(start: GameState, splits: Boolean = false): TurnSearchResult =
+        search(start, nodeBudget, maxOptionalMoves = start.playableTimelines().size, thorough = true, splits)
+
+    private fun search(start: GameState, budget: Int, maxOptionalMoves: Int, thorough: Boolean, splits: Boolean): TurnSearchResult = try {
         val extra: (GameState) -> List<Move> = if (splits) { state -> state.blockingSplits() } else { _ -> emptyList() }
         TurnWalker(budget, maxOptionalMoves, onlyUsefulOptional = true, inheritRefutations = thorough, extraMoves = extra, stop = stop)
             .walk(start) { true }

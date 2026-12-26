@@ -32,7 +32,7 @@ class Puzzle(
             val after = state.submit()
             // Without a threat it can't be mate, and that's much quicker to see than a search.
             if (after.threats().isEmpty()) return false
-            return after.evaluateOutcome(budget, maxOptionalMoves = 2) == Outcome.Checkmate(mover)
+            return after.evaluateOutcome(budget) == Outcome.Checkmate(mover)
         }
     }
 }

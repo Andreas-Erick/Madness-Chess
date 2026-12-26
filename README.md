@@ -643,8 +643,8 @@ on your computer for debug builds, see [relay/README.md](relay/README.md).
 
 ## Known simplifications
 
-* After each turn, a search of up to three seconds checks whether the next player has a legal turn,
-  allowing at most one extra move on a non-present board (two when checking puzzles). With the
+* After each turn, a search of up to three seconds checks whether the next player has a legal turn.
+  It ends the game only after trying every number of extra moves on non-present boards. With the
   default timeline limit it decided every position in our test games; with more timelines it can
   occasionally run out first. The game then continues, and **⋮ › Stuck? Check for a legal turn** searches every
   turn, as long as it takes, to end the game or show a legal first move. A computer that can't
