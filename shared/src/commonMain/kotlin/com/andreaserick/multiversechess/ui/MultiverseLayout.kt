@@ -145,17 +145,25 @@ class CameraState {
 
     /**
      * Where an area can be shown, in pixels: between the covered top and bottom, and with a covered
-     * corner, either above it across the full width or beside it down to the bottom.
+     * corner, either above it across the full width or beside it down to the bottom. In a view wider
+     * than high, a sliver less than a fifth of it high is left out. With no area left (bars taller
+     * than the screen), the whole view is used, and the board shows partly behind them.
      */
     private val regions: List<Rect>
         get() {
             val width = viewSize.width.toFloat()
             val bottom = viewSize.height - coveredBottom
-            if (coveredCornerWidth <= 0f || coveredCornerHeight <= 0f) return listOf(Rect(0f, coveredTop, width, bottom))
-            return listOf(
-                Rect(0f, coveredTop, width, bottom - coveredCornerHeight),
-                Rect(0f, coveredTop, width - coveredCornerWidth, bottom),
-            ).filter { it.width > 0f && it.height > 0f }
+            val candidates = if (coveredCornerWidth <= 0f || coveredCornerHeight <= 0f) {
+                listOf(Rect(0f, coveredTop, width, bottom))
+            } else {
+                listOf(
+                    Rect(0f, coveredTop, width, bottom - coveredCornerHeight),
+                    Rect(0f, coveredTop, width - coveredCornerWidth, bottom),
+                )
+            }
+            // A small phone held upright has only a sliver above its card, and keeps the board in it.
+            val lowest = if (viewSize.width > viewSize.height) viewSize.height * 0.2f else 0f
+            return candidates.filter { it.width > 0f && it.height > 0f && it.height >= lowest }
         }
 
     /** Of [regions], the one that shows [area] biggest. */
@@ -171,9 +179,20 @@ class CameraState {
 
     fun transform(centroid: Offset, pan: Offset, zoom: Float) {
         val newScale = (scale * zoom).coerceIn(minScale, MAX_SCALE)
-        offset = centroid - (centroid - offset) * (newScale / scale) + pan
+        place(centroid - (centroid - offset) * (newScale / scale) + pan, newScale)
+    }
+
+    /**
+     * Moves the camera, unless the place asked for isn't one: a zoom of zero or an offset that isn't
+     * a number would stay in every later move, and the board would be gone for good.
+     */
+    private fun place(newOffset: Offset, newScale: Float) {
+        if (!isPlace(newOffset, newScale)) return
+        offset = newOffset
         scale = newScale
     }
+
+    private fun isPlace(offset: Offset, scale: Float) = scale > 0f && scale.isFinite() && offset.x.isFinite() && offset.y.isFinite()
 
     /** Gliding or sliding on its own, as opposed to still or held by a finger. */
     private var moving = false
@@ -252,10 +271,11 @@ class CameraState {
     /** Glides so world point [center] sits in the middle of [region], at [targetScale]. */
     private suspend fun moveTo(center: Offset, targetScale: Float, region: Rect) {
         val targetOffset = region.center - center * targetScale
-        if (!initialized || reducedMotion) {
+        if (!isPlace(targetOffset, targetScale)) return
+        // There's nothing to glide from if the view isn't anywhere.
+        if (!initialized || reducedMotion || !isPlace(offset, scale)) {
             initialized = true
-            scale = targetScale
-            offset = targetOffset
+            place(targetOffset, targetScale)
             return
         }
         mutex.mutate {

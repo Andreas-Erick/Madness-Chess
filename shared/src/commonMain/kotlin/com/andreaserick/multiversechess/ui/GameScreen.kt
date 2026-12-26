@@ -68,6 +68,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -263,9 +264,16 @@ fun GameScreen(
         // At most a little over half the screen, and on a big tablet no taller than it needs to be
         // to keep the multiverse in view (the news scrolls).
         val cardMaxHeight = if (maxWidth >= 600.dp) minOf(maxHeight * 0.55f, 400.dp) else maxHeight * 0.55f
-        // On a wide screen held sideways, the card sits in the bottom corner, under the right
-        // thumb, instead of over the middle of the board.
-        val docked = maxWidth >= 840.dp && maxWidth > maxHeight
+        // On a screen held sideways, the card sits in the bottom corner, under the right thumb,
+        // instead of over the middle of the board.
+        val docked = maxWidth > maxHeight && maxWidth >= 700.dp
+        // On a phone the card would reach up to the slice buttons, so it sits to the left of them,
+        // and is as narrow as on a phone held upright, to leave the board its room.
+        val besideRail = docked && maxWidth < 840.dp
+        val railSpace = if (besideRail) RAIL_SPACE else 0.dp
+        // A navigation bar or cutout at the side pushes the card further in.
+        val sideInset = if (besideRail) WindowInsets.safeDrawing.getRight(LocalDensity.current, LocalLayoutDirection.current) else 0
+        val besideCard = with(LocalDensity.current) { railSpace.toPx() } + sideInset
         // A little room between the card and what the camera frames above it.
         val coveredGap = with(LocalDensity.current) { 16.dp.toPx() }
         // What the card covers, for the camera: the whole bottom, or when docked only its corner
@@ -278,9 +286,9 @@ fun GameScreen(
         fun reportCovered() {
             camera.coveredBottom = if (docked) 0f else bottomBand + coveredGap
             camera.coveredCornerHeight = if (docked) bottomBand + coveredGap else 0f
-            camera.coveredCornerWidth = if (docked) cardWidth + cardMargin + coveredGap else 0f
+            camera.coveredCornerWidth = if (docked) cardWidth + cardMargin + coveredGap + besideCard else 0f
         }
-        LaunchedEffect(docked) { reportCovered() }
+        LaunchedEffect(docked, besideCard) { reportCovered() }
         val floor = remember(session.mode) { FloorPattern(session.mode.modes) }
         MultiverseView(session, camera, onTap, Modifier.fillMaxSize(), slice, backdrop = { floor.draw(this) })
 
@@ -416,11 +424,12 @@ fun GameScreen(
                     reportCovered()
                 }
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                .padding(12.dp),
+                .padding(12.dp)
+                .padding(end = railSpace),
             contentAlignment = if (docked) Alignment.BottomEnd else Alignment.BottomCenter,
         ) {
             // The news scrolls, and the turn's buttons stay in reach.
-            PlainCard(Modifier.widthIn(max = if (docked) 460.dp else 560.dp).fillMaxWidth().onSizeChanged {
+            PlainCard(Modifier.widthIn(max = if (besideRail) 360.dp else if (docked) 460.dp else 560.dp).fillMaxWidth().onSizeChanged {
                 cardWidth = it.width
                 reportCovered()
             }.heightIn(max = cardMaxHeight)) {
@@ -693,6 +702,9 @@ private val KEY_PANS = mapOf(
     Key.DirectionUp to (0f to 1f),
     Key.DirectionDown to (0f to -1f),
 )
+
+/** The width the slice buttons take from the side: the 48 dp rail and the gap between it and the card. */
+private val RAIL_SPACE = 60.dp
 
 /** How long the scroll stays after a choice: as long as the descent through it takes. */
 private const val SCROLL_BURNS_MILLIS = 1_600L
