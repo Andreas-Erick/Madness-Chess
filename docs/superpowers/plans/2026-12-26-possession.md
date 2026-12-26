@@ -152,7 +152,7 @@ Wallpaper(title, modes: Set<Mode>, modifier); FloorPattern(modes: Set<Mode>)
 ```
 
 - [ ] **Step 1: Write the failing tests:** `Mode.entries.map { it.key }` starts with `"inferno", "quantum"`; a game with both modes is saved with the mode line ending in ` inferno quantum`, exactly as today; `OnlineTicketTest` covers every subset of `Mode.entries`, and a ticket whose JSON lacks a mode's key decodes without that mode.
-- [ ] **Step 2: Implement.** Every place that copies a `GameState` passes `modes` on. JSON keeps one true/false key per mode. The menu shows one `ToggleRow` per mode by looping over `Mode.entries`, and keeps its choice in one `rememberSaveable` with a saver that stores the names.
+- [ ] **Step 2: Implement.** Every place that copies a `GameState` goes through one function, `internal fun GameState.copy(timelines = …, sideToMove = …, turnMoves = …, measurements = …): GameState`, which keeps everything else (`modes`, `timelineLimit`), so a later field can't be lost in one of them (`TurnSearch.kt`, `Quantum.kt`, `Inferno.kt` and `GameState.kt` build copies by hand today). JSON keeps one true/false key per mode. The menu shows one `ToggleRow` per mode by looping over `Mode.entries`, and keeps its choice in one `rememberSaveable` with a saver that stores the names.
 - [ ] **Step 3: Update constructor arguments in tests** (`quantum = true` becomes `modes = setOf(Mode.QUANTUM)`, and so on), nothing else.
 - [ ] **Step 4: Run** `./gradlew verify`. Expected: PASS. Compare the screenshots `ScreensTest` writes with ones from before this task: they must look the same.
 - [ ] **Step 5: Commit** "Keep a game's modes in a set".
@@ -238,3 +238,22 @@ Wallpaper(title, modes: Set<Mode>, modifier); FloorPattern(modes: Set<Mode>)
 - [ ] **Step 4: Run** `./gradlew verify` and `npm --prefix relay test`: PASS. Look at the `possession` and `menu` screenshots, wide and narrow, light and dark: three switches fit, the teal is told apart from the green last-move mark and the blue targets, and nothing is clipped.
 - [ ] **Step 5: Try it** in the PC app (`./gradlew :desktop:run`): switch on all three modes, take a piece, check the log, undo, save, reopen.
 - [ ] **Step 6: Commit** "Bring Possession to the app".
+
+### Task 9: One search decides endings
+
+Approved by the user after Task 2b, which made `FixedBoardsSearch` a special case of `WholeTurnSearch`.
+
+**Files:** Modify `E/TurnSearch.kt`, `ET/CheckmateTest.kt`, `ET/TurnRulesTest.kt`, `ET/QuantumLawsTest.kt`, and any comment that names `FixedBoardsSearch`.
+
+- [ ] **Step 1: Measure** both searches at the timeline limit, on the same saved games (limits 1, 4 and 8, with and without Quantum and Possession), at 2,000,000 positions and 3 seconds, and at 5,000 and 3,000 positions. If `exact` leaves any more positions undecided at 2,000,000 and 3 seconds, stop: the old search stays, and the numbers go in the research note.
+- [ ] **Step 2: Point the existing tests at `TurnSearch.exact`.** Every check stays as strict: the same positions, the same comparisons, the same expected answers. A comparison between the two searches becomes one between `exact` and `BruteForce`, where brute force settles the position, or between `exact` and the quick search's turns otherwise.
+- [ ] **Step 3: Delete `FixedBoardsSearch`** and let `find` go from the quick search to `exact`. Run `./gradlew verify`: PASS.
+- [ ] **Step 4: Commit** "Let one search decide every ending".
+
+### Task 10: Break it, then fix what breaks
+
+Asked for by the user: run the code-breaker audit on the finished project and fix everything it proves.
+
+- [ ] **Step 1: Run the audit** (`/code-breaker`, whole project) and give the user its report.
+- [ ] **Step 2: Plan the fixes** in a section here: one task for each group of breakages that share files, each with a test that fails first, plus the stress tests the audit suggests. Scenarios the audit rejects stay rejected.
+- [ ] **Step 3: Build and review them** like the tasks above. No existing assertion is weakened; no relay deployment, push or release.
