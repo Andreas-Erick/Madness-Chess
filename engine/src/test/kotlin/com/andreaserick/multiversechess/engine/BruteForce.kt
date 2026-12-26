@@ -39,7 +39,7 @@ internal fun GameState.everySplit(): List<Move> = playableTimelines().flatMap { 
     timeline.last.pieces().flatMap { (square, _) ->
         val from = Pos(timeline.index, timeline.end, square.x, square.y)
         val squares = splitsFrom(from)
-        squares.flatMapIndexed { i, a -> squares.drop(i + 1).mapNotNull { b -> splitMove(from, a, b) } }
+        squares.flatMapIndexed { i, a -> squares.drop(i + 1).map { b -> checkNotNull(splitMove(from, a, b)) } }
     }
 }
 
@@ -151,7 +151,7 @@ internal fun quantumTurn(state: GameState, random: Random): List<Move>? = try {
         extraMoves = { s -> if (random.nextInt(3) == 0) s.everySplit().shuffled(random).take(3) else emptyList() },
         order = { s, moves ->
             moves.map { move ->
-                val lively = s.pieceAt(move.from)?.isHalf == true || s.pieceAt(move.to) != null
+                val lively = checkNotNull(s.pieceAt(move.from)).isHalf || s.pieceAt(move.to) != null
                 move to (if (move.split != null) 2 else 0) + (if (lively) 2 else 0) + (if (move.isSpatial) 0 else 1) + random.nextInt(4)
             }.shuffled(random).sortedByDescending { it.second }.map { it.first }
         },

@@ -461,7 +461,7 @@ internal class TurnWalker(
             add(timeline.end.toLong())
             add(timeline.last.fingerprint())
         }
-        // In an order that doesn't depend on the moves': no two leave from the same timeline.
+        // Sorted, so the order of the moves doesn't matter: no two leave from the same timeline.
         for (measurement in measurements.sortedBy { it.results.first().boards.keys.first().l }) addAll(measurement.fingerprints())
     }
 }

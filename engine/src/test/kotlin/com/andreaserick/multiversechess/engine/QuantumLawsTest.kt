@@ -25,7 +25,7 @@ class QuantumLawsTest {
     /** The rules the random games are played with, each of them with and without Possession. */
     private fun withAndWithoutPossession(vararg modes: Mode) = listOf(modes.toSet(), modes.toSet() + Mode.POSSESSION)
 
-    /** Checks what every result of [move], measured by [measured], puts on the board of a game with [state]'s modes. */
+    /** Checks what every result of [move], measured by [measured], takes and puts on the board of a game with [state]'s modes. */
     private fun assertTypes(state: GameState, move: Move, measured: Measurement, message: String) {
         val mover = assertNotNull(state.pieceAt(move.from))
         val taken = state.pieceAt(move.to)
@@ -33,10 +33,11 @@ class QuantumLawsTest {
         val changes = Mode.POSSESSION in state.modes && taken != null && !mover.type.isRoyal
         val at = state.reached(move)
         for (result in measured.results) {
+            assertEquals(if (result.moverReal && result.targetReal) taken?.copy(pair = 0) else null, result.taken, message)
             val landed = result.boards.getValue(at)[move.to.square]
             if (!result.moverReal) {
                 // Nothing arrives, and the twin was the piece all along.
-                assertEquals(if (move.isSpatial) taken else state.boardAt(move.to.l, move.to.t)?.get(move.to.square), landed, message)
+                assertEquals(taken, landed, message)
                 val twin = Quantum.twin(assertNotNull(state.boardAt(move.from.l, move.from.t)), move.from.square)
                 assertEquals(unchanged, result.boards.getValue(BoardId(move.from.l, move.from.t + 1))[twin], message)
             } else {
@@ -73,7 +74,7 @@ class QuantumLawsTest {
                 }
             }
             assertTrue(measured > 500 && checks > 50, "$checks checks among $measured with $modes")
-            assertEquals(Mode.POSSESSION in modes, changed > 100, "$changed captures could change a piece with $modes")
+            assertTrue(if (Mode.POSSESSION in modes) changed > 100 else changed == 0, "$changed captures could change a piece with $modes")
         }
     }
 
@@ -149,7 +150,7 @@ class QuantumLawsTest {
                 assertSame(white, late, "game $game joined late")
             }
             assertTrue(collapses > 50 && freed > 10 && travelled > 5, "$collapses collapses, $freed freed, $travelled travelled with $modes")
-            assertEquals(Mode.POSSESSION in modes, changed > 20, "$changed captures could change a piece with $modes")
+            assertTrue(if (Mode.POSSESSION in modes) changed > 20 else changed == 0, "$changed captures could change a piece with $modes")
         }
     }
 
