@@ -22,52 +22,59 @@ class QuantumLawsTest {
         return GameState(mapOf(0 to Timeline(0, 0, listOf(board))), Side.WHITE, timelineLimit = 0, modes = setOf(Mode.QUANTUM))
     }
 
-    private fun everySplit(state: GameState): List<Move> = state.playableTimelines().flatMap { timeline ->
-        timeline.last.pieces().filter { it.second.side == state.sideToMove }.flatMap { (square, _) ->
-            val from = Pos(timeline.index, timeline.end, square.x, square.y)
-            val squares = state.splitsFrom(from)
-            squares.flatMapIndexed { i, a -> squares.drop(i + 1).map { b -> assertNotNull(state.splitMove(from, a, b)) } }
-        }
-    }
+    /** The rules the random games are played with, each of them with and without Possession. */
+    private fun withAndWithoutPossession(vararg modes: Mode) = listOf(modes.toSet(), modes.toSet() + Mode.POSSESSION)
 
-    /** A random legal turn that likes to split, to travel, and to give halves something to do. */
-    private fun randomTurn(state: GameState, random: Random): List<Move>? = try {
-        TurnWalker(
-            1_500, maxOptionalMoves = 1,
-            extraMoves = { s -> if (random.nextInt(3) == 0) everySplit(s).shuffled(random).take(3) else emptyList() },
-            order = { s, moves ->
-                moves.map { move ->
-                    val lively = s.pieceAt(move.from)!!.isHalf || s.pieceAt(move.to) != null
-                    move to (if (move.split != null) 2 else 0) + (if (lively) 2 else 0) + (if (move.isSpatial) 0 else 1) + random.nextInt(4)
-                }.shuffled(random).sortedByDescending { it.second }.map { it.first }
-            },
-        ).walk(state) { true }?.turnMoves
-    } catch (_: BudgetExceeded) {
-        null
+    /** Checks what every result of [move], measured by [measured], puts on the board of a game with [state]'s modes. */
+    private fun assertTypes(state: GameState, move: Move, measured: Measurement, message: String) {
+        val mover = assertNotNull(state.pieceAt(move.from))
+        val taken = state.pieceAt(move.to)
+        val unchanged = Piece(move.promotion ?: mover.type, mover.side, moved = true)
+        val changes = Mode.POSSESSION in state.modes && taken != null && !mover.type.isRoyal
+        val at = state.reached(move)
+        for (result in measured.results) {
+            val landed = result.boards.getValue(at)[move.to.square]
+            if (!result.moverReal) {
+                // Nothing arrives, and the twin was the piece all along.
+                assertEquals(if (move.isSpatial) taken else state.boardAt(move.to.l, move.to.t)?.get(move.to.square), landed, message)
+                val twin = Quantum.twin(assertNotNull(state.boardAt(move.from.l, move.from.t)), move.from.square)
+                assertEquals(unchanged, result.boards.getValue(BoardId(move.from.l, move.from.t + 1))[twin], message)
+            } else {
+                assertEquals(if (changes && result.targetReal) unchanged.copy(type = taken.type) else unchanged, landed, message)
+            }
+        }
+        assertEquals(unchanged, assertNotNull(state.apply(move).boardAt(at.l, at.t))[move.to.square]?.copy(pair = 0), "$message, still open")
     }
 
     @Test
     fun `in every variant, check with open measurements is what trying every result finds`() {
-        var checks = 0
-        var measured = 0
-        for (variant in Variant.entries) for (game in 0 until 30) {
-            val random = Random(variant.ordinal * 100 + game)
-            var state = GameState.initial(variant, timelineLimit = 1 + game % 3, modes = setOf(Mode.QUANTUM))
-            for (turn in 0 until 20) {
-                val inCheck = state.isInCheck(state.sideToMove)
-                for (move in state.allMoves().shuffled(random).take(60)) {
-                    val child = state.apply(move)
-                    if (child.measurements.isEmpty() || !child.canSubmit) continue
-                    val expected = child.submitOutcomes().flatMapTo(HashSet()) { it.state.kingCaptures(state.sideToMove.opponent).map { m -> m.from to m.to } }
-                    assertEquals(expected, child.kingCaptures(state.sideToMove.opponent).mapTo(HashSet()) { it.from to it.to }, "$variant game $game turn $turn: $move")
-                    assertEquals(expected.isNotEmpty(), child.isInCheckAfter(state, inCheck) || (inCheck && expected.isNotEmpty()), "$variant: $move")
-                    measured++
-                    if (expected.isNotEmpty()) checks++
+        for (modes in withAndWithoutPossession(Mode.QUANTUM)) {
+            var checks = 0
+            var measured = 0
+            var changed = 0
+            // With Possession fewer moves are checks, so it takes more games to see enough of them.
+            for (variant in Variant.entries) for (game in 0 until if (Mode.POSSESSION in modes) 60 else 30) {
+                val random = Random(variant.ordinal * 100 + game)
+                var state = GameState.initial(variant, timelineLimit = 1 + game % 3, modes = modes)
+                for (turn in 0 until 20) {
+                    val inCheck = state.isInCheck(state.sideToMove)
+                    for (move in state.allMoves().shuffled(random).take(60)) {
+                        val child = state.apply(move)
+                        if (child.measurements.isEmpty() || !child.canSubmit) continue
+                        assertTypes(state, move, child.measurements.single(), "$modes, $variant game $game turn $turn: $move")
+                        if (state.changesPiece(move)) changed++
+                        val expected = child.submitOutcomes().flatMapTo(HashSet()) { it.state.kingCaptures(state.sideToMove.opponent).map { m -> m.from to m.to } }
+                        assertEquals(expected, child.kingCaptures(state.sideToMove.opponent).mapTo(HashSet()) { it.from to it.to }, "$variant game $game turn $turn: $move")
+                        assertEquals(expected.isNotEmpty(), child.isInCheckAfter(state, inCheck) || (inCheck && expected.isNotEmpty()), "$variant: $move")
+                        measured++
+                        if (expected.isNotEmpty()) checks++
+                    }
+                    state = quantumTurn(state, random)?.fold(state, GameState::apply)?.settle(random.nextLong())?.state ?: break
                 }
-                state = randomTurn(state, random)?.fold(state, GameState::apply)?.settle(random.nextLong())?.state ?: break
             }
+            assertTrue(measured > 500 && checks > 50, "$checks checks among $measured with $modes")
+            assertEquals(Mode.POSSESSION in modes, changed > 100, "$changed captures could change a piece with $modes")
         }
-        assertTrue(measured > 500 && checks > 50, "$checks checks among $measured")
     }
 
     @Test
@@ -89,7 +96,7 @@ class QuantumLawsTest {
             val start = GameState(mapOf(0 to Timeline(0, 0, listOf(board))), Side.WHITE, timelineLimit = 0, modes = setOf(Mode.QUANTUM))
             val whole = start.allMoves().any { !start.apply(it).isInCheck(Side.WHITE) }
             if (whole) return@repeat
-            val split = everySplit(start).any { !start.apply(it).isInCheck(Side.WHITE) }
+            val split = start.everySplit().any { !start.apply(it).isInCheck(Side.WHITE) }
             val found = TurnSearch().findLegalTurn(start)
             assertEquals(split, found is TurnSearchResult.Found, "$board")
             if (split) saved++ else lost++
@@ -99,46 +106,51 @@ class QuantumLawsTest {
 
     @Test
     fun `random games come out the same on both devices, and on one that joins late`() {
-        var collapses = 0
-        var freed = 0
-        var travelled = 0
-        for (game in 0 until 40) {
-            val random = Random(game)
-            val mode = GameMode(variant = Variant.entries[game % Variant.entries.size], timelineLimit = 2, modes = setOf(Mode.INFERNO, Mode.QUANTUM))
-            // Their own seeds differ, and mustn't matter.
-            var white = GameSession(mode.copy(onlineSide = Side.WHITE), seed = random.nextLong())
-            var black = GameSession(mode.copy(onlineSide = Side.BLACK), seed = random.nextLong())
-            val events = ArrayList<Triple<Side, String, Long>>()
-            fun send(sender: Side, event: OnlineEvent) {
-                val text = OnlineEvent.encode(event)
-                val decoded = assertNotNull(OnlineEvent.decode(text))
-                assertEquals(event, decoded)
-                val roll = random.nextLong()
-                events += Triple(sender, text, roll)
-                white = assertNotNull(white.applyEvent(decoded, sender, roll), "game $game: white refuses $text")
-                black = assertNotNull(black.applyEvent(decoded, sender, roll), "game $game: black refuses $text")
-                assertSame(white, black, "game $game after $text")
-            }
-            for (turn in 0 until 14) {
-                val side = white.state.sideToMove
-                val soul = white.souls.indexOfFirst { it.side == side && !it.freed }
-                if (soul >= 0 && random.nextBoolean()) {
-                    (if (side == Side.WHITE) white else black).free(soul)?.let { send(side, OnlineEvent.Free(soul, it.returned!!)); freed++ }
+        for (modes in withAndWithoutPossession(Mode.INFERNO, Mode.QUANTUM)) {
+            var collapses = 0
+            var freed = 0
+            var travelled = 0
+            var changed = 0
+            for (game in 0 until 40) {
+                val random = Random(game)
+                val mode = GameMode(variant = Variant.entries[game % Variant.entries.size], timelineLimit = 2, modes = modes)
+                // Their own seeds differ, and mustn't matter.
+                var white = GameSession(mode.copy(onlineSide = Side.WHITE), seed = random.nextLong())
+                var black = GameSession(mode.copy(onlineSide = Side.BLACK), seed = random.nextLong())
+                val events = ArrayList<Triple<Side, String, Long>>()
+                fun send(sender: Side, event: OnlineEvent) {
+                    val text = OnlineEvent.encode(event)
+                    val decoded = assertNotNull(OnlineEvent.decode(text))
+                    assertEquals(event, decoded)
+                    val roll = random.nextLong()
+                    events += Triple(sender, text, roll)
+                    white = assertNotNull(white.applyEvent(decoded, sender, roll), "game $game: white refuses $text")
+                    black = assertNotNull(black.applyEvent(decoded, sender, roll), "game $game: black refuses $text")
+                    assertSame(white, black, "game $game after $text")
                 }
-                val mover = if (side == Side.WHITE) white else black
-                val moves = randomTurn(mover.state, random) ?: break
-                val played = moves.fold(mover, GameSession::play)
-                send(side, OnlineEvent.Turn(moves.map { it.from to it.to }, Outcome.Ongoing, false, moves.withIndex().filter { it.value.split != null }.associate { it.index to it.value.split!! }))
-                assertEquals(played.state.measurements.sumOf { listOfNotNull(it.mover, it.target).size } == 0, white.collapses.isEmpty())
-                white.state.timelines.values.forEach { t -> t.boards.forEach { assertTrue(Quantum.isConsistent(it), "game $game") } }
-                collapses += white.collapses.size
-                travelled += white.collapses.count { it.shown.map { pos -> pos.l }.distinct().size > 1 }
+                for (turn in 0 until 14) {
+                    val side = white.state.sideToMove
+                    val soul = white.souls.indexOfFirst { it.side == side && !it.freed }
+                    if (soul >= 0 && random.nextBoolean()) {
+                        (if (side == Side.WHITE) white else black).free(soul)?.let { send(side, OnlineEvent.Free(soul, it.returned!!)); freed++ }
+                    }
+                    val mover = if (side == Side.WHITE) white else black
+                    val moves = quantumTurn(mover.state, random) ?: break
+                    val played = moves.fold(mover, GameSession::play)
+                    changed += mover.state.changesIn(played.state)
+                    send(side, OnlineEvent.Turn(moves.map { it.from to it.to }, Outcome.Ongoing, false, moves.withIndex().filter { it.value.split != null }.associate { it.index to it.value.split!! }))
+                    assertEquals(played.state.measurements.sumOf { listOfNotNull(it.mover, it.target).size } == 0, white.collapses.isEmpty())
+                    white.state.timelines.values.forEach { t -> t.boards.forEach { assertTrue(Quantum.isConsistent(it), "game $game") } }
+                    collapses += white.collapses.size
+                    travelled += white.collapses.count { it.shown.map { pos -> pos.l }.distinct().size > 1 }
+                }
+                var late = GameSession(mode.copy(onlineSide = Side.BLACK))
+                for ((sender, text, roll) in events) late = assertNotNull(late.applyEvent(OnlineEvent.decode(text)!!, sender, roll))
+                assertSame(white, late, "game $game joined late")
             }
-            var late = GameSession(mode.copy(onlineSide = Side.BLACK))
-            for ((sender, text, roll) in events) late = assertNotNull(late.applyEvent(OnlineEvent.decode(text)!!, sender, roll))
-            assertSame(white, late, "game $game joined late")
+            assertTrue(collapses > 50 && freed > 10 && travelled > 5, "$collapses collapses, $freed freed, $travelled travelled with $modes")
+            assertEquals(Mode.POSSESSION in modes, changed > 20, "$changed captures could change a piece with $modes")
         }
-        assertTrue(collapses > 50 && freed > 10 && travelled > 5, "$collapses collapses, $freed freed, $travelled travelled")
     }
 
     private fun assertSame(a: GameSession, b: GameSession, message: String) {
@@ -153,25 +165,27 @@ class QuantumLawsTest {
 
     @Test
     fun `a game saved in the middle of any turn goes on as if it hadn't been`() {
-        var collapses = 0
-        for (game in 0 until 30) {
-            val random = Random(1_000 + game)
-            var session = GameSession(GameMode(variant = Variant.entries[game % Variant.entries.size], timelineLimit = 1, modes = setOf(Mode.INFERNO, Mode.QUANTUM)), seed = random.nextLong())
-            for (turn in 0 until 10) {
-                val moves = randomTurn(session.state, random) ?: break
-                val played = moves.fold(session, GameSession::play)
-                val restored = assertNotNull(SavedGame.decode(SavedGame.encode(played)), "game $game turn $turn")
-                assertSame(played.copy(collapses = emptyList()), restored, "game $game turn $turn")
-                // Judging each turn is slow and beside the point here.
-                val (state, found) = played.state.settle(played.seed).let { it.state to it.collapses }
-                val again = restored.state.settle(restored.seed)
-                assertEquals(state.boards(), again.state.boards(), "game $game turn $turn")
-                assertEquals(found, again.collapses)
-                collapses += found.size
-                session = played.copy(state = state, previous = null, lastTurn = moves)
+        for (modes in withAndWithoutPossession(Mode.INFERNO, Mode.QUANTUM)) {
+            var collapses = 0
+            for (game in 0 until 30) {
+                val random = Random(1_000 + game)
+                var session = GameSession(GameMode(variant = Variant.entries[game % Variant.entries.size], timelineLimit = 1, modes = modes), seed = random.nextLong())
+                for (turn in 0 until 10) {
+                    val moves = quantumTurn(session.state, random) ?: break
+                    val played = moves.fold(session, GameSession::play)
+                    val restored = assertNotNull(SavedGame.decode(SavedGame.encode(played)), "game $game turn $turn")
+                    assertSame(played.copy(collapses = emptyList()), restored, "game $game turn $turn")
+                    // Judging each turn is slow and beside the point here.
+                    val (state, found) = played.state.settle(played.seed).let { it.state to it.collapses }
+                    val again = restored.state.settle(restored.seed)
+                    assertEquals(state.boards(), again.state.boards(), "game $game turn $turn")
+                    assertEquals(found, again.collapses)
+                    collapses += found.size
+                    session = played.copy(state = state, previous = null, lastTurn = moves)
+                }
             }
+            assertTrue(collapses > 30, "$collapses collapses with $modes")
         }
-        assertTrue(collapses > 30, "$collapses collapses")
     }
 
     @Test

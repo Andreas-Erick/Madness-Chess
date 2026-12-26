@@ -450,6 +450,8 @@ internal class TurnWalker(
      * Identifies a position within a turn by the timelines its moves have touched: each gains at
      * most one board per turn, so its index, end and latest board determine it. Boards are kept
      * as fingerprints, so remembering many positions stays cheap however big the multiverse is.
+     * With open measurements, the boards each can leave count too: those shown don't tell, for
+     * one, what stood where a half lands.
      */
     private fun GameState.turnKey(): List<Long> = buildList {
         for (l in timelineIndices) {
@@ -459,5 +461,7 @@ internal class TurnWalker(
             add(timeline.end.toLong())
             add(timeline.last.fingerprint())
         }
+        // In an order that doesn't depend on the moves': no two leave from the same timeline.
+        for (measurement in measurements.sortedBy { it.results.first().boards.keys.first().l }) addAll(measurement.fingerprints())
     }
 }

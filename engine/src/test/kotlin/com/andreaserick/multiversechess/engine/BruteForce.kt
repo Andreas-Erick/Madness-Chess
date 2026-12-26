@@ -26,20 +26,21 @@ internal class BruteForce(private val cap: Int) {
         return search(state, extraMoves)
     }
 
-    private fun GameState.everySplit(): List<Move> = playableTimelines().flatMap { timeline ->
-        timeline.last.pieces().flatMap { (square, _) ->
-            val from = Pos(timeline.index, timeline.end, square.x, square.y)
-            val squares = splitsFrom(from)
-            squares.flatMapIndexed { i, a -> squares.drop(i + 1).mapNotNull { b -> splitMove(from, a, b) } }
-        }
-    }
-
-    /** The timelines this turn's moves changed, which tell its positions apart. */
+    /** The timelines this turn's moves changed and what it measures, which tell its positions apart. */
     private fun GameState.touchedSince(start: GameState): Set<List<Long>> =
         timelines.values.filter { start.timelines[it.index] !== it }.mapTo(HashSet()) { timeline ->
             listOf(timeline.index.toLong(), timeline.start.toLong(), timeline.boards.size.toLong()) +
                 timeline.boards.takeLast(2).map { it.fingerprint() }
-        }
+        }.also { touched -> measurements.mapTo(touched) { it.fingerprints() } }
+}
+
+/** Every way the side to move can split a piece. */
+internal fun GameState.everySplit(): List<Move> = playableTimelines().flatMap { timeline ->
+    timeline.last.pieces().flatMap { (square, _) ->
+        val from = Pos(timeline.index, timeline.end, square.x, square.y)
+        val squares = splitsFrom(from)
+        squares.flatMapIndexed { i, a -> squares.drop(i + 1).mapNotNull { b -> splitMove(from, a, b) } }
+    }
 }
 
 /** One board with a king and two or three other pieces a side, few enough for [BruteForce] to settle what follows. */
@@ -143,11 +144,35 @@ internal fun randomStep(state: GameState, random: Random): GameState? {
     }
 }
 
-/** The piece [move] puts on its destination, as it stands there afterwards. */
+/** A random legal turn with the Quantum rule that likes to split, to travel, and to give halves something to do, or null if none was found. */
+internal fun quantumTurn(state: GameState, random: Random): List<Move>? = try {
+    TurnWalker(
+        1_500, maxOptionalMoves = 1,
+        extraMoves = { s -> if (random.nextInt(3) == 0) s.everySplit().shuffled(random).take(3) else emptyList() },
+        order = { s, moves ->
+            moves.map { move ->
+                val lively = s.pieceAt(move.from)?.isHalf == true || s.pieceAt(move.to) != null
+                move to (if (move.split != null) 2 else 0) + (if (lively) 2 else 0) + (if (move.isSpatial) 0 else 1) + random.nextInt(4)
+            }.shuffled(random).sortedByDescending { it.second }.map { it.first }
+        },
+    ).walk(state) { true }?.turnMoves
+} catch (_: BudgetExceeded) {
+    null
+}
+
+/** The board [move] puts its piece on. */
+internal fun GameState.reached(move: Move): BoardId {
+    val l = if (move.branches(this)) (apply(move).timelines.keys - timelines.keys).single() else move.to.l
+    return BoardId(l, move.to.t + 1)
+}
+
+/** The piece [move] puts on its destination, as it stands there afterwards, with every half it measures really there. */
 internal fun GameState.arrived(move: Move): Piece {
     val after = apply(move)
-    val l = if (move.branches(this)) (after.timelines.keys - timelines.keys).single() else move.to.l
-    return checkNotNull(after.timelines.getValue(l).last[move.to.square])
+    val at = reached(move)
+    val measured = after.measurements.drop(measurements.size).singleOrNull()
+    val board = if (measured == null) after.boardAt(at.l, at.t) else measured.results.single { it.moverReal && it.targetReal }.boards[at]
+    return checkNotNull(checkNotNull(board)[move.to.square])
 }
 
 /** Whether [move] captures, and its piece is then of another type than it would be without the capture. */

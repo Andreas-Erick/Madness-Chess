@@ -194,32 +194,66 @@ class CheckmateTest {
         assertTrue(compared.changing >= 500, "only ${compared.changing} captures would change a piece")
     }
 
+    @Test
+    fun `the search agrees with brute force where extra moves are needed, with Quantum and Possession`() {
+        val compared = compareMated(18_000 until 21_000) { setOf(Mode.QUANTUM, Mode.POSSESSION) }
+        assertTrue(compared.settled >= 2_000, "only ${compared.settled} positions settled")
+        assertTrue(compared.without >= 100, "only ${compared.without} positions without a legal turn")
+        assertTrue(compared.changing >= 500, "only ${compared.changing} captures would change a piece")
+    }
+
+    /**
+     * White's only legal turn sends the half on a1 to where a knight stood on its own past board. On
+     * the other timeline's, a queen stood there, which takes the king if the half turns out not to
+     * be real. Until that's known, the boards look the same after either.
+     */
+    @Test
+    fun `turns that only differ in what a measurement can find are told apart`() {
+        val half = Piece(PieceType.KNIGHT, Side.WHITE, moved = true, pair = 1)
+        val latest = board("Pb3", "pb4", "Pc2", "pc3", "Pf2", "pf3", "Pg3", "pg4").with(listOf("a1", "h1").map { Square.parse(it) to half })
+        // Leaves the knights no squares on these boards, and the pawns none either.
+        val full = board("Pa3", "Pb3", "Pc2", "Pc1", "Pf1", "Pf2", "Pg3", "Ph3")
+        fun past(piece: String) = listOf(board("Kh1", piece), board(), board(), board(), full, board())
+        for (safe in listOf(1, -1)) for (modes in listOf(setOf(Mode.QUANTUM), setOf(Mode.QUANTUM, Mode.POSSESSION))) {
+            val state = GameState(
+                mapOf(
+                    0 to Timeline(0, 6, listOf(latest)),
+                    safe to Timeline(safe, 2, past("na1"), 0),
+                    -safe to Timeline(-safe, 2, past("qa1"), 0),
+                ),
+                Side.WHITE, modes = modes,
+            )
+            val legal = listOf(Move(Pos.of(0, 6, "a1"), Pos.of(safe, 2, "a1")))
+            assertEquals(legal, state.allMoves().filter { !state.apply(it).isInCheck(Side.WHITE) }, "L$safe, $modes")
+            assertEquals(legal, TurnWalker(1_000, maxOptionalMoves = 1).walk(state) { true }?.turnMoves, "L$safe, $modes")
+            assertTrue(BruteForce(1_000).hasLegalTurn(state), "L$safe, $modes")
+        }
+    }
+
     /**
      * How many positions [compareMated] settled, how many of those had no legal turn or only ones that
      * need several extra moves, and how many captures that change a piece the searches had to try.
      */
     private class Compared(val settled: Int, val without: Int, val needSeveral: Int, val changing: Int)
 
-    /** Compares the searches with brute force on the [matedPresent] position of each of [seeds]. */
+    /** Compares the searches with brute force on the [matedPresent] position of each of [seeds], several at once. */
     private fun compareMated(seeds: IntRange, modes: (Int) -> Set<Mode>): Compared {
-        var settled = 0
-        var without = 0
-        var needSeveral = 0
-        var changing = 0
-        for (seed in seeds) {
-            val state = matedPresent(Random(seed), modes(seed))
-            val expected = settledOrNull { BruteForce(8_000).hasLegalTurn(state) } ?: continue
-            settled++
-            if (!expected) without++
-            changing += state.allMoves().count { state.changesPiece(it) }
-            for ((name, result) in listOf("whole search" to TurnSearch(100_000).findLegalTurn(state), "exact stage" to TurnSearch(100_000).exact(state, state.quantum))) {
-                assertEquals(expected, result.settled(), "$name, seed $seed")
-                if (result is TurnSearchResult.Found) assertLegal(state, result.result, "$name, seed $seed")
-            }
-            if (expected && settledOrNull { BruteForce(8_000).hasLegalTurn(state, extraMoves = 1) } == false) needSeveral++
+        val each = Parallel.map(seeds.toList(), Parallel.threads) { seed -> compareMated(seed, modes(seed)) }.filterNotNull()
+        val all = Compared(each.size, each.sumOf { it.without }, each.sumOf { it.needSeveral }, each.sumOf { it.changing })
+        println("Compared ${all.settled} positions, ${all.without} of them without a legal turn, ${all.needSeveral} needing several extra moves; ${all.changing} captures that change a piece to choose from")
+        return all
+    }
+
+    /** The same for the position of [seed] alone, or null if brute force can't settle it. */
+    private fun compareMated(seed: Int, modes: Set<Mode>): Compared? {
+        val state = matedPresent(Random(seed), modes)
+        val expected = settledOrNull { BruteForce(8_000).hasLegalTurn(state) } ?: return null
+        for ((name, result) in listOf("whole search" to TurnSearch(100_000).findLegalTurn(state), "exact stage" to TurnSearch(100_000).exact(state, state.quantum))) {
+            assertEquals(expected, result.settled(), "$name, seed $seed")
+            if (result is TurnSearchResult.Found) assertLegal(state, result.result, "$name, seed $seed")
         }
-        println("Compared $settled positions, $without of them without a legal turn, $needSeveral needing several extra moves; $changing captures that change a piece to choose from")
-        return Compared(settled, without, needSeveral, changing)
+        val needsSeveral = expected && settledOrNull { BruteForce(8_000).hasLegalTurn(state, extraMoves = 1) } == false
+        return Compared(1, if (expected) 0 else 1, if (needsSeveral) 1 else 0, state.allMoves().count { state.changesPiece(it) })
     }
 
     private fun settledOrNull(search: () -> Boolean): Boolean? = try {

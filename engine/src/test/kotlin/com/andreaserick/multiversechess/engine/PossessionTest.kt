@@ -106,6 +106,61 @@ class PossessionTest {
         assertEquals(moved(PieceType.QUEEN), state.move("e1", "e5")["e5"])
     }
 
+    /** What the capture [from]-[to] can leave besides the kings, over many seeds. */
+    private fun results(from: String, to: String, halves: Pair<Piece, List<String>>, vararg pieces: String): Set<Map<String, Piece>> {
+        val board = board("Kh1", "kh8", *pieces).with(halves.second.map { Square.parse(it) to halves.first })
+        val open = position(board, modes = setOf(Mode.QUANTUM, Mode.POSSESSION)).move(from, to)
+        return (0L until 200L).mapTo(HashSet()) { seed ->
+            open.settle(seed).state.timelines.getValue(0).last.pieces()
+                .filter { !it.second.type.isRoyal }.associate { (square, piece) -> square.toString() to piece }
+        }
+    }
+
+    private fun half(type: PieceType, side: Side) = Piece(type, side, moved = true, pair = 1)
+
+    @Test
+    fun `taking a half changes the piece only if it was there`() {
+        assertEquals(
+            setOf(
+                mapOf("d5" to moved(PieceType.QUEEN)),
+                mapOf("d5" to moved(PieceType.ROOK), "a5" to moved(PieceType.QUEEN, Side.BLACK)),
+            ),
+            results("d1", "d5", half(PieceType.QUEEN, Side.BLACK) to listOf("d5", "a5"), "Rd1"),
+        )
+    }
+
+    @Test
+    fun `a half that captures changes only if it was there itself, and its twin never does`() {
+        assertEquals(
+            setOf(
+                mapOf("g5" to moved(PieceType.KNIGHT)),
+                mapOf("g5" to Piece(PieceType.KNIGHT, Side.BLACK), "f1" to moved(PieceType.BISHOP)),
+            ),
+            results("c1", "g5", half(PieceType.BISHOP, Side.WHITE) to listOf("c1", "f1"), "ng5"),
+        )
+    }
+
+    @Test
+    fun `a pawn that takes a half on the last rank promotes if it wasn't there`() {
+        assertEquals(
+            setOf(
+                mapOf("b8" to moved(PieceType.KNIGHT)),
+                mapOf("b8" to moved(PieceType.QUEEN), "c6" to moved(PieceType.KNIGHT, Side.BLACK)),
+            ),
+            results("a7", "b8", half(PieceType.KNIGHT, Side.BLACK) to listOf("b8", "c6"), "Pa7"),
+        )
+    }
+
+    @Test
+    fun `nothing becomes royal by taking a royal piece`() {
+        val state = withKings()
+        for (royal in listOf(PieceType.KING, PieceType.ROYAL_QUEEN)) {
+            val taken = Piece(royal, Side.BLACK)
+            assertEquals(PieceType.ROOK, state.typeAfter(moved(PieceType.ROOK), taken, promotion = null))
+            assertEquals(PieceType.PAWN, state.typeAfter(moved(PieceType.PAWN), taken, promotion = null))
+        }
+    }
+
     @Test
     fun `in random games of every variant, no pawn is stuck and no royal piece comes or goes`() {
         for (variant in Variant.entries) {
@@ -120,6 +175,8 @@ class PossessionTest {
                         val arrived = state.arrived(move).type
                         assertEquals(before.isRoyal, arrived.isRoyal, message)
                         if (before.isRoyal) assertEquals(before, arrived, message)
+                        val taken = state.capturedBy(move)
+                        if (taken != null && !before.isRoyal) assertEquals(taken.type, arrived, message)
                         for ((l, timeline) in state.apply(move).timelines) {
                             if (timeline === state.timelines[l]) continue
                             assertTrue(timeline.last.pieces().none { (at, piece) -> piece.type.isPawnLike && (at.y == 0 || at.y == 7) }, message)
