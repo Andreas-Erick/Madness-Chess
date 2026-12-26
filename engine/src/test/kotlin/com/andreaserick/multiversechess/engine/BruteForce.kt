@@ -4,21 +4,34 @@ import kotlin.random.Random
 
 /**
  * Looks for a legal turn the slow way, to compare the real search with: every move of
- * [GameState.allMoves] in every order, any number of them, leaving nothing out because it couldn't
- * help. Whether a turn is legal is only asked once it's finished, with the full check.
+ * [GameState.allMoves] in every order, and with the Quantum rule every split, any number of them,
+ * leaving nothing out because it couldn't help. Whether a turn is legal is only asked once it's finished, with the full check.
  * Throws [BudgetExceeded] past [cap] positions.
  */
 internal class BruteForce(private val cap: Int) {
-    fun hasLegalTurn(state: GameState): Boolean {
-        val seen = HashSet<Set<List<Long>>>()
+    /** Whether there's a legal turn with at most [extraMoves] moves that don't play a present board. */
+    fun hasLegalTurn(state: GameState, extraMoves: Int = Int.MAX_VALUE): Boolean {
+        val seen = HashSet<Pair<Set<List<Long>>, Int>>()
 
-        fun search(at: GameState): Boolean {
-            if (!seen.add(at.touchedSince(state))) return false
+        fun search(at: GameState, left: Int): Boolean {
+            if (!seen.add(at.touchedSince(state) to left)) return false
             if (seen.size > cap) throw BudgetExceeded()
             if (at.canSubmit && !at.isInCheck(at.sideToMove)) return true
-            return at.allMoves().any { search(at.apply(it)) }
+            val present = at.mandatoryTimelines.associateWith { at.timelines.getValue(it).end }
+            return (at.allMoves() + at.everySplit()).any { move ->
+                val extra = extraMoves != Int.MAX_VALUE && move.from.l !in present && present[move.to.l] != move.to.t
+                (!extra || left > 0) && search(at.apply(move), if (extra) left - 1 else left)
+            }
         }
-        return search(state)
+        return search(state, extraMoves)
+    }
+
+    private fun GameState.everySplit(): List<Move> = playableTimelines().flatMap { timeline ->
+        timeline.last.pieces().flatMap { (square, _) ->
+            val from = Pos(timeline.index, timeline.end, square.x, square.y)
+            val squares = splitsFrom(from)
+            squares.flatMapIndexed { i, a -> squares.drop(i + 1).mapNotNull { b -> splitMove(from, a, b) } }
+        }
     }
 
     /** The timelines this turn's moves changed, which tell its positions apart. */
@@ -45,6 +58,61 @@ internal fun randomPosition(random: Random): GameState {
     val board = Board.parse(*Array(8) { "........" }).with(pieces)
     return GameState(mapOf(0 to Timeline(0, 0, listOf(board))), Side.WHITE, timelineLimit = random.nextInt(4))
 }
+
+/**
+ * A position built so that a legal turn, if there is one, takes extra moves: on timeline 0, in the
+ * present, the king is mated on its own board. Two to four more timelines of either player, some
+ * dormant, some ahead of the present, hold a few pieces to branch with. With the Quantum rule the
+ * king has a knight, which often saves it by splitting: from c2, onto a3 and e1.
+ */
+internal fun matedPresent(random: Random, quantum: Boolean): GameState {
+    val pieces = if (quantum) RANDOM_PIECES - PieceType.QUEEN - PieceType.ROOK else RANDOM_PIECES
+    fun board(count: Int): Board {
+        val squares = (0 until 64).map { Square(it % 8, it / 8) }.shuffled(random).iterator()
+        return EMPTY.with(List(count) {
+            val type = pieces.random(random)
+            var square = squares.next()
+            while (type == PieceType.PAWN && square.y !in 1..6) square = squares.next()
+            square to Piece(type, if (random.nextInt(4) > 0) Side.WHITE else Side.BLACK, moved = true)
+        })
+    }
+    fun place(square: String, type: PieceType, side: Side) = Square.parse(square) to Piece(type, side, moved = true)
+    val mated = EMPTY.with(
+        listOf(place("a1", PieceType.KING, Side.WHITE), place("a8", PieceType.ROOK, Side.BLACK), place("b8", PieceType.ROOK, Side.BLACK)) +
+            if (quantum) listOf(place("h1", PieceType.ROOK, Side.BLACK), place(listOf("c2", "f3", "h8").random(random), PieceType.KNIGHT, Side.WHITE)) else emptyList(),
+    )
+    val others = 4 - random.nextInt(5) / 2
+    val ours = maxOf(0, random.nextInt(6) - 4).coerceAtMost(others - 1)
+    val timelines = (ours - others..ours).associateWith { l ->
+        if (l == 0) return@associateWith Timeline(0, 4, listOf(mated))
+        val end = when {
+            // A timeline only White's second new one wakes, which would end the turn.
+            l < -ours - 2 && random.nextInt(3) > 0 -> listOf(1, 3).random(random)
+            // White can play most of the others, mostly ahead of the present.
+            random.nextInt(4) > 0 -> listOf(2, 4, 6, 6, 8).random(random)
+            else -> 1 + random.nextInt(6)
+        }
+        val length = 1 + random.nextInt(minOf(3, end + 1))
+        Timeline(l, end - length + 1, List(length) { i -> board(if (i == length - 1) 1 + random.nextInt(2) else random.nextInt(2)) }, parent = 0)
+    }
+    val state = GameState(timelines, Side.WHITE, timelineLimit = listOf(null, 2, 3, 4).random(random), quantum = quantum)
+    // Every turn starts with a present board to play.
+    if (state.mandatoryTimelines.isEmpty()) return matedPresent(random, quantum)
+    return if (random.nextBoolean()) state else state.mirrored()
+}
+
+/** The same position with the players swapped. */
+private fun GameState.mirrored() = GameState(
+    timelines.values.associate { timeline ->
+        val boards = timeline.boards.map { board ->
+            EMPTY.with(board.pieces().map { (square, piece) -> Square(square.x, 7 - square.y) to piece.copy(side = piece.side.opponent) })
+        }
+        -timeline.index to Timeline(-timeline.index, timeline.start + 1, boards, timeline.parent)
+    },
+    sideToMove.opponent, timelineLimit = timelineLimit, quantum = quantum,
+)
+
+private val EMPTY = Board.parse(*Array(8) { "........" })
 
 private val RANDOM_PIECES =
     listOf(PieceType.QUEEN, PieceType.ROOK, PieceType.BISHOP, PieceType.KNIGHT, PieceType.UNICORN, PieceType.DRAGON, PieceType.PAWN)

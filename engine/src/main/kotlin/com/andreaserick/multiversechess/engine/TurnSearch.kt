@@ -24,10 +24,8 @@ class TurnSearch(
     private val stop: () -> Boolean = { false },
 ) {
     /**
-     * A quick depth-first search usually finds a legal turn within a few positions. If it can't
-     * settle the question, a thorough search follows that checks every move at each position before
-     * going deeper, and carries the moves found losing down to the positions below. If neither finds
-     * one, [exact] has the last word, or [FixedBoardsSearch] for a player who can't create timelines.
+     * A quick depth-first search usually finds a legal turn within a few positions. If it doesn't,
+     * [exact] has the last word, or [FixedBoardsSearch] for a player who can't create timelines.
      */
     fun findLegalTurn(start: GameState): TurnSearchResult {
         val whole = find(start, splits = false)
@@ -37,7 +35,7 @@ class TurnSearch(
 
     /** [findLegalTurn], with [splits] also trying those that block attacks (see [blockingSplits]). */
     private fun find(start: GameState, splits: Boolean): TurnSearchResult {
-        val quick = search(start, minOf(nodeBudget, QUICK_BUDGET), maxOptionalMoves = 1, thorough = false, splits)
+        val quick = quick(start, splits)
         if (quick is TurnSearchResult.Found) return quick
         if (quick == TurnSearchResult.Inconclusive && nodeBudget <= QUICK_BUDGET) return quick
         if (start.atTimelineLimit(start.sideToMove) && start.turnMoves.isEmpty()) {
@@ -50,25 +48,21 @@ class TurnSearch(
             // split on another blocks, which isn't offered before. Finding none proves nothing then.
             if (!splits || fixed != TurnSearchResult.NoLegalTurn || start.mandatoryTimelines.size < 2) return fixed
         }
-        if (quick == TurnSearchResult.Inconclusive) {
-            val thorough = search(start, nodeBudget, maxOptionalMoves = 1, thorough = true, splits)
-            if (thorough != TurnSearchResult.NoLegalTurn) return thorough
-        }
-        // With a single board to play, turns with one extra move were all there are.
-        return if (start.playableTimelines().size <= 1) TurnSearchResult.NoLegalTurn else exact(start, splits)
+        // With a single board to play, turns with one extra move are all there are.
+        return if (quick == TurnSearchResult.NoLegalTurn && start.playableTimelines().size <= 1) quick else exact(start, splits)
     }
 
-    /**
-     * Looks through turns with as many extra moves as there are timelines to play, which is every
-     * turn there is: each move uses up a board the player could play, and the boards it adds are the
-     * opponent's to play.
-     */
-    internal fun exact(start: GameState, splits: Boolean = false): TurnSearchResult =
-        search(start, nodeBudget, maxOptionalMoves = start.playableTimelines().size, thorough = true, splits)
+    /** Whether there's a legal turn with any number of extra moves (see [WholeTurnSearch]). */
+    internal fun exact(start: GameState, splits: Boolean = false): TurnSearchResult = try {
+        WholeTurnSearch(start, nodeBudget, splits, stop).find()?.let { TurnSearchResult.Found(it) } ?: TurnSearchResult.NoLegalTurn
+    } catch (_: BudgetExceeded) {
+        TurnSearchResult.Inconclusive
+    }
 
-    private fun search(start: GameState, budget: Int, maxOptionalMoves: Int, thorough: Boolean, splits: Boolean): TurnSearchResult = try {
+    /** Looks for a legal turn with at most one extra move. */
+    private fun quick(start: GameState, splits: Boolean): TurnSearchResult = try {
         val extra: (GameState) -> List<Move> = if (splits) { state -> state.blockingSplits() } else { _ -> emptyList() }
-        TurnWalker(budget, maxOptionalMoves, onlyUsefulOptional = true, inheritRefutations = thorough, extraMoves = extra, stop = stop)
+        TurnWalker(minOf(nodeBudget, QUICK_BUDGET), maxOptionalMoves = 1, onlyUsefulOptional = true, extraMoves = extra, stop = stop)
             .walk(start) { true }
             ?.let { TurnSearchResult.Found(it) }
             ?: TurnSearchResult.NoLegalTurn
@@ -117,10 +111,13 @@ internal class FixedBoardsSearch(private val nodeBudget: Int, private val splits
         val all = if (splits) state.allMoves() + state.blockingSplits() else state.allMoves()
         val refuted = HashSet<Move>(refutedAbove)
         val safe = HashSet<Move>()
-        // For each board still to play, the moves that play it without leaving a royal piece capturable.
-        val options = open.associateWith { l ->
+        // The moves that play one of the boards still to play without leaving a royal piece capturable.
+        // Only the board with the fewest matters, so counting stops at the fewest so far.
+        var fewest: List<Move>? = null
+        for (l in open) {
             val end = state.timelines.getValue(l).end
-            all.filter { move -> (move.from.l == l || (move.to.l == l && move.to.t == end && !move.isSpatial)) && !move.branches(state) }
+            val moves = all.asSequence()
+                .filter { move -> (move.from.l == l || (move.to.l == l && move.to.t == end && !move.isSpatial)) && !move.branches(state) }
                 .filter { move ->
                     when (move) {
                         in safe -> true
@@ -128,10 +125,11 @@ internal class FixedBoardsSearch(private val nodeBudget: Int, private val splits
                         else -> isSafe(state, move).also { if (it) safe += move else refuted += move }
                     }
                 }
+                .take(fewest?.size ?: Int.MAX_VALUE).toList()
+            if (moves.isEmpty()) return null
+            if (moves.size < (fewest?.size ?: Int.MAX_VALUE)) fewest = moves
         }
-        val moves = options.values.minBy { it.size }
-        if (moves.isEmpty()) return null
-        for (move in moves) {
+        for (move in fewest!!) {
             val played = setOf(move.from.l, move.to.l)
             search(state.apply(move), open - played, refuted.filterTo(HashSet()) { it.from.l !in played && it.to.l !in played })
                 ?.let { return it }
@@ -142,6 +140,185 @@ internal class FixedBoardsSearch(private val nodeBudget: Int, private val splits
     private fun isSafe(state: GameState, move: Move): Boolean {
         if (++nodes > nodeBudget || stop()) throw BudgetExceeded()
         return !state.apply(move).isInCheckAfter(state, parentInCheck = state === start && startInCheck)
+    }
+}
+
+/**
+ * Finds a legal turn from [start] whatever number of moves it takes, or proves there is none. It
+ * relies only on moves adding boards for the opponent to play, each made from the board before it
+ * and its place, and never changing one that exists.
+ *
+ * So the player's other moves can't touch what a move does, apart from two things that are settled
+ * before anything is tried: whether it branches, and which place its new timeline then takes. With
+ * both, a move is a [Play], which adds the same boards in any turn. A turn is a set of plays that
+ * use each timeline once and fill the places for new timelines in order. Threats only grow as
+ * plays are added, so one that loses beside some of a turn's plays loses beside all of them.
+ *
+ * How many timelines a turn creates decides which are active, and with that all it has to do: play
+ * the earliest boards among those ([must]), or start an active timeline before them. Whatever else
+ * it plays can be left out, except a move that takes a timeline's latest board out of the way for a
+ * play that branches from it. A last new timeline that changes nothing about which boards must be
+ * played can be left out too, unless it's itself what plays one or comes before them.
+ *
+ * What a turn has to do is searched like in [FixedBoardsSearch]: whatever has the fewest safe plays
+ * comes first. Every play checked counts towards [nodeBudget]. The proof is in
+ * docs/research/2026-12-26-checkmate-with-new-modes.md.
+ */
+internal class WholeTurnSearch(
+    private val start: GameState,
+    private val nodeBudget: Int,
+    splits: Boolean,
+    private val stop: () -> Boolean,
+) {
+    /** [move], creating the turn's [branch]th new timeline, or none if that's 0. */
+    private data class Play(val move: Move, val branch: Int)
+
+    /**
+     * What a turn still has to do: create its new timelines [branches], and play the timelines
+     * [open], each before the new timeline it's mapped to.
+     */
+    private class Todo(val open: Map<Int, Int>, val branches: Set<Int>)
+
+    private var nodes = 0
+    private val direction = if (start.sideToMove == Side.WHITE) 1 else -1
+    private val created = if (start.sideToMove == Side.WHITE) start.whiteTimelines else start.blackTimelines
+    private val createdByOpponent = start.timelines.size - 1 - created
+    private val playable = start.playableTimelines().associate { it.index to it.end }
+    private val moves = start.allMoves() + if (splits) everySplit() else emptyList()
+    private val from = moves.groupBy { it.from.l }
+    private val onto = moves.filter { landsOnLatest(it) }.groupBy { it.to.l }
+    private val jumps = moves.filter { !it.isSpatial }
+
+    /** Plays that lose whatever else is played. */
+    private val hopeless = HashSet<Play>()
+
+    /** The new timeline that only some moves may create, if any, and which moves those are. */
+    private var restricted = 0
+    private var restriction: (Move) -> Boolean = { true }
+
+    fun find(): GameState? {
+        if (start.isInCheck(start.sideToMove)) return null
+        val room = start.timelineLimit?.let { maxOf(0, it - created) } ?: Int.MAX_VALUE
+        var before: Set<Int>? = null
+        // Each move that creates a timeline leaves from a different one.
+        for (count in 0..minOf(room, jumps.distinctBy { it.from.l }.size)) {
+            val must = must(count)
+            // If one timeline more changes nothing, the turns to look at are those that need it.
+            val same = must == before
+            before = must
+            if (must.isEmpty()) {
+                if (!same) search(count, must)?.let { return it }
+                continue
+            }
+            search(count, must, if (same) count else 0) { it.from.l in must }?.let { return it }
+            // Or an active new timeline starts before the boards that must be played.
+            val present = playable.getValue(must.first())
+            for (early in (if (same) count else 1)..minOf(count, createdByOpponent + 1 - created)) {
+                search(count, emptySet(), early) { it.to.t + 1 < present }?.let { return it }
+            }
+        }
+        return null
+    }
+
+    /** The timelines that stop a turn which creates [count] timelines from ending, or none if the present is the opponent's. */
+    private fun must(count: Int): Set<Int> {
+        val active = start.timelines.values.filter { timeline ->
+            val l = timeline.index * direction
+            if (l >= 0) l <= createdByOpponent + 1 else -l <= created + count + 1
+        }
+        val present = active.minOf { it.end }
+        return active.filter { it.end == present && it.index in playable }.mapTo(HashSet()) { it.index }
+    }
+
+    private fun search(count: Int, open: Set<Int>, restricted: Int = 0, restriction: (Move) -> Boolean = { true }): GameState? {
+        this.restricted = restricted
+        this.restriction = restriction
+        return search(start, emptyList(), Todo(open.associateWith { count + 1 }, (1..count).toSet()), hopeless)
+    }
+
+    /** A legal turn with [played], whose boards [state] has, and plays that do what's left [todo], or null; [losing] ones are skipped. */
+    private fun search(state: GameState, played: List<Play>, todo: Todo, losing: MutableSet<Play>): GameState? {
+        if (todo.open.isEmpty() && todo.branches.isEmpty()) return inOrder(played)
+        val used = HashMap<Int, Int>()
+        for ((move, branch) in played) {
+            used[move.from.l] = branch
+            if (branch == 0) used[move.to.l] = 0
+        }
+        // Each timeline still to create takes a move from one not used yet.
+        if (jumps.filter { it.from.l !in used }.distinctBy { it.from.l }.size < todo.branches.size) return null
+
+        fun fits(play: Play): Boolean {
+            val (move, branch) = play
+            if (move.from.l in used || branch >= (todo.open[move.from.l] ?: Int.MAX_VALUE)) return false
+            if (branch == 0) return move.isSpatial || move.to.l !in used
+            if (branch == restricted && !restriction(move)) return false
+            // Only branches from a latest board that's been played by then.
+            return !landsOnLatest(move) || (used[move.to.l] ?: 0) < branch
+        }
+        fun plays(move: Move) = sequence {
+            if (move.isSpatial || landsOnLatest(move)) yield(Play(move, 0))
+            if (!move.isSpatial) for (branch in todo.branches) yield(Play(move, branch))
+        }
+        val safe = HashMap<Play, GameState>()
+        fun isSafe(play: Play): Boolean {
+            if (play in safe) return true
+            if (play in losing) return false
+            if (++nodes > nodeBudget || stop()) throw BudgetExceeded()
+            val after = state.with(play)
+            return if (after.isInCheckAfter(state, parentInCheck = false)) {
+                losing += play
+                false
+            } else {
+                safe[play] = after
+                true
+            }
+        }
+
+        val tasks = todo.open.keys.map { l -> from[l].orEmpty().asSequence().flatMap(::plays) + onto[l].orEmpty().asSequence().map { Play(it, 0) } } +
+            todo.branches.sortedBy { it != restricted }.map { branch -> jumps.asSequence().map { Play(it, branch) } }
+        var fewest: List<Play>? = null
+        for (task in tasks) {
+            // Counting stops at the fewest so far.
+            val options = task.filter { fits(it) && isSafe(it) }.take(fewest?.size ?: Int.MAX_VALUE).toList()
+            if (options.isEmpty()) return null
+            if (options.size < (fewest?.size ?: Int.MAX_VALUE)) fewest = options
+        }
+        for (play in fewest!!) {
+            val (move, branch) = play
+            val open = todo.open - move.from.l - (if (branch == 0) setOf(move.to.l) else emptySet())
+            val needed = if (branch > 0 && landsOnLatest(move) && move.to.l !in used) mapOf(move.to.l to minOf(branch, open[move.to.l] ?: branch)) else emptyMap()
+            search(safe.getValue(play), played + play, Todo(open + needed, todo.branches - branch), HashSet(losing))?.let { return it }
+        }
+        return null
+    }
+
+    private fun landsOnLatest(move: Move) = !move.isSpatial && playable[move.to.l] == move.to.t && move.to.l != move.from.l
+
+    /** This position with the boards [play] adds, which are the same whatever was played before it. */
+    private fun GameState.with(play: Play): GameState {
+        val (move, branch) = play
+        // Stand-ins for the timelines created before this one and the move that played the board it branches from.
+        val standIn = start.timelines.getValue(move.from.l)
+        val before = start.timelines.toMutableMap()
+        for (i in 1 until branch) before[direction * (created + i)] = standIn
+        if (branch > 0 && landsOnLatest(move)) before[move.to.l] = before.getValue(move.to.l).let { it.appended(it.last) }
+        val made = GameState(before, sideToMove, emptyList(), timelineLimit, quantum).apply(move)
+        val changed = listOf(move.from.l, if (branch > 0) direction * (created + branch) else move.to.l)
+        return GameState(
+            timelines + changed.associateWith { made.timelines.getValue(it) },
+            sideToMove, turnMoves, timelineLimit, quantum, measurements + made.measurements,
+        )
+    }
+
+    /** The position after [played], in an order that makes each do what it was meant to: those that create a timeline last. */
+    private fun inOrder(played: List<Play>): GameState = played.sortedBy { it.branch }.fold(start) { state, play -> state.apply(play.move) }
+
+    private fun everySplit(): List<Move> = start.playableTimelines().flatMap { timeline ->
+        timeline.last.pieces().flatMap { (square, _) ->
+            val piece = Pos(timeline.index, timeline.end, square.x, square.y)
+            val squares = start.splitsFrom(piece)
+            squares.flatMap { a -> squares.filter { b -> Quantum.isFirst(a, b) }.map { b -> Move(piece, piece.copy(x = a.x, y = a.y), split = b) } }
+        }
     }
 }
 
@@ -171,26 +348,15 @@ private const val MAX_REMEMBERED = 200_000
  * another move lands on, which then branches instead of continuing that timeline. Other moves
  * elsewhere are skipped.
  *
- * With [inheritRefutations], each position first checks all its moves and only then goes deeper,
- * passing the moves that left a royal piece capturable down to the positions below, which skip
- * them. That's sound because threats only grow as a turn goes on, as long as the move does the same
- * thing below: its destination must still be the same kind of board (an earlier move can turn a
- * timeline's latest board into the past, so landing there branches instead of continuing it), and
- * if it branches, no other branch may come first (that would change its new timeline's number).
- * A board that every move leaves in check then costs one look instead of one per combination of
- * moves on the other boards.
- *
  * [extraMoves] gives moves to try at a position besides [GameState.allMoves], such as splits.
  * [order] sorts each position's moves to choose which are tried first.
- * Throws [BudgetExceeded] after expanding [nodeBudget] positions (each move checked counts as one,
- * in the thorough mode), or once [stop] returns true.
+ * Throws [BudgetExceeded] after expanding [nodeBudget] positions, or once [stop] returns true.
  */
 internal class TurnWalker(
     private val nodeBudget: Int,
     private val maxOptionalMoves: Int,
     private val extendLegalTurns: Boolean = false,
     private val onlyUsefulOptional: Boolean = false,
-    private val inheritRefutations: Boolean = false,
     private val extraMoves: (GameState) -> List<Move> = { emptyList() },
     private val order: (GameState, List<Move>) -> List<Move> = { _, moves -> moves },
     private val stop: () -> Boolean = { false },
@@ -218,7 +384,7 @@ internal class TurnWalker(
         // check (or the walk would have turned back), so only the start needs a full check.
         val inCheck = start.isInCheck(start.sideToMove)
         if (inCheck && start.turnMoves.isNotEmpty()) return null
-        return walk(start, null, inCheck, maxOptionalMoves, visit, emptySet())
+        return walk(start, null, inCheck, maxOptionalMoves, visit)
     }
 
     /** [state], reached from [parent] (null at the start) whose check was [parentInCheck]. */
@@ -228,15 +394,13 @@ internal class TurnWalker(
         parentInCheck: Boolean,
         optionalLeft: Int,
         visit: (GameState) -> Boolean,
-        refutedAbove: Set<Move>,
     ): GameState? {
         val key = state.turnKey()
         if ((seen[key] ?: -1) >= optionalLeft) return null
         // Remembering positions only saves time; past a point, stop to keep memory bounded.
         if (seen.size < MAX_REMEMBERED) seen[key] = optionalLeft
-        count()
-        // In the thorough mode, the position above already checked this one.
-        if (!inheritRefutations && parent != null && state.isInCheckAfter(parent, parentInCheck)) return null
+        if (++nodes > nodeBudget || stop()) throw BudgetExceeded()
+        if (parent != null && state.isInCheckAfter(parent, parentInCheck)) return null
         // Positions below this one are checked against it: past the start, it isn't in check.
         val inCheck = parent == null && parentInCheck
 
@@ -256,47 +420,13 @@ internal class TurnWalker(
             onlyUsefulOptional -> usefulOptional(state, all, optional)
             else -> optional
         }
-        if (!inheritRefutations) {
-            for (move in order(state, advancing)) {
-                walk(state.apply(move), state, inCheck, optionalLeft, visit, emptySet())?.let { return it }
-            }
-            for (move in order(state, tried)) {
-                walk(state.apply(move), state, inCheck, optionalLeft - 1, visit, emptySet())?.let { return it }
-            }
-            return null
+        for (move in order(state, advancing)) {
+            walk(state.apply(move), state, inCheck, optionalLeft, visit)?.let { return it }
         }
-
-        // Thorough: find every move that leaves a royal piece capturable before going deeper.
-        val refuted = HashSet<Move>()
-        fun survivors(moves: List<Move>) = moves.filter { move ->
-            val loses = move in refutedAbove || run {
-                count()
-                state.apply(move).isInCheckAfter(state, inCheck)
-            }
-            if (loses) refuted += move
-            !loses
-        }
-        val advancingSurvivors = survivors(order(state, advancing))
-        val optionalSurvivors = survivors(order(state, tried))
-        for (move in advancingSurvivors) {
-            walk(state.apply(move), state, inCheck, optionalLeft, visit, stillRefuted(state, refuted, move))?.let { return it }
-        }
-        for (move in optionalSurvivors) {
-            walk(state.apply(move), state, inCheck, optionalLeft - 1, visit, stillRefuted(state, refuted, move))?.let { return it }
+        for (move in order(state, tried)) {
+            walk(state.apply(move), state, inCheck, optionalLeft - 1, visit)?.let { return it }
         }
         return null
-    }
-
-    private fun count() {
-        if (++nodes > nodeBudget || stop()) throw BudgetExceeded()
-    }
-
-    /** The moves of [refuted] that still do the same thing, and so still lose, after [played] in [state]. */
-    private fun stillRefuted(state: GameState, refuted: Set<Move>, played: Move): Set<Move> {
-        fun continues(move: Move) = move.to.l != move.from.l && state.timelines.getValue(move.to.l).end == move.to.t
-        val advanced = if (continues(played)) setOf(played.from.l, played.to.l) else setOf(played.from.l)
-        val branched = played.branches(state)
-        return refuted.filterTo(HashSet()) { move -> move.to.l !in advanced && !(branched && move.branches(state)) }
     }
 
     /** The moves in [optional] that could help complete a legal turn (see [onlyUsefulOptional]). */

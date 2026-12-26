@@ -1,0 +1,114 @@
+multiverse-chess 1
+mode - STANDARD -
+outcome ongoing 0
+side WHITE
+timeline -6 10 0
+board R.BQKBNRP.PPPPP................q*.P*b*.p*p*.......q*..pppp..pprnb.k.nr -
+board R.BQKBN.P.PPPPP................R*.P*b*.p*p*.......q*..pppp..pprnb.k.nr -
+board R.BQKBN.P.PPPPP................q*.P*b*.p*p*..........pppp..pprnb.k.nr -
+board R.BQKBN.P..PPPP...........P*....q*.P*b*.p*p*..........pppp..pprnb.k.nr c3
+board R.BQKBN.P..PPq*P...........P*......P*b*.p*p*..........pppp..pprnb.k.nr -
+timeline -5 18 -3
+board ....KBNRP.PPPPP...N*....P*.........P*q*.p*p*........p*.ppppq*.p*prnbq..nr -
+board ....KBNRP.PPPPP........P*.........P*q*.p*p*........p*.ppppq*.p*prnbq..nr -
+timeline -4 16 2
+board ..B.KBNRP.PPPPP...N*....P*.........P*N*.p*p*........p*.ppppq*.n*prnbq..nr -
+board ..B.KBNRP.PPPPP........P*.........P*N*.p*p*........p*.ppppq*.n*prnbq..nr -
+board ..B.KBNRP.PPPPP........P*.........P*q*.p*p*........p*.pppp..n*prnbq..nr -
+board ..B.KBNRP.PPPPP........P*.........P*N*.p*p*........p*.pppp..n*prnbq..nr -
+timeline -3 16 2
+board ..B.KBNRP.PPPPP...N*....P*.........P*N*.p*p*........p*.ppppq*.p*prnbq..nr -
+board ....KBNRP.PPPPP...N*....P*.........P*N*.p*p*........p*.ppppq*.p*prnbq..nr -
+board ....KBNRP.PPPPP...N*....P*.........P*q*.p*p*........p*.ppppq*.p*prnbq..nr -
+timeline -2 12 1
+board R.BQKBNRP.P.PPPP...........b*.....P*..p*p*..........pppp.k*pprnbqk.nr -
+board R.BQKB.RP.P.PPPP.....N*.....b*.....P*..p*p*..........pppp.k*pprnbqk.nr -
+board b*.BQKB.RP.P.PPPP.....N*...........P*..p*p*..........pppp.k*pprnbqk.nr -
+board B*.BQKB.RP.P.PPPP.....N*...........P*..p*p*..........pppp.k*pprnbqk.nr -
+board B*.BQKB.RP.b*.PPPP.....N*...........P*..p*p*..........pppp.k*pprnbqk.nr -
+board B*.BQKB.RP.B*.PPPP.....N*...........P*..p*p*..........pppp.k*pprnbqk.nr -
+timeline -1 12 1
+board R.BQKBNRP.P.PPPP...........b*.....P*..p*p*..........ppppq*.pprnbqk.nr -
+board R.B.KBNRP.P.PPPP...........Q*.....P*..p*p*..........ppppq*.pprnbqk.nr -
+board R.B.KBNRP.P.PPPP...........p*.....P*...p*..........ppppq*.pprnbqk.nr -
+board ..B.KBNRP.P.PPPP...........p*.....P*...p*..........ppppq*.pprnbqk.nr -
+board ..B.KBNRP.P.PPPP...........p*.....P*...p*..........ppppq*.pprnb.k.nr -
+board ....KBNRP.P.PPPP...........p*.....P*...p*..........ppppq*.pprnb.k.nr -
+board ....KBNRP.P.PPPP...........p*.....P*...p*..........pppp..pprnb.k.nr -
+timeline 0 0 -
+board RNBQKBNRPPPPPPPP................................pppppppprnbqkbnr -
+board RNBQKBNRP.PPPPPP.........P*......................pppppppprnbqkbnr b3
+board RNBQKBNRP.PPPPPP.........P*..........p*...........pppp.ppprnbqkbnr e6
+board RNBQKBNRP.PPPPPP.................P*..p*...........pppp.ppprnbqkbnr -
+board RNBQKBNRP.PPPPPP.................P*b*.p*...........pppp.ppprnbqk.nr -
+board R.BQKBNRP.PPPPPP..N*..............P*b*.p*...........pppp.ppprnbqk.nr -
+board R.BQKBNRP.PPPPPP..N*..............P*b*.p*p*..........pppp..pprnbqk.nr f6
+board R.BQKBNRP.PPPPP...N*............P*.P*b*.p*p*..........pppp..pprnbqk.nr h3
+board R.BQKBNRP.PPPPP...N*............P*.P*b*.p*p*.......q*..pppp..pprnb.k.nr -
+board R.BQKBNRP.PPPPP................P*.P*b*.p*p*.......q*..pppp..pprnb.k.nr -
+board R.BQKBNRP.PPPPP................P*.P*..p*p*.......q*..pppp..pprnb.k.nr -
+board R.BQKB.RP.PPPPP......N*.........P*.P*..p*p*.......q*..pppp..pprnb.k.nr -
+board R.BQKB.RP.PPPPP......N*.........P*.P*..p*p*..........pppp..pprnb.k.nr -
+board ..BQKB.RP.PPPPP......N*.........P*.P*..p*p*..........pppp..pprnb.k.nr -
+board ..BQKB.RP.PPPPP......N*.........P*p*P*..p*p*...........ppp..pprnb.k.nr a6
+board ...QKB.RP.PPPPP......N*.........P*p*P*..p*p*...........ppp..pprnb.k.nr -
+board ...QKB.RP.PPPPP......N*.........P*p*P*..p*p*...........ppp..pprnb.k..r -
+board ...QKB.RP.PPPPP......N*.....Q*...P*p*P*..p*p*...........ppp..pprnb.k..r -
+board ...QKB.RP.PPPPP......N*.....p*...P*p*P*...p*...........ppp..pprnb.k..r -
+timeline 1 7 0
+board R.BQKBNRP.PPPPPP..N*..............P*N*.p*p*..........pppp..pprnbqk.nr -
+board R.BQKBNRP.PPPPPP..N*..............P*b*.p*p*..........pppp..pprnbqk.nr -
+board R.BQKBNRP.P.PPPP..N*........P*.....P*b*.p*p*..........pppp..pprnbqk.nr d3
+board R.BQKBNRP.P.PPPP..N*........b*.....P*..p*p*..........pppp..pprnbqk.nr -
+board R.BQKBNRP.P.PPPP...........b*.....P*..p*p*..........pppp..pprnbqk.nr -
+board b*.BQKBNRP.P.PPPP.................P*..p*p*..........pppp..pprnbqk.nr -
+board R*.BQKBNRP.P.PPPP.................P*..p*p*..........pppp..pprnbqk.nr -
+board R*.BQKBNRP.P.PPPP.................P*..p*p*..........pppp..pprnb.k.nr -
+board ..BQKBNRP.P.PPPP.................P*..p*p*..........pppp..pprnb.k.nr -
+board ..BQKBNRP.P.PPPP.................P*..p*p*..........pppp...prnb.k.nr -
+board ...QKBNRP.P.PPPP.................P*..p*p*..........pppp...prnb.k.nr -
+timeline 2 9 1
+board R.BQKBNRP.PPPPPP..N*..............P*N*.p*p*..........pppp..pprnbqk.nr -
+board R.BQKBNRP.PPPPPP..N*..............P*N*.p*p*........p*.pppp...prnbqk.nr -
+board R.BQKBNRP.PPPPP...N*....P*.........P*N*.p*p*........p*.pppp...prnbqk.nr -
+board R.BQKBNRP.PPPPP...N*....P*.........P*N*.p*p*........p*.pppp...prnbq..nr -
+board ..BQKBNRP.PPPPP...N*....P*.........P*N*.p*p*........p*.pppp...prnbq..nr -
+board ..BQKBNRP.PPPPP...N*....P*.........P*N*.p*p*........p*.ppppq*..prnbq..nr -
+board ..B.KBNRP.PPPPP...N*....P*.........P*N*.p*p*........p*.ppppq*..prnbq..nr -
+board ..B.KBNRP.PPPPP...N*....P*.........P*q*.p*p*........p*.pppp...prnbq..nr -
+board ..B.KBNRP.PPPPP........P*.........P*q*.p*p*........p*.pppp...prnbq..nr -
+board ..B.KBNRP.PPPPP........P*.........P*..p*p*........p*.pppp...prnbq..nr -
+timeline 3 13 1
+board R*.BQKBNRP.P.PPPP.................P*..p*p*..........pppp..pprnbqk.nr -
+board R*.BQKBNRP.P.PPPP.................P*p*.p*p*..........pp.p..pprnbqk.nr c6
+board R*.BQKBNRP.P.PPP................P*.P*p*.p*p*..........pp.p..pprnbqk.nr h3
+board R*.BQKBNRP.P.PPP................q*.P*p*.p*p*..........pp.p..pprnbqk.nr -
+board R*.BQKBN.P.P.PPP................R*.P*p*.p*p*..........pp.p..pprnbqk.nr -
+board R*.BQKBN.P.P.PPP................q*.P*p*.p*p*..........pp.p..pprnb.k.nr -
+timeline 4 15 -2
+board R*.BQKB.RP.P.PPPP.....N*...........P*..p*p*..........pppp.k*pprnbqk.nr -
+board R*.BQKB.RP.P.PPPP.....N*...........P*..p*p*..........pppp.k*pprn.qk.nr -
+board R*.B.KB.RP.P.PPPP.....N*...........P*..p*p*..........pppp.k*pprn.qk.nr -
+board R*.B.KB.RP.P.PPPP.....N*...........P*..p*p*..........pppp.k*pprn..k.nr -
+timeline 5 13 1
+board R*.BQKBNRP.P.PPPP.................P*..p*p*..........pppp..pprnbqk.nr -
+board R*.BQKBNRP.P.PPPP.................P*..p*p*.....q*....pppp..pprnbqk.nr -
+board R*.B.KBNRP.P.PPPP.................P*..p*p*.....Q*....pppp..pprnbqk.nr -
+board R*.B.KBNRP.P.PPPP.................P*p*.p*p*.....Q*....pp.p..pprnbqk.nr c6
+board R*.B.KBNRP.P.PPPP.................P*p*.p*p*..........pp.p..pprnbqk.nr -
+timeline 6 15 -1
+board R.B.KBNRP.P.PPPP...........Q*.....P*...p*..........ppppq*.pprnbqk.nr -
+board R.B.KBNRP.P.PPPP...........Q*.....P*...p*..........pppp..pprnbqk.nr -
+board R.B.KBNRP.P.PPPP.................P*...p*..........pppp..pprnbqk.nr -
+timeline 7 15 5
+board R*.BQKBNRP.P.PPPP.................P*..p*p*.....Q*....pppp..pprnbqk.nr -
+timeline 8 17 -2
+board B*.BQKB.RP.N*.PPPP.....N*...........P*..p*p*..........pppp.k*pprnbqk.nr -
+timeline 9 17 -2
+board B*.BQKB.RP.B*.PPPP.....N*...........P*..p*p*..........pppp.k*pprnbqk.nr -
+timeline 10 11 1
+board R.BQKBNRP.P.PPPP..N*........Q*.....P*..p*p*..........pppp..pprnbqk.nr -
+timeline 11 13 1
+board B*.BQKBNRP.P.PPPP.................P*..p*p*..........pppp..pprnbqk.nr -
+timeline 12 17 3
+board R*.BQKBNRP.P.PPP................q*.P*N*.p*p*..........pp.p..pprnbqk.nr -

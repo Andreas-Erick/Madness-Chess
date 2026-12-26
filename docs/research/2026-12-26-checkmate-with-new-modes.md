@@ -75,6 +75,102 @@ An independent engine documents the same trap, with a position where every legal
 timelines at its start
 ([mechanics, 10.5](https://github.com/ftxi/5dchess_engine/blob/8b36690aef95d4846bd9905f69acd2c85d6cf2de/docs/5d-chess-mechanics.md)).
 
+### Ruling out any number of extra moves
+
+Added after the extra-move limit was fixed. `TurnSearch.exact` now runs `WholeTurnSearch`, whose "none" is final.
+This is why. M is the player to move, O the opponent, and "end" a timeline's latest board.
+
+**Facts relied on.** Nothing else about the rules is used:
+
+- F1. A move only adds boards, and each has O to move. It never changes a board.
+- F2. What is on an added board depends only on the move, the board before it, its place (timeline and time) and facts
+  fixed before the turn. This is the law above: an effect only shapes a board as it's made.
+- F3. M's pieces move from latest boards with M to move, through and onto boards with M to move. O's captures start,
+  pass and land on boards with O to move. A piece can go no further where a board is missing.
+- F4. New timelines are numbered in order. Which are active, and so the present, follows from the two counts and the ends.
+- F5. At the start of a turn, the present has M to move.
+
+**The argument.**
+
+1. *A turn is a set, not a sequence.* By F1 and F3 all of M's moves already exist when the turn starts, and none
+   blocks another except by using up its timeline. A move can only differ in whether it branches, and in the number
+   of its new timeline. With both fixed it's a **play**, and by F2 it adds the same boards whatever else is played.
+2. *Which sets are turns.* Each timeline is played at most once, from it or onto its latest board. The new timelines
+   take the next numbers, one play each. A play that branches from a latest board needs that board's timeline played
+   first: by a play that doesn't branch, or by one with a lower number. So the plays that don't branch can always go
+   first, then the others by number, and no other order needs trying.
+3. *Threats only grow.* A bigger set of plays has all the boards of a smaller one. By F1 and F3 every capture O had is
+   still there. So plays that lose together lose in every turn that has them, and one that loses alone is hopeless.
+   This now holds for branches too, because their number is part of the play.
+4. *What a turn has to do.* Say it makes `n` timelines. By F4 that fixes which old timelines are active. Take the
+   earliest of their ends. If O is to move there, any safe set with `n` branches is a legal turn. If M is, call the
+   active timelines that end there `must(n)`. Then the turn is legal exactly if it plays all of `must(n)`, or if one
+   of its new timelines is active and starts earlier. (Playing them leaves the present one half-move later, with O to
+   move: the other ends with M to move are at least two later.)
+5. *Everything else can go.* Drop each play that doesn't branch, doesn't play one of `must(n)` and doesn't clear a
+   latest board for a branch. No number changes, so by 3 and 4 the rest is still a legal turn.
+6. *The last branch must earn its place.* If `must(n)` is the same as `must(n - 1)`, and the last new timeline neither
+   comes from one of `must(n)` nor is the early active one, drop it too. Nothing depends on the last one, so what is
+   left is a legal turn with `n - 1`. Repeating this, it's enough to look at turns whose last branch does one of
+   those things or changes `must`.
+7. For each `n` that leaves a finite list of jobs: play these timelines, fill these numbers. Every job must be done by
+   exactly one play, so trying each play for one job, then for the next, reaches every such turn. If some job has no
+   safe play left, nothing below can work, by 3.
+
+`n` is at most the number of timelines with a piece that can leave them, and at most what the timeline limit leaves.
+
+**What was wrong with the first idea.** It said an extra branch can only help by waking a dormant timeline. It can
+also help by **taking a number**. White's king may be safe on the third new timeline but not on the first or second,
+so two pointless branches elsewhere save it, with no timeline woken. `CheckmateTest` has two such positions. Several
+present boards may also each need a latest board cleared before they can branch from it. So dormant timelines give no
+bound on the number of extra moves; steps 4 to 6 replace it. Its other parts were right: a safe branch
+that is active and early ends the turn, unless it wakes something earlier still, which `must(n)` covers.
+
+**Cases checked on purpose:** timelines that wake with M to move (they join `must(n)`), present boards whose moves
+branch, landing on a board the turn already played, a start in the middle of a turn (F1 to F4 hold from there), and
+open measurements (a play's results depend only on its own boards, and the check test tries them all). With Quantum
+every split is a play, so this search doesn't need A10. The search for a player at the limit still does, with one
+present board.
+
+**Checks outside the repository**, all against brute force that tries every move and split in any order:
+
+| Positions | Settled by brute force | No legal turn | Need 2 or more extra moves | Wrong |
+|---|---|---|---|---|
+| King mated in the present, 2 to 4 more timelines | 393,217 | 32,786 | 2,188 | 0 |
+| The same with Quantum (5,326 need a split) | 183,275 | 10,430 | 593 | 0 |
+| The same, starting in the middle of a turn, plain and Quantum | 197,899 | 19,288 | 178 | 0 |
+| Kings on several boards, plain and Quantum | 291,854 | 19,081 | 58 | 0 |
+
+Both `exact` and the whole search settled every one. 33,755 more positions were too big for brute force. A copy of the
+engine where pieces vanish, change type or change sides depending on their board, the board before it and its place
+gave 296,399 more settled positions, also without a wrong answer: so the argument needs no more than F2.
+
+**Cost**, on the games of the cost measurement (computer against itself, up to 80 turns, 2,000,000 positions and 3
+seconds). "Before" is the search that allowed many extra moves without this argument:
+
+| | Before | Now |
+|---|---|---|
+| The 30 mates of the 60 games (limits 1, 4, none) | 26 proved, 4 undecided | 30 proved |
+| The four long games without a limit | 1 proved in 2.9 s, 3 undecided | all proved, at most 0.2 s |
+| 23 more mates at limits 4 and 8 | 23 proved, slowest 2.4 s | 23 proved, slowest 0.5 s |
+| Those 30 mates, 60,000 positions | 25 proved | 30 proved |
+
+The games were then played again (they differ, since the computer thinks for a fixed time):
+
+| Limit | Games | Positions | Mates proved | Undecided |
+|---|---|---|---|---|
+| 1 | 20 | 1,465 | 5 | 0 |
+| 4 | 60 | 3,327 | 30 | 9 |
+| 8 | 20 | 837 | 11 | 8 |
+| none | 20 | 786 | 17 | 1 |
+
+A one-off search with luckier choices found a legal turn in all 9 undecided positions at limit 4, the one without a limit and 6 of
+the 8 at limit 8, so those aren't missed mates. For 2 at limit 8, and for one position of the first run (game 5, turn 34, no limit),
+it isn't known. All puzzles are still judged as before with 60,000 positions.
+
+The rows of "What the proof relies on" describe the search as it was. A5 now holds without its exception, A7 only
+matters to the quick search, and A11 is no longer assumed.
+
 ### No search can always be quick
 
 The same project has a draft proof, marked for review, that checkmate detection on 8×8 boards is coNP-complete

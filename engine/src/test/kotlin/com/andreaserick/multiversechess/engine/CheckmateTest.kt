@@ -3,8 +3,10 @@ package com.andreaserick.multiversechess.engine
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** A game may only be ended when there really is no legal turn. */
@@ -40,6 +42,35 @@ class CheckmateTest {
         assertIs<TurnSearchResult.Found>(TurnSearch(2_000_000).findLegalTurn(needsTwoExtra))
         val claimed = GameSession(GameMode(timelineLimit = 4), state = needsTwoExtra).claimNoLegalTurn()
         assertEquals(Outcome.Ongoing, claimed.outcome)
+    }
+
+    /**
+     * White's king can only leave its board for b2 on a new timeline, and Black's knight and bishop
+     * or unicorn take it there if that's the first or the second. So the rooks on L-2 and L-3 have
+     * to travel first, though neither changes what has to be played. In the first position the
+     * king's timeline starts before the present, in the second after it.
+     */
+    @Test
+    fun `a king that is only safe on the third new timeline is found`() {
+        val empty = board()
+        val pawns = board("Pa1", "Pa2", "Pb1")
+        fun rook(l: Int) = l to Timeline(l, 4, listOf(empty, empty, board("Ra5")), 0)
+        val before = mapOf(
+            0 to Timeline(0, 2, listOf(pawns, empty, board("Ka1", "ra8", "rh1", "rh2", "nb2", "ub3"))),
+            -1 to Timeline(-1, 5, listOf(empty), 0),
+        )
+        val after = mapOf(
+            0 to Timeline(0, 4, listOf(board("Ka1", "ra8", "rb8", "rh1", "na2", "bc2"))),
+            -1 to Timeline(-1, 4, listOf(pawns, empty, board("Pa1", "Pa2", "Pb1", "Pb2")), 0),
+        )
+        for ((timelines, start) in listOf(before to 3, after to 5)) {
+            val state = GameState(timelines + rook(-2) + rook(-3), Side.WHITE)
+            assertTrue(BruteForce(100_000).hasLegalTurn(state))
+            assertFalse(BruteForce(100_000).hasLegalTurn(state, extraMoves = 1))
+            val found = assertIs<TurnSearchResult.Found>(TurnSearch(100_000).findLegalTurn(state)).result
+            assertEquals(PieceType.KING, found.pieceAt(Pos.of(3, start, "b2"))?.type)
+            assertTrue(found.canSubmit && !found.isInCheck(Side.WHITE))
+        }
     }
 
     @Test
@@ -82,6 +113,41 @@ class CheckmateTest {
         println("Compared $settled positions, $without of them without a legal turn; settled by each search: $compared")
         assertTrue(settled >= 2_000, "only $settled positions settled")
         assertTrue(without >= 50, "only $without positions without a legal turn")
+    }
+
+    /** Real games without a timeline limit, where many boards ahead of the present can still be played. */
+    @Test
+    fun `mates late in long games are settled`() {
+        for (game in listOf(1, 9, 10, 12)) {
+            val saved = checkNotNull(javaClass.getResource("/mates/game-$game.txt")).readText()
+            val state = assertNotNull(SavedGame.decode(saved)).state
+            assertEquals(TurnSearchResult.NoLegalTurn, TurnSearch(2_000_000).findLegalTurn(state), "game $game")
+        }
+    }
+
+    /** As above, with positions where a legal turn often takes several extra moves, plain and with the Quantum rule. */
+    @Test
+    fun `the search agrees with brute force where extra moves are needed`() {
+        var settled = 0
+        var without = 0
+        var needSeveral = 0
+        for (seed in 0 until 5_000) {
+            val state = matedPresent(Random(seed), quantum = seed % 4 == 0)
+            val expected = settledOrNull { BruteForce(8_000).hasLegalTurn(state) } ?: continue
+            settled++
+            if (!expected) without++
+            for ((name, result) in listOf("whole search" to TurnSearch(100_000).findLegalTurn(state), "exact stage" to TurnSearch(100_000).exact(state, state.quantum))) {
+                assertEquals(expected, result.settled(), "$name, seed $seed")
+                if (result is TurnSearchResult.Found) {
+                    assertTrue(result.result.canSubmit && !result.result.isInCheck(state.sideToMove), "$name, seed $seed: ${result.result.turnMoves}")
+                }
+            }
+            if (expected && settledOrNull { BruteForce(8_000).hasLegalTurn(state, extraMoves = 1) } == false) needSeveral++
+        }
+        println("Compared $settled positions, $without of them without a legal turn, $needSeveral needing several extra moves")
+        assertTrue(settled >= 3_000, "only $settled positions settled")
+        assertTrue(without >= 100, "only $without positions without a legal turn")
+        assertTrue(needSeveral >= 10, "only $needSeveral positions that need several extra moves")
     }
 
     private fun settledOrNull(search: () -> Boolean): Boolean? = try {
