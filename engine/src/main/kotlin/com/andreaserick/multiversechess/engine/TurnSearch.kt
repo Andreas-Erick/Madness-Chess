@@ -26,10 +26,11 @@ class TurnSearch(
     /**
      * A quick depth-first search usually finds a legal turn within a few positions. If it doesn't,
      * [exact] has the last word, or [FixedBoardsSearch] for a player who can't create timelines.
+     * With the Quantum rule, only [exact] can say there's none, as it alone tries every split.
      */
     fun findLegalTurn(start: GameState): TurnSearchResult {
         val whole = find(start, splits = false)
-        // A split saves a king that no single move can only by blocking two attacks at once.
+        // Splits are many and seldom needed, so they're only tried once nothing else works.
         return if (start.quantum && whole == TurnSearchResult.NoLegalTurn) find(start, splits = true) else whole
     }
 
@@ -44,12 +45,12 @@ class TurnSearch(
             } catch (_: BudgetExceeded) {
                 TurnSearchResult.Inconclusive
             }
-            // Order matters for splits: a move on one present board can open an attack that only a
-            // split on another blocks, which isn't offered before. Finding none proves nothing then.
-            if (!splits || fixed != TurnSearchResult.NoLegalTurn || start.mandatoryTimelines.size < 2) return fixed
+            // Finding none proves nothing with splits: only those that block an attack were tried,
+            // and a split may help in another way, or block one that another board's move opens.
+            if (!splits || fixed != TurnSearchResult.NoLegalTurn) return fixed
         }
-        // With a single board to play, turns with one extra move are all there are.
-        return if (quick == TurnSearchResult.NoLegalTurn && start.playableTimelines().size <= 1) quick else exact(start, splits)
+        // With a single board to play, turns with one extra move are all there are, except with splits (as above).
+        return if (!splits && quick == TurnSearchResult.NoLegalTurn && start.playableTimelines().size <= 1) quick else exact(start, splits)
     }
 
     /** Whether there's a legal turn with any number of extra moves (see [WholeTurnSearch]). */

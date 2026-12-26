@@ -69,8 +69,48 @@ class CheckmateTest {
             assertFalse(BruteForce(100_000).hasLegalTurn(state, extraMoves = 1))
             val found = assertIs<TurnSearchResult.Found>(TurnSearch(100_000).findLegalTurn(state)).result
             assertEquals(PieceType.KING, found.pieceAt(Pos.of(3, start, "b2"))?.type)
-            assertTrue(found.canSubmit && !found.isInCheck(Side.WHITE))
+            assertLegal(state, found, "starting at $start")
         }
+    }
+
+    /**
+     * White's king has to leave L0 as the third new timeline, branching from L-1's latest board. The
+     * dragon on L-2 can only branch from that board too, and must be the first: the pieces on L+1
+     * take the king of any other there. So L-1 has to be played before the first new timeline, not
+     * just before the third, and its rook can't make the second.
+     */
+    @Test
+    fun `a board two moves branch from is played before the first of them`() {
+        val empty = board()
+        val start = GameState(
+            mapOf(
+                1 to Timeline(1, 5, listOf(board("qb1", "na2", "nb2", "qg8")), 0),
+                0 to Timeline(0, 4, listOf(board("Ka1"))),
+                -1 to Timeline(-1, 4, listOf(board("Re5")), 0),
+                // The rook's new timeline would hold the king on f8.
+                -2 to Timeline(-2, 4, listOf(board("Kf8"), empty, board("Dh1")), 0),
+                -3 to Timeline(-3, 7, listOf(empty), 0),
+                -4 to Timeline(-4, 6, listOf(empty, empty, board("Kh8")), 0),
+            ),
+            Side.WHITE,
+        )
+        for (state in listOf(start, start.mirrored())) {
+            assertTrue(BruteForce(200_000).hasLegalTurn(state))
+            val found = assertIs<TurnSearchResult.Found>(TurnSearch(100_000).exact(state)).result
+            assertLegal(state, found, "${state.sideToMove}")
+        }
+    }
+
+    /** Whether [end] is what its moves make of [start], each allowed when it's played, and can be submitted. */
+    private fun assertLegal(start: GameState, end: GameState, message: String) {
+        val replayed = end.turnMoves.drop(start.turnMoves.size).fold(start) { at, move ->
+            assertEquals(move, at.moveTo(move.from, move.to, move.split), message)
+            at.apply(move)
+        }
+        val side = start.sideToMove
+        assertTrue(replayed.canSubmit && !replayed.isInCheck(side), "$message: ${end.turnMoves}")
+        val created = if (side == Side.WHITE) replayed.whiteTimelines else replayed.blackTimelines
+        assertTrue(created <= (start.timelineLimit ?: Int.MAX_VALUE), "$message: past the limit with ${end.turnMoves}")
     }
 
     @Test
@@ -131,16 +171,14 @@ class CheckmateTest {
         var settled = 0
         var without = 0
         var needSeveral = 0
-        for (seed in 0 until 5_000) {
-            val state = matedPresent(Random(seed), quantum = seed % 4 == 0)
+        for (seed in 0 until 11_000) {
+            val state = matedPresent(Random(seed), quantum = seed % 3 == 0)
             val expected = settledOrNull { BruteForce(8_000).hasLegalTurn(state) } ?: continue
             settled++
             if (!expected) without++
             for ((name, result) in listOf("whole search" to TurnSearch(100_000).findLegalTurn(state), "exact stage" to TurnSearch(100_000).exact(state, state.quantum))) {
                 assertEquals(expected, result.settled(), "$name, seed $seed")
-                if (result is TurnSearchResult.Found) {
-                    assertTrue(result.result.canSubmit && !result.result.isInCheck(state.sideToMove), "$name, seed $seed: ${result.result.turnMoves}")
-                }
+                if (result is TurnSearchResult.Found) assertLegal(state, result.result, "$name, seed $seed")
             }
             if (expected && settledOrNull { BruteForce(8_000).hasLegalTurn(state, extraMoves = 1) } == false) needSeveral++
         }

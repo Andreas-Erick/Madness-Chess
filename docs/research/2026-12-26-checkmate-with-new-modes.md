@@ -1,6 +1,7 @@
 # Keeping checkmate reliable with new modes
 
-Date: 2026-12-26. Research only: no product code was changed. Code references are to commit `00bc7b2`,
+Date: 2026-12-26. The research itself changed no product code; "Ruling out any number of extra moves" describes a
+search built from it afterwards. Code references are to commit `00bc7b2`,
 in `engine/src/main/kotlin/com/andreaserick/multiversechess/engine/` unless a path is given.
 
 **Verified** means run or read directly in code. **Inferred** means reasoned, not run.
@@ -129,8 +130,8 @@ that is active and early ends the turn, unless it wakes something earlier still,
 **Cases checked on purpose:** timelines that wake with M to move (they join `must(n)`), present boards whose moves
 branch, landing on a board the turn already played, a start in the middle of a turn (F1 to F4 hold from there), and
 open measurements (a play's results depend only on its own boards, and the check test tries them all). With Quantum
-every split is a play, so this search doesn't need A10. The search for a player at the limit still does, with one
-present board.
+every split is a play, so this search doesn't need A10. The quicker searches before it do: they only try splits that
+block an attack. So with Quantum their "none" is never final, and this search always has the last word.
 
 **Checks outside the repository**, all against brute force that tries every move and split in any order:
 
@@ -144,6 +145,8 @@ present board.
 Both `exact` and the whole search settled every one. 33,755 more positions were too big for brute force. A copy of the
 engine where pieces vanish, change type or change sides depending on their board, the board before it and its place
 gave 296,399 more settled positions, also without a wrong answer: so the argument needs no more than F2.
+With Quantum and effects like those, the whole search was wrong in 210 of 90,671 positions while it still trusted the
+quicker searches. Since `exact` has the last word: 0 of 280,229.
 
 **Cost**, on the games of the cost measurement (computer against itself, up to 80 turns, 2,000,000 positions and 3
 seconds). "Before" is the search that allowed many extra moves without this argument:

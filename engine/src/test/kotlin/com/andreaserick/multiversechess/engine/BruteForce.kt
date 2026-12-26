@@ -63,7 +63,8 @@ internal fun randomPosition(random: Random): GameState {
  * A position built so that a legal turn, if there is one, takes extra moves: on timeline 0, in the
  * present, the king is mated on its own board. Two to four more timelines of either player, some
  * dormant, some ahead of the present, hold a few pieces to branch with. With the Quantum rule the
- * king has a knight, which often saves it by splitting: from c2, onto a3 and e1.
+ * king has a knight, which often saves it by splitting: from c2, onto a3 and e1. Then some boards
+ * also hold two halves. One start in four is a move or two into the turn.
  */
 internal fun matedPresent(random: Random, quantum: Boolean): GameState {
     val pieces = if (quantum) RANDOM_PIECES - PieceType.QUEEN - PieceType.ROOK else RANDOM_PIECES
@@ -76,6 +77,11 @@ internal fun matedPresent(random: Random, quantum: Boolean): GameState {
             square to Piece(type, if (random.nextInt(4) > 0) Side.WHITE else Side.BLACK, moved = true)
         })
     }
+    fun Board.withHalves(): Board {
+        if (!quantum || random.nextBoolean()) return this
+        val half = Piece(listOf(PieceType.KNIGHT, PieceType.BISHOP, PieceType.ROOK).random(random), if (random.nextInt(4) > 0) Side.WHITE else Side.BLACK, moved = true, pair = 1)
+        return with((0 until 64).map { Square(it % 8, it / 8) }.filter { this[it] == null }.shuffled(random).take(2).map { it to half })
+    }
     fun place(square: String, type: PieceType, side: Side) = Square.parse(square) to Piece(type, side, moved = true)
     val mated = EMPTY.with(
         listOf(place("a1", PieceType.KING, Side.WHITE), place("a8", PieceType.ROOK, Side.BLACK), place("b8", PieceType.ROOK, Side.BLACK)) +
@@ -84,7 +90,7 @@ internal fun matedPresent(random: Random, quantum: Boolean): GameState {
     val others = 4 - random.nextInt(5) / 2
     val ours = maxOf(0, random.nextInt(6) - 4).coerceAtMost(others - 1)
     val timelines = (ours - others..ours).associateWith { l ->
-        if (l == 0) return@associateWith Timeline(0, 4, listOf(mated))
+        if (l == 0) return@associateWith Timeline(0, 4, listOf(mated.withHalves()))
         val end = when {
             // A timeline only White's second new one wakes, which would end the turn.
             l < -ours - 2 && random.nextInt(3) > 0 -> listOf(1, 3).random(random)
@@ -93,16 +99,21 @@ internal fun matedPresent(random: Random, quantum: Boolean): GameState {
             else -> 1 + random.nextInt(6)
         }
         val length = 1 + random.nextInt(minOf(3, end + 1))
-        Timeline(l, end - length + 1, List(length) { i -> board(if (i == length - 1) 1 + random.nextInt(2) else random.nextInt(2)) }, parent = 0)
+        Timeline(l, end - length + 1, List(length) { i -> board(if (i == length - 1) 1 + random.nextInt(2) else random.nextInt(2)).withHalves() }, parent = 0)
     }
-    val state = GameState(timelines, Side.WHITE, timelineLimit = listOf(null, 2, 3, 4).random(random), quantum = quantum)
+    val limit = listOf(null, 0, 1, 2, 3, 4).random(random)?.coerceAtLeast(ours)
+    val state = GameState(timelines, Side.WHITE, timelineLimit = limit, quantum = quantum)
     // Every turn starts with a present board to play.
     if (state.mandatoryTimelines.isEmpty()) return matedPresent(random, quantum)
-    return if (random.nextBoolean()) state else state.mirrored()
+    val start = if (random.nextBoolean()) state else state.mirrored()
+    if (random.nextInt(4) > 0) return start
+    return (0..random.nextInt(2)).fold(start) { at, _ ->
+        at.allMoves().map { at.apply(it) }.filter { !it.isInCheck(it.sideToMove) }.randomOrNull(random) ?: at
+    }
 }
 
 /** The same position with the players swapped. */
-private fun GameState.mirrored() = GameState(
+internal fun GameState.mirrored() = GameState(
     timelines.values.associate { timeline ->
         val boards = timeline.boards.map { board ->
             EMPTY.with(board.pieces().map { (square, piece) -> Square(square.x, 7 - square.y) to piece.copy(side = piece.side.opponent) })

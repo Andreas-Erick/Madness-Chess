@@ -646,10 +646,11 @@ on your computer for debug builds, see [relay/README.md](relay/README.md).
 * After each turn, a search of up to three seconds checks whether the next player has a legal turn.
   It ends the game only once turns with any number of extra moves on non-present boards are ruled
   out. With the default timeline limit it settled all but 9 of about 3,300 positions in our test
-  games, and all 9 had a legal turn that was just hard to find. With a higher limit it runs out
-  more often. The game then continues, and **⋮ › Stuck? Check for a legal turn** searches every
-  turn, as long as it takes, to end the game or show a legal first move. A computer that can't
-  find a turn resigns rather than being declared mated.
+  games, and all 9 had a legal turn that was just hard to find. With a limit of 8 it ran out in 8
+  of about 800, and with no limit in 1 of about 800. The game then continues, and
+  **⋮ › Stuck? Check for a legal turn** searches every turn, as long as it takes, to end the game
+  or show a legal first move. A computer that can't find a turn resigns rather than being declared
+  mated.
 * Castling only checks whether the king's squares are attacked on its own board, not by pieces
   elsewhere in the multiverse.
 * Pawns always promote to a queen.
