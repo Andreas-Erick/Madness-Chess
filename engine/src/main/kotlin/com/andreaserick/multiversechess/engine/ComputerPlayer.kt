@@ -222,27 +222,30 @@ class ComputerPlayer(
         }
     }
 
-    /** Captures of valuable pieces first, otherwise random order. */
-    private fun ordered(state: GameState, moves: List<Move>, random: Random): List<Move> =
-        moves.shuffled(random).sortedByDescending { state.pieceAt(it.to)?.type?.value ?: 0 }
+    /** Captures of valuable pieces first (with Possession, the captures worth most), otherwise random order. */
+    private fun ordered(state: GameState, moves: List<Move>, random: Random): List<Move> {
+        val shuffled = moves.shuffled(random)
+        return if (Mode.POSSESSION in state.modes) {
+            shuffled.sortedByDescending { state.captureWorth(it) }
+        } else {
+            shuffled.sortedByDescending { state.pieceAt(it.to)?.type?.value ?: 0 }
+        }
+    }
 
-    /** Value of the best piece [attacker] can capture on its next turn. */
+    /** The most a capture by [attacker] on its next turn is worth, or 0 if none is worth anything. */
     private fun bestCaptureValue(state: GameState, attacker: Side): Double {
         var best = 0.0
         for (timeline in state.playableTimelines(attacker)) {
             timeline.last.forEachPiece { x, y, piece ->
                 if (piece.side != attacker) return@forEachPiece
                 for (move in state.generateMoves(Pos(timeline.index, timeline.end, x, y), capturesOnly = true)) {
-                    val value = piece.presence * (state.pieceAt(move.to)?.let { it.type.value * it.presence } ?: 1.0)
+                    val value = state.captureWorth(move)
                     if (value > best) best = value
                 }
             }
         }
         return best
     }
-
-    /** How likely the piece is to really be there. */
-    private val Piece.presence: Double get() = if (isHalf) 0.5 else 1.0
 
     private companion object {
         const val MATE = 1_000.0
@@ -260,3 +263,22 @@ class ComputerPlayer(
         const val CHECK_BONUS = 0.3
     }
 }
+
+/**
+ * What the capture [move] wins for its side, or 0 if it takes nothing: the piece taken, and with
+ * Possession also what the capturer gains or loses by becoming it. A half counts for half.
+ */
+internal fun GameState.captureWorth(move: Move): Double {
+    val mover = pieceAt(move.from) ?: return 0.0
+    val taken = capturedBy(move) ?: return 0.0
+    if (Mode.POSSESSION !in modes) {
+        // En passant, which lands on an empty square, counts as a pawn's worth.
+        return mover.presence * (pieceAt(move.to)?.let { it.type.value * it.presence } ?: 1.0)
+    }
+    // The capturer only changes if both pieces are really there.
+    val change = typeAfter(mover, taken, move.promotion).value - mover.type.value
+    return mover.presence * taken.presence * (taken.type.value + change)
+}
+
+/** How likely the piece is to really be there. */
+private val Piece.presence: Double get() = if (isHalf) 0.5 else 1.0

@@ -12,9 +12,10 @@ sealed interface ReadMove {
 /** Reads the moves that language models and puzzle designers write. */
 object MoveText {
     // Moves as people write them, with or without the piece's letter, "x" for a capture, and check
-    // or promotion marks: "e2e4", "Ra3-a8", "L+1 Nb1xc3+", "L0 T3 Nc3 > L0 T2 xc3".
+    // or promotion marks: "e2e4", "Ra3-a8", "L+1 Nb1xc3+", "L0 T3 Nc3 > L0 T2 xc3". After "=" can
+    // come any piece a capture can make with Possession, as in "Qd1xd7=P".
     private const val LETTER = "[KQRBNPSUDWYC]?"
-    private const val MARKS = """(?:=?[QRBN])?[+#!?]*"""
+    private const val MARKS = """(?:=[QRBNPSUDWC]|[QRBN])?[+#!?]*"""
     private val SPATIAL = Regex("""^(?:L\s*([+-]?\d+)\s+)?(?:T\s*\d+\s+)?$LETTER([a-h][1-8])\s*[-x]?\s*$LETTER([a-h][1-8])$MARKS$""")
     /** Short notation, naming only where the piece goes: "e4", "Qxd5", "L+1 Nc3". */
     private val SHORT = Regex("""^(?:L\s*([+-]?\d+)\s+)?(?:T\s*\d+\s+)?([KQRBNPSUDWYC])?x?([a-h][1-8])$MARKS$""")

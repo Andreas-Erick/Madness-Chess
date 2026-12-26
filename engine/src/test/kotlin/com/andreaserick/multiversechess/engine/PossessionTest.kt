@@ -2,7 +2,10 @@ package com.andreaserick.multiversechess.engine
 
 import kotlin.random.Random
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -159,6 +162,108 @@ class PossessionTest {
             assertEquals(PieceType.ROOK, state.typeAfter(moved(PieceType.ROOK), taken, promotion = null))
             assertEquals(PieceType.PAWN, state.typeAfter(moved(PieceType.PAWN), taken, promotion = null))
         }
+    }
+
+    private fun GameState.worth(from: String, to: String): Double =
+        captureWorth(legalMovesFrom(Pos.of(0, 0, from)).first { it.to == Pos.of(0, 0, to) })
+
+    @Test
+    fun `a capture is worth what it takes and what it makes of the piece`() {
+        for ((pieces, move, worth) in listOf(
+            Triple(listOf("Pd4", "qe5"), "d4" to "e5", 17.0 to 9.0),
+            Triple(listOf("Qd1", "pd7"), "d1" to "d7", -7.0 to 1.0),
+            Triple(listOf("rh2"), "h1" to "h2", 5.0 to 5.0),
+            Triple(listOf("Qd1"), "d1" to "d2", 0.0 to 0.0),
+        )) {
+            val state = withKings(*pieces.toTypedArray())
+            assertEquals(worth.first, state.worth(move.first, move.second), "with: $move")
+            val without = position(state.boardAt(0, 0)!!, modes = emptySet())
+            assertEquals(worth.second, without.worth(move.first, move.second), "without: $move")
+        }
+    }
+
+    @Test
+    fun `en passant is worth the pawn taken, and one without the mode`() {
+        for ((modes, worth) in listOf(setOf(Mode.POSSESSION) to 3.0, emptySet<Mode>() to 1.0)) {
+            val state = position(board("Kh1", "kh8", "Pe5", "wd7"), Side.BLACK, modes).turns("d7d5")
+            val capture = state.legalMovesFrom(Pos.of(0, 2, "e5")).first { it.enPassantCapture != null }
+            assertEquals(worth, state.captureWorth(capture), "$modes")
+        }
+    }
+
+    @Test
+    fun `a half is worth half, both in what it takes and in what it becomes`() {
+        val target = half(PieceType.QUEEN, Side.BLACK)
+        val mover = half(PieceType.BISHOP, Side.WHITE)
+        val board = board("Kh1", "kh8", "Pa7", "ng5")
+            .with(listOf("b8", "d5").map { Square.parse(it) to target })
+            .with(listOf("c1", "f1").map { Square.parse(it) to mover })
+        val state = position(board, modes = setOf(Mode.QUANTUM, Mode.POSSESSION))
+        assertEquals(8.5, state.worth("a7", "b8"))
+        // The knight taken, as half as likely to be taken.
+        assertEquals(1.5, state.worth("c1", "g5"))
+    }
+
+    private fun computer(candidates: Int = 120) = ComputerPlayer(Random(1), thinkMillis = 60_000, candidates = candidates)
+
+    private fun GameState.chosen(player: ComputerPlayer) =
+        checkNotNull(player.chooseTurn(this)).map { "${it.from.square}${it.to.square}" }
+
+    @Test
+    fun `the computer takes a free rook with its knight, not a protected pawn with its queen`() {
+        val state = withKings("Qd1", "Nb3", "pd5", "pe6", "ra5")
+        assertEquals(listOf("b3a5"), state.chosen(computer()))
+    }
+
+    @Test
+    fun `the computer looks first at the capture that leaves it the most`() {
+        // The queen would take the bigger piece, but become it.
+        val state = withKings("Qd1", "rd5", "Pg4", "nh5")
+        assertEquals(listOf("g4h5"), state.chosen(computer(candidates = 1)))
+    }
+
+    private fun GameState.describe(from: String, to: String): String =
+        Notation.describe(this, legalMovesFrom(Pos.of(0, 0, from)).first { it.to == Pos.of(0, 0, to) })
+
+    @Test
+    fun `the log shows what a capture made of the piece`() {
+        assertEquals("(L0 T1) d4xe5=Q", withKings("Pd4", "qe5").describe("d4", "e5"))
+        assertEquals("(L0 T1) Qd1xd7=P", withKings("Qd1", "pd7").describe("d1", "d7"))
+        assertEquals("(L0 T1) a7xb8=N", withKings("Pa7", "nb8").describe("a7", "b8"))
+        assertEquals("(L0 T1) a7-a8=Q", withKings("Pa7").describe("a7", "a8"))
+        assertEquals("(L0 T1) Rd1xd7", withKings("Rd1", "rd7").describe("d1", "d7"))
+        assertEquals("(L0 T1) Kh1xh2", withKings("rh2").describe("h1", "h2"))
+    }
+
+    @Test
+    fun `the log doesn't say what a capture will make while a half is still to be measured`() {
+        val target = half(PieceType.KNIGHT, Side.BLACK)
+        val mover = half(PieceType.BISHOP, Side.WHITE)
+        val board = board("Kh1", "kh8", "Pa7", "qg5")
+            .with(listOf("b8", "d5").map { Square.parse(it) to target })
+            .with(listOf("c1", "f1").map { Square.parse(it) to mover })
+        val state = position(board, modes = setOf(Mode.QUANTUM, Mode.POSSESSION))
+        assertEquals("(L0 T1) a7xb8", state.describe("a7", "b8"))
+        assertEquals("(L0 T1) Bc1xg5", state.describe("c1", "g5"))
+    }
+
+    @Test
+    fun `a capture can be read back as the log writes it`() {
+        for ((state, written) in listOf(
+            withKings("Pd4", "qe5") to "d4xe5=Q",
+            withKings("Qd1", "pd7") to "Qd1xd7=P",
+            withKings("Qd1", "wd7") to "Qd1xd7=W",
+            withKings("Ra1", "ca7") to "Ra1xa7=C",
+        )) {
+            assertIs<ReadMove.Ok>(MoveText.read(state, written), written)
+        }
+    }
+
+    @Test
+    fun `an AI opponent is told the rule only in a game that has it`() {
+        val rule = "becomes the kind of piece it took"
+        assertContains(AiText.choosePrompt(withKings(), emptyList()), rule)
+        assertFalse(rule in AiText.choosePrompt(position(board("Kh1", "kh8"), modes = emptySet()), emptyList()))
     }
 
     @Test
