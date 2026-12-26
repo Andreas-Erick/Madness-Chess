@@ -127,9 +127,12 @@ data class InfernoProgress(
     /**
      * The progress once the game moves from [previous] to [next]: each new turn brings a new
      * allowance of time, and trials for souls that undo took back out of the Inferno are dropped.
+     * Trials for souls that aren't there yet are kept: an online game reopened is played again
+     * from its first turn, and they're for souls it's still to reach.
      */
     fun follow(previous: GameSession?, next: GameSession): InfernoProgress {
-        val kept = if (solved.keys.any { it >= next.souls.size }) solved.filterKeys { it < next.souls.size } else solved
+        val takenBack = next.souls.size until (previous?.souls?.size ?: 0)
+        val kept = if (solved.keys.any { it in takenBack }) solved - takenBack else solved
         val newTurn = previous != null && previous.state.sideToMove != next.state.sideToMove
         return if (kept === solved && !newTurn) this else copy(solved = kept, secondsLeft = if (newTurn) SECONDS_PER_TURN else secondsLeft)
     }

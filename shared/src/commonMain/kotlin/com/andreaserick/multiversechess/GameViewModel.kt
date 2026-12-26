@@ -46,6 +46,7 @@ import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -92,6 +93,9 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
     /** An unfinished game that can be continued from the menu. */
     var resumable by mutableStateOf<GameSession?>(null)
         private set
+
+    /** Whether the saved game was replaced or thrown away since the app opened: what was read from the device then is out of date. */
+    private var saveReplaced = false
 
     /** Light, dark, or whichever the device is. */
     var appearance by mutableStateOf(
@@ -157,7 +161,7 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
                 tipTurnsLeft = 0
                 firstSteps = false
             }
-            if (session == null && saved != null && saved.game.isResumable) {
+            if (!saveReplaced && saved != null && saved.game.isResumable) {
                 resumable = saved.game
                 resumableTrials = saved.trials
             }
@@ -225,6 +229,7 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
 
     /** Throws away the game on offer under Continue game. */
     fun discardGame() {
+        saveReplaced = true
         resumable = null
         resumableTrials = InfernoProgress()
         viewModelScope.launch(saving) { runCatching { saveFile.delete() } }
@@ -287,12 +292,16 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         }
         if (session == null) {
             showingPuzzles = false
-            generateJob?.cancel()
-            generating = false
-            designJob?.cancel()
-            designing = null
+            stopMakingPuzzles()
         }
         leaveGame()
+    }
+
+    /** Stops generating or designing a puzzle, which would open once it's made. */
+    private fun stopMakingPuzzles() {
+        generateJob?.cancel()
+        generating = false
+        cancelDesign()
     }
 
     /** Closes the game; an unfinished one stays on offer in the menu. */
@@ -318,16 +327,19 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         viewModelScope.launch { platform.deviceModels?.release() }
     }
 
+    /** Selects a piece or moves it. While [thinking], neither this nor the other ways to change the selection do anything: the result would be lost. */
     fun tap(pos: Pos) {
         infernoNotice = null
-        update { it.tap(pos) }
+        if (!thinking) update { it.tap(pos) }
     }
 
     /** Starts choosing where the selected piece splits (the Quantum rule), or goes back to moving it. */
-    fun toggleSplit() = update { it.toggleSplit() }
+    fun toggleSplit() {
+        if (!thinking) update { it.toggleSplit() }
+    }
 
     fun deselect() {
-        if (!sync.sending) session = session?.clearSelection()
+        if (!sync.sending && !thinking) session = session?.clearSelection()
     }
 
     /** Checking whether the opponent has a legal reply (or a puzzle answer is mate) can take a moment. */
@@ -352,7 +364,10 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         update { it.restartPuzzle() }
     }
 
-    fun resign() = update { it.resign() }
+    fun resign() {
+        stopJob()
+        update { it.resign() }
+    }
 
     fun undo() {
         stopJob()
@@ -390,9 +405,11 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         thinking = true
         job = viewModelScope.launch {
             val turn = opponent.play(from)
-            // Ignore the result if the player undid or left the game meanwhile.
+            // Cancelled by an undo or leaving the game: `thinking` may be another search's by now.
+            ensureActive()
+            thinking = false
+            // Ignore the result if the game changed meanwhile.
             if (session === from) {
-                thinking = false
                 aiRemark = turn.remark
                 advance(from, turn.next)
             }
@@ -402,6 +419,7 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
     /** Keeps [game] on disk, with the trials passed in it, while it's unfinished; a puzzle or an online game isn't kept. */
     private fun save(game: GameSession) {
         if (!game.mode.savedOnDevice) return
+        saveReplaced = true
         resumable = null
         val trials = progress
         viewModelScope.launch(saving) {
@@ -444,11 +462,11 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
                 val job = coroutineContext.job
                 action(from) { !job.isActive }
             }
-            // Ignore the result if the player undid or left the game meanwhile.
-            if (session === from) {
-                thinking = false
-                advance(from, next)
-            }
+            // Cancelled by an undo or leaving the game: `thinking` may be another search's by now.
+            ensureActive()
+            thinking = false
+            // Ignore the result if the game changed meanwhile.
+            if (session === from) advance(from, next)
         }
     }
 
@@ -656,7 +674,9 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
             // Finding a safe square checks the opponent's replies across the multiverse.
             val next = withContext(Dispatchers.Default) { current.free(ready) }
             freeing = false
-            if (next == null || session !== current) return@launch
+            // The game moved on meanwhile, such as while the turns before a rejoin are played again: look at it as it is now.
+            if (session !== current) return@launch freeSouls()
+            if (next == null) return@launch
             val pos = next.returned!!
             infernoNotice = "Your ${current.souls[ready].type.displayName.lowercase()} has returned from the Inferno: " +
                 "${Notation.boardLabel(pos.l, pos.t)} ${pos.square}."
@@ -889,6 +909,7 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
 
     /** Enters the online game [ticket] has a seat in, and stays connected while it's open. */
     private fun startOnline(ticket: Ticket) {
+        stopMakingPuzzles()
         leaveGame()
         showingPuzzles = false
         invitation = null

@@ -85,6 +85,20 @@ class InfernoProgressTest {
         assertEquals(progress.solved, progress.follow(moved, moved.undo()).solved)
     }
 
+    /** Rejoining an online game plays its events again from the first, with the trials read back beforehand. */
+    @Test
+    fun `trials are kept while the game is played again up to their souls`() {
+        val progress = InfernoProgress(mapOf(0 to 1, 1 to 1))
+        val start = GameSession(GameMode(modes = setOf(Mode.INFERNO)))
+        assertEquals(progress.solved, progress.follow(null, start).solved)
+        val moved = start.move("e2", "e4").submit().move("d7", "d5").submit()
+        assertEquals(progress.solved, progress.follow(start, moved).solved)
+        val game = blackPawnTaken()
+        assertEquals(progress.solved, progress.follow(moved, game).solved)
+        // Taking back the only soul so far says nothing about one that's still to come.
+        assertEquals(mapOf(1 to 1), progress.follow(game, game.undo().undo()).solved)
+    }
+
     @Test
     fun `progress is saved with the game, and reads back`() {
         val game = blackPawnTaken()

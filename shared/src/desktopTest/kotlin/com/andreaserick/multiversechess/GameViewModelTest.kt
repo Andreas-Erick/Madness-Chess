@@ -3,6 +3,7 @@ package com.andreaserick.multiversechess
 import com.andreaserick.multiversechess.ai.AiProvider
 import com.andreaserick.multiversechess.engine.GameMode
 import com.andreaserick.multiversechess.engine.Mode
+import com.andreaserick.multiversechess.engine.Outcome
 import com.andreaserick.multiversechess.engine.Piece
 import com.andreaserick.multiversechess.engine.PieceType
 import com.andreaserick.multiversechess.engine.Pos
@@ -19,12 +20,16 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
+import mockwebserver3.MockWebServer
 import org.junit.jupiter.api.io.TempDir
 
 /** What the game keeps on the device, and finds again the next time it's opened. */
@@ -145,6 +150,133 @@ class GameViewModelTest {
         reader.join()
         assertTrue(reads > 0)
         assertEquals(0, broken, "of $reads reads")
+    }
+
+    @Test
+    fun `the board stays as it is while a position is checked`() = onMain {
+        val game = games.open(FakePlatform(dir))
+        game.startGame(GameMode(modes = setOf(Mode.QUANTUM)))
+        game.tap(square("b1", 0))
+        val checked = game.session
+        game.claimNoLegalTurn()
+        game.tap(square("e2", 0))
+        assertSame(checked, game.session)
+        game.toggleSplit()
+        assertSame(checked, game.session)
+        game.deselect()
+        assertSame(checked, game.session)
+        until { !game.thinking }
+        assertTrue(game.session!!.message!!.startsWith("There is a legal turn"), "${game.session!!.message}")
+        // And then it's the player's again.
+        game.tap(square("e2", 0))
+        assertEquals(square("e2", 0), game.session!!.selected)
+    }
+
+    @Test
+    fun `a check of a position that's gone doesn't leave the game waiting`() = onMain {
+        val game = games.open(FakePlatform(dir))
+        val puzzle = Puzzles.all.first()
+        game.startPuzzle(puzzle)
+        game.claimNoLegalTurn()
+        game.showSolution()
+        until { !game.thinking }
+        assertTrue(game.session!!.solutionShown)
+    }
+
+    @Test
+    fun `undo abandons a check, and another can follow it`() = onMain {
+        val game = games.open(FakePlatform(dir))
+        game.startGame(GameMode())
+        val start = game.session!!.state
+        game.tap(square("e2", 0))
+        game.tap(square("e4", 0))
+        game.submit()
+        game.undo()
+        assertFalse(game.thinking)
+        assertEquals(start, game.session!!.state)
+        game.claimNoLegalTurn()
+        assertTrue(game.thinking)
+        until { !game.thinking }
+        assertEquals(start, game.session!!.state)
+        assertTrue(game.session!!.message!!.startsWith("There is a legal turn"), "${game.session!!.message}")
+    }
+
+    @Test
+    fun `tapping doesn't keep the computer from its turn`() = onMain {
+        val game = games.open(FakePlatform(dir))
+        game.startGame(GameMode(computerSide = Side.WHITE))
+        while (game.session!!.state.sideToMove != Side.BLACK) {
+            game.tap(square("e7", 0))
+            yield()
+        }
+        assertFalse(game.thinking)
+    }
+
+    @Test
+    fun `resigning during the computer's turn stops its search`() = onMain {
+        val game = games.open(FakePlatform(dir))
+        game.startGame(GameMode(computerSide = Side.WHITE))
+        assertTrue(game.thinking)
+        game.resign()
+        assertEquals(Outcome.Resignation(Side.WHITE), game.session!!.outcome)
+        assertFalse(game.thinking)
+    }
+
+    /** Leaves a game with one move in it on the device. */
+    private suspend fun leaveSavedGame(platform: Platform) {
+        val game = games.open(platform)
+        game.startGame(GameMode())
+        game.tap(square("e2", 0))
+        game.tap(square("e4", 0))
+        game.finishSaving()
+    }
+
+    @Test
+    fun `a saved game is still on offer after an online game was opened first`() = onMain {
+        MockWebServer().use { relay ->
+            relay.start()
+            val platform = FakePlatform(dir, relay.url("/").toString().trimEnd('/'))
+            platform.values("online").edit {
+                put("game", """{"code":"ABCDEFGHJK","token":"t","side":"WHITE","variant":"STANDARD","limit":2}""")
+            }
+            leaveSavedGame(platform)
+            // Opened by the invitation link, before what's on the device is read.
+            val next = games.open(platform)
+            next.joinFriend("ABCDEFGHJK")
+            assertNotNull(next.online)
+            next.finishSaving()
+            next.back()
+            assertNull(next.session)
+            assertEquals(1, assertNotNull(next.resumable).state.turnMoves.size)
+            next.continueGame()
+            assertNull(next.resumable)
+        }
+    }
+
+    @Test
+    fun `a saved game that's read late doesn't replace a newer one`() = onMain {
+        val platform = FakePlatform(dir)
+        leaveSavedGame(platform)
+        val open = games.open(platform)
+        open.startGame(GameMode())
+        open.finishSaving()
+        assertNull(open.resumable, "the game that's open")
+
+        leaveSavedGame(platform)
+        val left = games.open(platform)
+        left.startGame(GameMode(timelineLimit = 1))
+        left.back()
+        left.finishSaving()
+        assertEquals(1, assertNotNull(left.resumable).mode.timelineLimit)
+
+        leaveSavedGame(platform)
+        val over = games.open(platform)
+        over.startGame(GameMode())
+        over.resign()
+        over.back()
+        over.finishSaving()
+        assertNull(over.resumable, "it was replaced by one that's over")
+        assertFalse(File(dir, "game.txt").exists())
     }
 
     @Test
