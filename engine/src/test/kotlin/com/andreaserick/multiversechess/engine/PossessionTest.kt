@@ -195,13 +195,13 @@ class PossessionTest {
     fun `a half is worth half, both in what it takes and in what it becomes`() {
         val target = half(PieceType.QUEEN, Side.BLACK)
         val mover = half(PieceType.BISHOP, Side.WHITE)
-        val board = board("Kh1", "kh8", "Pa7", "ng5")
+        val board = board("Kh1", "kh8", "Pa7", "rg5")
             .with(listOf("b8", "d5").map { Square.parse(it) to target })
             .with(listOf("c1", "f1").map { Square.parse(it) to mover })
         val state = position(board, modes = setOf(Mode.QUANTUM, Mode.POSSESSION))
         assertEquals(8.5, state.worth("a7", "b8"))
-        // The knight taken, as half as likely to be taken.
-        assertEquals(1.5, state.worth("c1", "g5"))
+        // The bishop taking is the half: the rook and becoming one both count only if it's there.
+        assertEquals(3.5, state.worth("c1", "g5"))
     }
 
     private fun computer(candidates: Int = 120) = ComputerPlayer(Random(1), thinkMillis = 60_000, candidates = candidates)
@@ -220,6 +220,18 @@ class PossessionTest {
         // The queen would take the bigger piece, but become it.
         val state = withKings("Qd1", "rd5", "Pg4", "nh5")
         assertEquals(listOf("g4h5"), state.chosen(computer(candidates = 1)))
+    }
+
+    @Test
+    fun `the computer looks at a capture that loses before a quiet move`() {
+        val state = withKings("Qd1", "pd7")
+        assertEquals(listOf("d1d7"), state.chosen(computer(candidates = 1)))
+    }
+
+    @Test
+    fun `the best capture counts what it makes of the piece, and is never below nothing`() {
+        assertEquals(17.0, computer().bestCaptureValue(withKings("Pd4", "qe5"), Side.WHITE))
+        assertEquals(0.0, computer().bestCaptureValue(withKings("Qd1", "pd7"), Side.WHITE))
     }
 
     private fun GameState.describe(from: String, to: String): String =
@@ -256,6 +268,23 @@ class PossessionTest {
             withKings("Ra1", "ca7") to "Ra1xa7=C",
         )) {
             assertIs<ReadMove.Ok>(MoveText.read(state, written), written)
+        }
+    }
+
+    @Test
+    fun `a mark that only Possession can make is refused without it`() {
+        for ((pieces, written) in listOf(
+            listOf("Pe2") to "e2e4=P",
+            listOf("Pe2") to "e4=S",
+            listOf("Ng1") to "Nf3=C",
+            listOf("Pe2") to "e2e4=U",
+            listOf("Pe2") to "e2e4=D",
+            listOf("Pe2") to "e2e4=W",
+        )) {
+            val state = withKings(*pieces.toTypedArray())
+            assertIs<ReadMove.Ok>(MoveText.read(state, written), written)
+            val without = position(state.boardAt(0, 0)!!, modes = emptySet())
+            assertIs<ReadMove.Wrong>(MoveText.read(without, written), written)
         }
     }
 

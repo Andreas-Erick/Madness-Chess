@@ -222,18 +222,21 @@ class ComputerPlayer(
         }
     }
 
-    /** Captures of valuable pieces first (with Possession, the captures worth most), otherwise random order. */
+    /**
+     * Captures of valuable pieces first, otherwise random order. With Possession, every capture
+     * comes before the quiet moves, the ones worth most first: a losing one can still mate.
+     */
     private fun ordered(state: GameState, moves: List<Move>, random: Random): List<Move> {
         val shuffled = moves.shuffled(random)
         return if (Mode.POSSESSION in state.modes) {
-            shuffled.sortedByDescending { state.captureWorth(it) }
+            shuffled.sortedWith(compareByDescending<Move> { state.capturedBy(it) != null }.thenByDescending { state.captureWorth(it) })
         } else {
             shuffled.sortedByDescending { state.pieceAt(it.to)?.type?.value ?: 0 }
         }
     }
 
     /** The most a capture by [attacker] on its next turn is worth, or 0 if none is worth anything. */
-    private fun bestCaptureValue(state: GameState, attacker: Side): Double {
+    internal fun bestCaptureValue(state: GameState, attacker: Side): Double {
         var best = 0.0
         for (timeline in state.playableTimelines(attacker)) {
             timeline.last.forEachPiece { x, y, piece ->
