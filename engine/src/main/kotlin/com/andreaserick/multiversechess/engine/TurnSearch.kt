@@ -89,6 +89,10 @@ internal class BudgetExceeded : RuntimeException(null, null, false, false)
  * first, rechecking the others after each move, and backing off as soon as one has none left.
  * Moves found losing stay losing below (threats only grow), so they're never checked twice.
  * Every move checked counts towards [nodeBudget].
+ *
+ * [WholeTurnSearch] covers all of this too, but tries moves in another order, and in some positions
+ * runs out of budget or time where this one finds a turn (measured in
+ * docs/research/2026-12-26-checkmate-with-new-modes.md).
  */
 internal class FixedBoardsSearch(private val nodeBudget: Int, private val splits: Boolean = false, private val stop: () -> Boolean) {
     private var nodes = 0
