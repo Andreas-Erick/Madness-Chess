@@ -9,13 +9,17 @@ class MadnessTest {
         assertEquals(1, GameMode().madness)
         assertEquals(2, GameMode(modes = setOf(Mode.INFERNO)).madness)
         assertEquals(2, GameMode(modes = setOf(Mode.QUANTUM)).madness)
-        assertEquals(GameMode.MAX_MADNESS, GameMode(modes = setOf(Mode.INFERNO, Mode.QUANTUM)).madness)
+        assertEquals(2, GameMode(modes = setOf(Mode.POSSESSION)).madness)
+        assertEquals(3, GameMode(modes = setOf(Mode.INFERNO, Mode.QUANTUM)).madness)
+        assertEquals(4, GameMode(modes = setOf(Mode.INFERNO, Mode.QUANTUM, Mode.POSSESSION)).madness)
+        assertEquals(4, GameMode.MAX_MADNESS)
     }
 
     /** The keys name the modes in saved games and tickets, and to the relay: they mustn't change. */
     @Test
     fun `each mode keeps its key`() {
         assertEquals(listOf("inferno", "quantum"), Mode.entries.map { it.key }.take(2))
+        assertEquals("possession", Mode.POSSESSION.key)
     }
 
     @Test

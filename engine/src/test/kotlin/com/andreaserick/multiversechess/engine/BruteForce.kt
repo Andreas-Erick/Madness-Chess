@@ -43,7 +43,7 @@ internal class BruteForce(private val cap: Int) {
 }
 
 /** One board with a king and two or three other pieces a side, few enough for [BruteForce] to settle what follows. */
-internal fun randomPosition(random: Random): GameState {
+internal fun randomPosition(random: Random, modes: Set<Mode> = emptySet()): GameState {
     val free = (0 until 64).map { Square(it % 8, it / 8) }.shuffled(random).toMutableList()
     val pieces = ArrayList<Pair<Square, Piece>>()
     for (side in Side.entries) {
@@ -56,7 +56,7 @@ internal fun randomPosition(random: Random): GameState {
         }
     }
     val board = Board.parse(*Array(8) { "........" }).with(pieces)
-    return GameState(mapOf(0 to Timeline(0, 0, listOf(board))), Side.WHITE, timelineLimit = random.nextInt(4))
+    return GameState(mapOf(0 to Timeline(0, 0, listOf(board))), Side.WHITE, timelineLimit = random.nextInt(4), modes = modes)
 }
 
 /**
@@ -66,7 +66,8 @@ internal fun randomPosition(random: Random): GameState {
  * king has a knight, which often saves it by splitting: from c2, onto a3 and e1. Then some boards
  * also hold two halves. One start in four is a move or two into the turn.
  */
-internal fun matedPresent(random: Random, quantum: Boolean): GameState {
+internal fun matedPresent(random: Random, modes: Set<Mode>): GameState {
+    val quantum = Mode.QUANTUM in modes
     val pieces = if (quantum) RANDOM_PIECES - PieceType.QUEEN - PieceType.ROOK else RANDOM_PIECES
     fun board(count: Int): Board {
         val squares = (0 until 64).map { Square(it % 8, it / 8) }.shuffled(random).iterator()
@@ -102,9 +103,9 @@ internal fun matedPresent(random: Random, quantum: Boolean): GameState {
         Timeline(l, end - length + 1, List(length) { i -> board(if (i == length - 1) 1 + random.nextInt(2) else random.nextInt(2)).withHalves() }, parent = 0)
     }
     val limit = listOf(null, 0, 1, 2, 3, 4).random(random)?.coerceAtLeast(ours)
-    val state = GameState(timelines, Side.WHITE, timelineLimit = limit, modes = if (quantum) setOf(Mode.QUANTUM) else emptySet())
+    val state = GameState(timelines, Side.WHITE, timelineLimit = limit, modes = modes)
     // Every turn starts with a present board to play.
-    if (state.mandatoryTimelines.isEmpty()) return matedPresent(random, quantum)
+    if (state.mandatoryTimelines.isEmpty()) return matedPresent(random, modes)
     val start = if (random.nextBoolean()) state else state.mirrored()
     if (random.nextInt(4) > 0) return start
     return (0..random.nextInt(2)).fold(start) { at, _ ->
@@ -128,7 +129,7 @@ private val EMPTY = Board.parse(*Array(8) { "........" })
 private val RANDOM_PIECES =
     listOf(PieceType.QUEEN, PieceType.ROOK, PieceType.BISHOP, PieceType.KNIGHT, PieceType.UNICORN, PieceType.DRAGON, PieceType.PAWN)
 
-/** [state] after a random legal turn that leans toward travel and captures, or null if none was found. */
+/** [state] after a random legal turn, still to submit, that leans toward travel and captures, or null if none was found. */
 internal fun randomStep(state: GameState, random: Random): GameState? {
     val order = { at: GameState, moves: List<Move> ->
         moves.associateWith { move ->
@@ -136,8 +137,25 @@ internal fun randomStep(state: GameState, random: Random): GameState? {
         }.entries.shuffled(random).sortedByDescending { it.value }.map { it.key }
     }
     return try {
-        TurnWalker(3_000, maxOptionalMoves = 1, order = order).walk(state) { true }?.submit()
+        TurnWalker(3_000, maxOptionalMoves = 1, order = order).walk(state) { true }
     } catch (_: BudgetExceeded) {
         null
     }
+}
+
+/** The piece [move] puts on its destination, as it stands there afterwards. */
+internal fun GameState.arrived(move: Move): Piece {
+    val after = apply(move)
+    val l = if (move.branches(this)) (after.timelines.keys - timelines.keys).single() else move.to.l
+    return checkNotNull(after.timelines.getValue(l).last[move.to.square])
+}
+
+/** Whether [move] captures, and its piece is then of another type than it would be without the capture. */
+internal fun GameState.changesPiece(move: Move): Boolean =
+    capturedBy(move) != null && arrived(move).type != (move.promotion ?: pieceAt(move.from)?.type)
+
+/** How many of the moves of [turn], begun from this position, are captures that change a piece. */
+internal fun GameState.changesIn(turn: GameState): Int {
+    var at = this
+    return turn.turnMoves.count { move -> at.changesPiece(move).also { at = at.apply(move) } }
 }

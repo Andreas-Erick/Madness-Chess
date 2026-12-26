@@ -9,16 +9,19 @@ class IncrementalCheckTest {
     /**
      * Plays random games in every variant, preferring moves through time and across timelines so
      * the multiverse grows, and at each position compares the quick check after every move (and
-     * after pairs of moves) with the full one.
+     * after pairs of moves) with the full one. Every other game has Possession.
      */
     @Test
     fun `the quick check after a move agrees with the full check`() {
         var compared = 0
         var checks = 0
+        var changed = 0
         for (variant in Variant.entries) {
             for (game in 0 until 6) {
                 val random = Random(variant.ordinal * 100 + game)
-                var state = GameState.initial(variant, timelineLimit = if (game % 2 == 0) null else 4)
+                // So that both have games with and without a timeline limit.
+                val modes = if (game % 4 in 1..2) setOf(Mode.POSSESSION) else emptySet()
+                var state = GameState.initial(variant, timelineLimit = if (game % 2 == 0) null else 4, modes = modes)
                 for (turn in 0 until 30) {
                     val inCheck = state.isInCheck(state.sideToMove)
                     val moves = state.allMoves()
@@ -28,6 +31,7 @@ class IncrementalCheckTest {
                         assertEquals(full, child.isInCheckAfter(state, inCheck), "$variant game $game turn $turn: $move")
                         compared++
                         if (full) checks++
+                        if (state.changesPiece(move)) changed++
                         // And two moves on, from the first.
                         if (!full) {
                             child.allMoves().shuffled(random).firstOrNull()?.let { second ->
@@ -43,7 +47,8 @@ class IncrementalCheckTest {
         }
         // The positions must include plenty of checks, or the comparison proves little.
         assertTrue(checks > 500, "only $checks checks among $compared")
-        println("Compared $compared positions, $checks of them in check")
+        assertTrue(changed > 500, "only $changed captures that changed a piece among $compared")
+        println("Compared $compared positions, $checks of them in check, $changed after a capture that changed a piece")
     }
 
     /** A random legal turn, leaning toward travel through time and across timelines. */

@@ -122,39 +122,48 @@ class CheckmateTest {
         }
     }
 
-    /** Plays random games of few pieces, comparing each position brute force can settle with every search that can end a game. */
+    /**
+     * Plays random games of few pieces, without modes and with Possession, comparing each position
+     * brute force can settle with every search that can end a game.
+     */
     @Test
     fun `the search agrees with brute force`() {
-        var settled = 0
-        var without = 0
-        val compared = sortedMapOf<String, Int>()
-        for (seed in 0 until 400) {
-            val random = Random(seed)
-            var state = randomPosition(random)
-            for (step in 0 until 14) {
-                val expected = settledOrNull { BruteForce(8_000).hasLegalTurn(state) }
-                if (expected != null) {
-                    settled++
-                    if (!expected) without++
-                    val searches = buildMap {
-                        put("whole search", TurnSearch(20_000).findLegalTurn(state).settled())
-                        put("exact stage", TurnSearch(20_000).exact(state).settled())
-                        if (state.atTimelineLimit(state.sideToMove)) {
-                            put("fixed boards", settledOrNull { FixedBoardsSearch(20_000) { false }.find(state) != null })
+        for (modes in listOf(emptySet(), setOf(Mode.POSSESSION))) {
+            var settled = 0
+            var without = 0
+            var changed = 0
+            val compared = sortedMapOf<String, Int>()
+            for (seed in 0 until 400) {
+                val random = Random(seed)
+                var state = randomPosition(random, modes)
+                for (step in 0 until 14) {
+                    val expected = settledOrNull { BruteForce(8_000).hasLegalTurn(state) }
+                    if (expected != null) {
+                        settled++
+                        if (!expected) without++
+                        val searches = buildMap {
+                            put("whole search", TurnSearch(20_000).findLegalTurn(state).settled())
+                            put("exact stage", TurnSearch(20_000).exact(state).settled())
+                            if (state.atTimelineLimit(state.sideToMove)) {
+                                put("fixed boards", settledOrNull { FixedBoardsSearch(20_000) { false }.find(state) != null })
+                            }
+                        }
+                        for ((name, found) in searches) {
+                            if (found == null) continue
+                            assertEquals(expected, found, "$name, $modes, seed $seed step $step")
+                            compared.merge(name, 1, Int::plus)
                         }
                     }
-                    for ((name, found) in searches) {
-                        if (found == null) continue
-                        assertEquals(expected, found, "$name, seed $seed step $step")
-                        compared.merge(name, 1, Int::plus)
-                    }
+                    val turn = randomStep(state, random) ?: break
+                    changed += state.changesIn(turn)
+                    state = turn.submit()
                 }
-                state = randomStep(state, random) ?: break
             }
+            println("Compared $settled positions with $modes, $without of them without a legal turn, $changed captures that changed a piece; settled by each search: $compared")
+            assertTrue(settled >= 2_000, "only $settled positions settled with $modes")
+            assertTrue(without >= 50, "only $without positions without a legal turn with $modes")
+            if (Mode.POSSESSION in modes) assertTrue(changed >= 200, "only $changed captures changed a piece")
         }
-        println("Compared $settled positions, $without of them without a legal turn; settled by each search: $compared")
-        assertTrue(settled >= 2_000, "only $settled positions settled")
-        assertTrue(without >= 50, "only $without positions without a legal turn")
     }
 
     /** Real games without a timeline limit, where many boards ahead of the present can still be played. */
@@ -170,24 +179,47 @@ class CheckmateTest {
     /** As above, with positions where a legal turn often takes several extra moves, plain and with the Quantum rule. */
     @Test
     fun `the search agrees with brute force where extra moves are needed`() {
+        val compared = compareMated(0 until 11_000) { seed -> if (seed % 3 == 0) setOf(Mode.QUANTUM) else emptySet() }
+        assertTrue(compared.settled >= 3_000, "only ${compared.settled} positions settled")
+        assertTrue(compared.without >= 100, "only ${compared.without} positions without a legal turn")
+        assertTrue(compared.needSeveral >= 10, "only ${compared.needSeveral} positions that need several extra moves")
+    }
+
+    @Test
+    fun `the search agrees with brute force where extra moves are needed, with Possession`() {
+        val compared = compareMated(11_000 until 18_000) { setOf(Mode.POSSESSION) }
+        assertTrue(compared.settled >= 3_000, "only ${compared.settled} positions settled")
+        assertTrue(compared.without >= 100, "only ${compared.without} positions without a legal turn")
+        assertTrue(compared.needSeveral >= 10, "only ${compared.needSeveral} positions that need several extra moves")
+        assertTrue(compared.changing >= 500, "only ${compared.changing} captures would change a piece")
+    }
+
+    /**
+     * How many positions [compareMated] settled, how many of those had no legal turn or only ones that
+     * need several extra moves, and how many captures that change a piece the searches had to try.
+     */
+    private class Compared(val settled: Int, val without: Int, val needSeveral: Int, val changing: Int)
+
+    /** Compares the searches with brute force on the [matedPresent] position of each of [seeds]. */
+    private fun compareMated(seeds: IntRange, modes: (Int) -> Set<Mode>): Compared {
         var settled = 0
         var without = 0
         var needSeveral = 0
-        for (seed in 0 until 11_000) {
-            val state = matedPresent(Random(seed), quantum = seed % 3 == 0)
+        var changing = 0
+        for (seed in seeds) {
+            val state = matedPresent(Random(seed), modes(seed))
             val expected = settledOrNull { BruteForce(8_000).hasLegalTurn(state) } ?: continue
             settled++
             if (!expected) without++
+            changing += state.allMoves().count { state.changesPiece(it) }
             for ((name, result) in listOf("whole search" to TurnSearch(100_000).findLegalTurn(state), "exact stage" to TurnSearch(100_000).exact(state, state.quantum))) {
                 assertEquals(expected, result.settled(), "$name, seed $seed")
                 if (result is TurnSearchResult.Found) assertLegal(state, result.result, "$name, seed $seed")
             }
             if (expected && settledOrNull { BruteForce(8_000).hasLegalTurn(state, extraMoves = 1) } == false) needSeveral++
         }
-        println("Compared $settled positions, $without of them without a legal turn, $needSeveral needing several extra moves")
-        assertTrue(settled >= 3_000, "only $settled positions settled")
-        assertTrue(without >= 100, "only $without positions without a legal turn")
-        assertTrue(needSeveral >= 10, "only $needSeveral positions that need several extra moves")
+        println("Compared $settled positions, $without of them without a legal turn, $needSeveral needing several extra moves; $changing captures that change a piece to choose from")
+        return Compared(settled, without, needSeveral, changing)
     }
 
     private fun settledOrNull(search: () -> Boolean): Boolean? = try {

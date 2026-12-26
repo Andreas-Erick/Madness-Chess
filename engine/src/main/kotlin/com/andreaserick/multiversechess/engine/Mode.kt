@@ -6,7 +6,10 @@ enum class Mode {
     INFERNO,
 
     /** Pieces can split into two halves, only one of which is really there (see [GameState.splitsFrom] and [settle]). */
-    QUANTUM;
+    QUANTUM,
+
+    /** A piece that captures becomes the type it took (see [typeAfter]). */
+    POSSESSION;
 
     val key: String get() = name.lowercase()
 }

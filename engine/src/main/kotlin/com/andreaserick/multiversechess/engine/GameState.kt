@@ -134,8 +134,11 @@ class GameState(
         require(source.end == move.from.t && Side.toMoveAt(move.from.t) == sideToMove) { "Board is not playable: $move" }
         val board = source.last
         val piece = requireNotNull(board[move.from.square]) { "No piece at ${move.from}" }
+        val taken = capturedBy(move)
+        // Whether a half is really there isn't known yet, so until it's measured the capture changes nothing.
+        val certain = !piece.isHalf && taken?.isHalf != true
         val movedPiece = piece.copy(
-            type = move.promotion ?: piece.type,
+            type = typeAfter(piece, taken.takeIf { certain }, move.promotion),
             moved = true,
             pair = if (move.split != null) Quantum.freePair(board) else piece.pair,
         )
@@ -318,6 +321,14 @@ class GameState(
             GameState(mapOf(0 to Timeline(0, 0, listOf(variant.board()))), Side.WHITE, timelineLimit = timelineLimit, modes = modes)
     }
 }
+
+/**
+ * What [mover] is once it has moved, taking [taken] if that isn't null: with Possession, a capture
+ * makes it what it took, even where it would promote. Royal pieces never change, and nothing
+ * becomes royal.
+ */
+internal fun GameState.typeAfter(mover: Piece, taken: Piece?, promotion: PieceType?): PieceType =
+    if (Mode.POSSESSION in modes && taken != null && !mover.type.isRoyal && !taken.type.isRoyal) taken.type else promotion ?: mover.type
 
 /** This position with the given parts changed and the game's rules kept. Every copy of a position is made here. */
 internal fun GameState.copy(

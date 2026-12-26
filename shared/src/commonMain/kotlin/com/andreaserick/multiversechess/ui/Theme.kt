@@ -126,9 +126,10 @@ internal object Palette {
     /** A piece just back from the Inferno. */
     val returned get() = mix(0xB3FF8A66, 0xB3FF8A66, 0xB3FFC7B0)
 
-    /** The colour each mode brings: the Inferno's red and Quantum's violet. */
+    /** The colour each mode brings: the Inferno's red, Quantum's violet and Possession's teal. */
     val inferno = Color(0xFFD9583C)
     val quantum = Color(0xFF7A5CD0)
+    val possession = Color(0xFF3F8F8A)
 
     /** The Inferno's red for text and icons on a card. */
     val infernoText get() = mix(0xFFB8402A, 0xFFF08A6E, 0xFFFF8A5C)
