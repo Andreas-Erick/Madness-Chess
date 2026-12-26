@@ -153,7 +153,7 @@ Wallpaper(title, modes: Set<Mode>, modifier); FloorPattern(modes: Set<Mode>)
 | the past isn't changed | a rook takes a knight one turn back | the new timeline's board has a white knight there; the past board is the same object as before |
 | without the mode nothing changes | Pd4xe5 | white pawn on e5 |
 
-- [ ] **Step 2: Extend the wide tests.** `CheckmateTest`'s comparison runs with and without Possession, and asserts at least 200 captures that changed a piece. `IncrementalCheckTest` runs every other game with Possession. Add a law over random games in every variant: no pawn or brawn ever stands on a first or last rank, and each side always has its royal piece on every board. `MadnessTest`: `MAX_MADNESS` is 4, Inferno with Quantum is 3, all three are 4.
+- [ ] **Step 2: Extend the wide tests.** `CheckmateTest`'s comparison runs with and without Possession, and asserts at least 200 captures that changed a piece. `IncrementalCheckTest` runs every other game with Possession. Add a law over random games in every variant: no pawn or brawn ever stands on a first or last rank, and a move never changes the type of a royal piece or creates one. `MadnessTest`: `MAX_MADNESS` is 4, Inferno with Quantum is 3, all three are 4.
 - [ ] **Step 3: Run** `./gradlew :engine:test`. Expected: the new tests fail on piece types.
 - [ ] **Step 4: Implement**, run again, expected PASS. If brute force disagrees anywhere, stop and find out why; don't change the comparison.
 - [ ] **Step 5: Commit** "Add Possession to the engine".

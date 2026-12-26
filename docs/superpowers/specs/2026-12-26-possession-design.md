@@ -1,6 +1,6 @@
 # Possession, and a checkmate check without a gap: design
 
-Date: 2026-12-26. Status: waiting for approval. Rules agreed in conversation.
+Date: 2026-12-26. Status: approved in conversation.
 
 **Why.** Six new modes are coming: Possession, Looking Glass, The Crumbling, Treachery, the Grandfather
 Paradox and Amnesia, built in that order and each with a design of its own. Every one leans on the
@@ -64,7 +64,7 @@ No pawn can end up stuck on a first or last rank, because no pawn ever stands th
 
 - **Inferno:** the taken piece goes there as what it was when it was taken, with that type's trials.
 - **Quantum:** the capturer only changes if the capture really happens. If its target wasn't there, it lands
-  unchanged. If the capturer wasn't there, it vanishes and its twin becomes whole, unchanged. Until the
+  unchanged, except that a pawn on the last rank promotes to a queen as usual. If the capturer wasn't there, it vanishes and its twin becomes whole, unchanged. Until the
   turn ends it's shown unchanged.
 
 ### Checkmate
@@ -87,8 +87,8 @@ change can't affect whether the mover's own turn is legal.
 
 ### What it looks like
 
-- A **Possession** switch under Quantum in the menu, with a muted green as its colour in the menu, the
-  backdrop and the small squares.
+- A **Possession** switch under Quantum in the menu, with a muted teal as its colour in the menu, the
+  backdrop and the small squares. (Not green: that already marks the last move on the boards.)
 - The move log shows the change: `Qd1xd7=P`. With Quantum, only if the capture is certain.
 - A section in the rules, and in the README.
 - Madness now reaches 4. Level 4 is called **Possessed**. Until the notebook look is designed, it uses level
@@ -105,4 +105,4 @@ change can't affect whether the mover's own turn is legal.
 
 ## Left to the builder
 
-Names in the code, the wording of rules and prompts, and the exact green in light and dark.
+Names in the code, the wording of rules and prompts, and the exact teal in light and dark.
