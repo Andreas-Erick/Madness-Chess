@@ -101,6 +101,30 @@ private val needsTwoExtra: GameState = board().let { empty ->
   - At the computer's own budgets (5,000 and 3,000), report how many mates it no longer sees; don't change them without asking.
 - [ ] **Step 3: Add the table** to the research note, delete the temporary file, commit "Measure what the safer checkmate check costs".
 
+### Task 2b: A full search that settles long games
+
+Added after Task 2 stopped: with no timeline limit, 4 of 11 mates came out undecided. The user chose a smarter last stage, and accepts the undecided cases if this doesn't work out.
+
+**Files:** Modify `E/TurnSearch.kt`, `ET/CheckmateTest.kt`, `README.md` ("Known simplifications"), the comment on `GameSession.DEFAULT_TIMELINE_LIMIT`, `docs/research/2026-12-26-checkmate-with-new-modes.md`. Create test resources under `engine/src/test/resources/mates/`.
+
+**Interfaces:** `TurnSearch.exact(start, splits)` keeps its signature and its meaning: its "none" is final.
+
+**The idea, to be proved or corrected before it's built.** Threats only grow during a turn, so an extra move can only help by changing which boards must be played, or by turning a later move into a branch.
+
+- A branch whose new timeline is active and ends before the present hands the present to the opponent. If it's safe, the turn is already legal, so one extra move was enough.
+- Any other branch can only help by raising the mover's timeline count, which wakes dormant timelines of the opponent. Only a dormant timeline that ends before the present can pull it back.
+- A move that doesn't branch can only help by making a later move branch.
+- So the number of extra branches worth trying is bounded by how many are needed to wake such timelines. In most positions that's none, and the search with one extra move is already final.
+
+- [ ] **Step 1: Write the argument down** in the research note: each claim, why it holds, and which facts about the game it relies on (moves only add boards, new boards are the opponent's to play). Look for counterexamples: timelines that wake with the mover to play, mandatory moves that branch, landing on a board the turn already advanced, Quantum splits and open measurements, a start in the middle of a turn. If the idea is wrong or incomplete, correct it; if it can't be made sound, stop and report BLOCKED.
+- [ ] **Step 2: Write the failing tests.** The four saved positions from Task 2 (games 1, 9, 10 and 12, no limit) as resources, each settled by `TurnSearch(2_000_000)` within its budget. And brute force against the search on positions built to need several extra moves: timeline 0 mated in the present, 2 to 4 more timelines, some dormant and some ahead of the present, plain and with Quantum (there brute force must also try every split). Require at least 3,000 settled positions, at least 100 with no legal turn, and at least 10 whose legal turns all need two or more extra moves. The class may take up to 60 seconds.
+- [ ] **Step 3: Implement the bound or pruning.** Keep it in `TurnSearch.kt`, small and explained. No new setting for callers.
+- [ ] **Step 4: Check harder, outside the repository:** at least 200,000 such positions against brute force. Zero disagreements, or find the cause.
+- [ ] **Step 5: Measure again** with Task 2's harness: the same games at every limit, the puzzles, and the four positions.
+- [ ] **Step 6: Correct the README sentence and the comment** with the new numbers, add the table to the research note, run `./gradlew verify`, commit "Settle long games: skip extra moves that can't help".
+
+**Done when** no mate in the brief's 60 games is undecided at 2,000,000 positions and 3 seconds. If the search is sound and better but some remain, that is accepted: keep it, report which, and say so in the README.
+
 ### Task 3: Modes as a set
 
 **Files:** Create `E/Mode.kt`. Modify `E/GameSession.kt`, `E/GameState.kt`, `E/Quantum.kt`, `E/Inferno.kt`, `E/SavedGame.kt`, `S/online/RelayClient.kt`, `S/GameViewModel.kt`, `S/App.kt`, `S/ui/` (`MenuScreen`, `OnlineScreen`, `GameScreen`, `Madness`, `Wallpaper`), create `S/ui/Modes.kt`. Tests: constructor arguments only, plus `ET/MadnessTest.kt`, `ET/SavedGameTest.kt`, `ST/OnlineTicketTest.kt`.
