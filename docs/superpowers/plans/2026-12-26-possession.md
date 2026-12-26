@@ -257,3 +257,51 @@ Asked for by the user: run the code-breaker audit on the finished project and fi
 - [ ] **Step 1: Run the audit** (`/code-breaker`, whole project) and give the user its report.
 - [ ] **Step 2: Plan the fixes** in a section here: one task for each group of breakages that share files, each with a test that fails first, plus the stress tests the audit suggests. Scenarios the audit rejects stay rejected.
 - [ ] **Step 3: Build and review them** like the tasks above. No existing assertion is weakened; no relay deployment, push or release.
+
+## Fixes from the audit
+
+The audit found 10 breakages, all in code from before Possession; CB numbers are its own. `VM` is `shared/src/commonMain/kotlin/com/andreaserick/multiversechess/GameViewModel.kt`. Every fix starts with a test that fails without it.
+
+### Task 11: Online progress and the view model's locks
+
+**Files:** Modify `E/Inferno.kt`, `VM`. Test: `ET/InfernoProgressTest.kt`, `ST/GameViewModelTest.kt`, `ST/OnlineTicketTest.kt`.
+
+- [ ] **CB-B1:** `InfernoProgress.follow` drops trials only when `next` has fewer souls than `previous`. `freeSouls` looks again when the session moved on during its search. Tests: following from no souls to one keeps `{0: 1}`, undo still drops; rejoining with saved trials `0 2` sends the piece's return.
+- [ ] **CB-B3:** `startOnline` cancels a puzzle being generated or designed. Test: a slow design, then joining; the online game is still there and takes the friend's next event.
+- [ ] **CB-B4:** `runInBackground` and `playOpponent` always end `thinking`; `tap`, `toggleSplit` and `deselect` do nothing while thinking about the player's own turn; `resign` stops the search. Tests: a tap during `claimNoLegalTurn()`, and resigning during the computer's turn.
+- [ ] **CB-B5:** the saved game is offered unless the open session is itself saved on the device. Test: `joinFriend` with the player's own code before loading ends, then back.
+- [ ] Commit "Keep trials, saves and turns when things happen out of order".
+
+### Task 12: Joining twice, and a second online game
+
+**Files:** Modify `relay/src/index.js`, `relay/src/protocol.js`, `relay/README.md`, `online/RelayClient.kt`, `VM`, `ui/InvitationScreen.kt`, the invite dialog. Test: `relay/test/room.test.mjs`, `relay/test/relay.test.mjs`, `ST/OnlineTicketTest.kt`, a screen test.
+
+- [ ] **CB-B2:** joining sends `key`, a random string the app makes once for each code and keeps until the seat is taken, also across a restart. The relay stores it with the seat; the same key gets the same token and side back, and any other join gets 409. It must be a string of 16 to 64 letters, digits or hyphens, or it counts as missing. Joining without a key works as before, so older apps keep working; an older relay ignores the key.
+- [ ] **CB-B6:** with another unfinished online game saved, accepting an invitation or starting an online game first says that game will be forgotten, in the words and form of "Forget this online game?". Nothing changes without one, or for reopening the same game.
+- [ ] Test that a stored room without `possession`, `quantum` or `inferno` reads them as false.
+- [ ] Commit "Let a join be repeated, and ask before forgetting an online game". Don't deploy.
+
+### Task 13: The board on a phone held sideways
+
+**Files:** Modify `ui/MultiverseLayout.kt`, `ui/GameScreen.kt`. Test: `ST/ui/CameraStatePropertyTest.kt`, `ST/ui/ScreensTest.kt`.
+
+- [ ] **CB-A1:** `regions` leaves out an area lower than a fifth of the view; the card docks from 700 dp wide when the view is wider than high. The camera's scale is always positive and finite, and its offset finite, whatever covers the view. Tests: the 780x360 case; a property test over random sizes, covers, focuses and drags; screenshots at 740x360, 780x360 and 830x393 with system bars, all modes on. The card must not cover the slice buttons.
+- [ ] Commit "Keep the board in view on a phone held sideways".
+
+### Task 14: Model downloads and lists
+
+**Files:** Modify `ai/DeviceModels.kt`, `ai/LanguageModel.kt`. Test: `ST/AppBoundaryAndLogTest.kt` or a new `ST/DeviceModelsTest.kt`.
+
+- [ ] **CB-B7:** a complete `.part` file goes straight to the check, without a request. Tests: right bytes are installed; wrong bytes are deleted and reported as damaged.
+- [ ] **CB-B8:** cancelling a stalled download ends within two seconds, and keeps what was downloaded.
+- [ ] **CB-A2:** model lists of an unexpected shape, from a server or Gemini, give the entries that can be read, or none. Test: `{"data":["x"]}`, `{"data":[{"name":"x"}]}`, `{"data":[null]}`, `{"data":[{"id":7}]}`.
+- [ ] Commit "Finish, pause and list models whatever the server answers".
+
+### Task 15: Stress tests
+
+**Files:** Create `ET/ModeMixPropertyTest.kt`, `ST/OnlineRejoinTest.kt`, `ST/GameViewModelMonkeyTest.kt`.
+
+- [ ] **ModeMixPropertyTest:** seeded random games over all mixes of modes, the variants and limits none, 1, 4 and 99, with splits and freed souls: a save made mid-turn reads back the same and settles the same, and a White and a Black online session given the same events and rolls stay identical.
+- [ ] **OnlineRejoinTest:** seeded online games with trials and rejoins at random moments: the rejoined session equals one that never left, trials for souls still in the Inferno are unchanged, and a piece that's earned returns on its owner's turn.
+- [ ] **GameViewModelMonkeyTest:** seeded runs of 100 random actions, also with a puzzle being made and an invitation opened: afterwards nothing is still thinking or sending, no exception escaped, the save matches the session, and an online session is always its ticket's game.
+- [ ] Each fails when the fix it guards is taken out, and each takes at most 15 seconds. Commit "Test games in every mix of modes, rejoins and random taps".
