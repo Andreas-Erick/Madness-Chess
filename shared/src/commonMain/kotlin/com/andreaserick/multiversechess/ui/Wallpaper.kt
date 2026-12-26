@@ -86,7 +86,7 @@ private const val FOLD = 4
 private fun DrawScope.wallpaperUnit(): Float = min(size.width / 412f, size.height / 700f)
 
 /** The mode that colours the black square in this column and row when it's on, or null for one that stays plain. */
-private fun modeAt(column: Int, row: Int): Mode? = when {
+internal fun modeAt(column: Int, row: Int): Mode? = when {
     Math.floorMod(column * 3 + row * 5, 9) == 0 -> Mode.INFERNO
     Math.floorMod(column * 7 + row * 3, 11) == 0 -> Mode.QUANTUM
     Math.floorMod(column * 3 + row * 5, 9) == 4 -> Mode.POSSESSION

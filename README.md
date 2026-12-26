@@ -383,7 +383,7 @@ of you need version 1.6.0 or newer for a game with the Inferno.
 </p>
 
 Switch on **Quantum** under **Singleplayer** or **Multiplayer** before starting a game, with or
-without the Inferno:
+without the other modes:
 
 * **Split.** Instead of moving a piece, select it, tap **Split**, and tap two empty squares it could
   move to on its board. Two halves stand there, marked ½, and only one is really there. Kings, royal
@@ -416,9 +416,10 @@ captures again.
 * **Other boards and the past** work the same way. The board in the past doesn't change, only the one
   the capture makes.
 * **With the Inferno,** a taken piece goes there as what it was at that moment, with that piece's trials.
-* **With Quantum,** a piece only changes if the capture really happens, and that isn't known until the
-  end of the turn. If the square was empty after all, the piece stays what it was, but a pawn on the last
-  rank becomes a queen.
+* **With Quantum,** a piece only changes if the capture really happens. When a half captures or is
+  attacked, that isn't known until the end of the turn. If the square was empty after all, the piece
+  stays what it was, but a pawn on the last rank becomes a queen. If the half that captured wasn't
+  really there, it vanishes, and the other half becomes whole and stays what it was.
 
 The move list shows what a piece became: `Qd1xd7=P`. The computer weighs what it would gain or lose by
 changing. Online, both of you need a version newer than 2.1.0 for a game with Possession.

@@ -212,7 +212,8 @@ private val RULES = listOf(
         "A piece taken with the Inferno switched on goes there as what it was at that moment, with that piece's " +
         "trials. With Quantum, a piece only changes if the capture really happens, so a half that's involved is " +
         "measured first, at the end of the turn. If the square was empty after all, the piece stays what it was, " +
-        "but a pawn on the last rank becomes a queen.",
+        "but a pawn on the last rank becomes a queen. If the half that captured wasn't really there, it vanishes, " +
+        "and the other half becomes whole and stays what it was.",
     "Fairy pieces" to
         "Some variants add pieces drawn as lettered discs. S, princess: a rook or bishop move. " +
         "U, unicorn: equal distance along exactly three dimensions. D, dragon: equal distance " +
