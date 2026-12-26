@@ -16,8 +16,8 @@ Chess with time travel and parallel timelines, for Android phones and tablets, a
 turns into the past and the timeline splits; play both futures at once; protect your kings in the
 present *and* the past. Play the computer, a friend on the same device, or a friend on their own,
 anywhere. And
-if that's too sane, make it madder: the Inferno, where taken pieces can be won back, and Quantum,
-where a piece can be in two places at once.
+if that's too sane, make it madder: the Inferno, where taken pieces can be won back, Quantum,
+where a piece can be in two places at once, and Possession, where a piece becomes what it takes.
 
 When the queen got her modern move around 1500, Italians called the new game *scacchi alla rabiosa*,
 chess of the maddened queen. She has since discovered time travel.
@@ -29,7 +29,7 @@ affiliated with or endorsed by the original game's developers, and it uses none 
 game's code or assets.
 
 <p align="center">
-  <img src="docs/screenshots/menu.png" width="250" alt="Singleplayer in the menu with both modes on: Madness 3, Raving mad. The title's letters have come loose, and the faint chessboard behind the card is wound into a whirlpool with red and violet squares">
+  <img src="docs/screenshots/menu.png" width="250" alt="Singleplayer in the menu with the Inferno and Quantum on: Madness 3, Raving mad. The title's letters have come loose, and the faint chessboard behind the card is wound into a whirlpool with red and violet squares">
   <img src="docs/screenshots/time-travel.png" width="250" alt="The whole multiverse after a knight's jump one turn back in time, drawn as an arrow into the past of timeline 0, which branches timeline +1; White can now submit">
   <img src="docs/screenshots/overview.png" width="250" alt="Overview of a game with three timelines, -1, 0 and +1, after Black's knight answered with a jump of its own">
 </p>
@@ -46,6 +46,7 @@ game's code or assets.
 * [AI opponent](#ai-opponent)
 * [The Inferno](#the-inferno)
 * [Quantum](#quantum)
+* [Possession](#possession)
 * [Variants](#variants)
 * [Puzzles](#puzzles)
 * [Benchmark for AI models](#benchmark-for-ai-models)
@@ -75,12 +76,13 @@ game's code or assets.
 * **Six puzzles** that teach the core ideas, each checked by an exhaustive solver, **new puzzles
   generated on your device** once you've solved them all, and **puzzles designed by your AI**, checked
   the same way.
-* **Three levels of madness:** each mode you switch on makes the game, and the way it looks, one
+* **Four levels of madness:** each mode you switch on makes the game, and the way it looks, one
   level madder.
 * **The Inferno**, a mode: taken pieces go to the Inferno, and you win them back by
   solving puzzles there while the game goes on.
 * **Quantum**, another mode: a piece can split and stand in two places at once, until
   someone finds out where it really is.
+* **Possession**, a third mode: a piece that captures becomes what it took.
 * **Light or dark,** in soft colours that are easy on the eyes, or the same as your device: choose
   under **Appearance** in the menu.
 * **Phones and tablets, held either way.** On a tablet held sideways the menu sits beside its
@@ -260,12 +262,13 @@ Chess with time travel is mad enough to start with. Each mode you switch on unde
 | Madness | Modes |
 | --- | --- |
 | 1: Strange | None: time travel and parallel timelines only |
-| 2: Unhinged | [The Inferno](#the-inferno) or [Quantum](#quantum) |
-| 3: Raving mad | Both |
+| 2: Unhinged | One of [the Inferno](#the-inferno), [Quantum](#quantum) and [Possession](#possession) |
+| 3: Raving mad | Two of them |
+| 4: Possessed | All three |
 
 The menu shows it as you choose. The board behind it winds further into a whirlpool, with red squares
-for the Inferno and violet ones for Quantum, and the title comes apart. In a game, small squares
-under its name show the level.
+for the Inferno, violet ones for Quantum and teal ones for Possession, and the title comes apart. In a
+game, small squares under its name show the level.
 
 ## Playing a friend online
 
@@ -396,6 +399,29 @@ without the Inferno:
 The computer splits pieces too, and weighs the odds. Only a piece that was really there goes to the
 Inferno. Online, the relay tosses the coin, so neither phone can know or choose the result; both of
 you need version 2.0.0 or newer for a game with Quantum.
+
+## Possession
+
+Switch on **Possession** under **Singleplayer** or **Multiplayer** before starting a game, with or
+without the other modes. A piece that captures becomes what it took, and stays on its own side: a pawn
+that takes a queen is a queen, and a queen that takes a pawn is a pawn. It lasts until that piece
+captures again.
+
+* **Kings** never change, nor do royal queens.
+* **The last rank.** A pawn that captures there becomes what it took. One that gets there without
+  capturing becomes a queen, as always.
+* **En passant** counts as a capture too.
+* **A changed piece counts as having moved:** a new pawn can't go two squares, and a new rook can't
+  castle.
+* **Other boards and the past** work the same way. The board in the past doesn't change, only the one
+  the capture makes.
+* **With the Inferno,** a taken piece goes there as what it was at that moment, with that piece's trials.
+* **With Quantum,** a piece only changes if the capture really happens, and that isn't known until the
+  end of the turn. If the square was empty after all, the piece stays what it was, but a pawn on the last
+  rank becomes a queen.
+
+The move list shows what a piece became: `Qd1xd7=P`. The computer weighs what it would gain or lose by
+changing. Online, both of you need a version newer than 2.1.0 for a game with Possession.
 
 ## Variants
 
@@ -545,7 +571,7 @@ flowchart TD
 
 * **`:engine`** is plain Kotlin on the JVM, with no Android dependencies. Every rule is there:
   boards and timelines, move generation, the turn search, check and checkmate, the computer
-  player, puzzles, sessions and undo, Inferno progress, quantum halves, and online events. Its states are
+  player, puzzles, sessions and undo, Inferno progress, quantum halves, possession, and online events. Its states are
   immutable, so undo, replays and parallel search share them safely.
 * **`:shared`** draws the multiverse, keeps games on the device, runs searches off the main thread,
   and connects the engine to the relay and to language models. It depends on `:engine`, never the

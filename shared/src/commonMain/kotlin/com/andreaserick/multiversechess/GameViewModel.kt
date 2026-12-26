@@ -13,6 +13,7 @@ import com.andreaserick.multiversechess.ai.Opponent
 import com.andreaserick.multiversechess.engine.GameMode
 import com.andreaserick.multiversechess.engine.GameSession
 import com.andreaserick.multiversechess.ui.Appearance
+import com.andreaserick.multiversechess.ui.unknownToServer
 import com.andreaserick.multiversechess.engine.InfernoProgress
 import com.andreaserick.multiversechess.engine.Mode
 import com.andreaserick.multiversechess.engine.Notation
@@ -881,7 +882,7 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
     private fun describe(e: IOException): String = when ((e as? RelayException)?.status) {
         404 -> "There's no game with this code. Check it, or ask for a new invitation: games are forgotten after a month."
         409 -> "This game already has two players."
-        RelayException.RULE_UNKNOWN -> "The game server doesn't know the Quantum rule yet. Switch Quantum off to play a friend."
+        RelayException.RULE_UNKNOWN -> unknownToServer(e.unknown)
         null -> "Couldn't reach the server. Check your internet connection."
         else -> "The game server had a problem. Try again in a minute."
     }

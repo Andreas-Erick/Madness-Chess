@@ -563,7 +563,7 @@ private fun InviteDialog(
 ) {
     var name by rememberSaveable { mutableStateOf(playerName) }
     val valid = Ticket.parseName(name)
-    val rules = Mode.entries.filter { it in modes }.map { if (it == Mode.INFERNO) "the Inferno" else it.label }
+    val rules = namesInSentence(modes)
     AlertDialog(
         modifier = MenuDialogWidth,
         onDismissRequest = onDismiss,
@@ -574,7 +574,7 @@ private fun InviteDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     "You'll get a link to send to your friend, to play on their own phone, tablet or PC. " +
-                        "${variant.displayName}, ${limitLabel(timelineLimit).lowercase()}${rules.takeIf { it.isNotEmpty() }?.joinToString(" and ", prefix = ", with ").orEmpty()}, as chosen under Multiplayer.",
+                        "${variant.displayName}, ${limitLabel(timelineLimit).lowercase()}${if (rules.isEmpty()) "" else ", with $rules"}, as chosen under Multiplayer.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 NameField(name, onChange = { name = it })

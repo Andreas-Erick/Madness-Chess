@@ -180,8 +180,8 @@ private val RULES = listOf(
         "Undo only takes back moves you haven't submitted. If either of you leaves, the game " +
         "waits: Continue game with a friend picks it up again.",
     "Madness" to
-        "Chess with time travel is madness 1: Strange. Each mode you switch on, the Inferno or Quantum, " +
-        "adds one: with either the game is Unhinged, and with both it's Raving mad.",
+        "Chess with time travel is madness 1: Strange. Each mode you switch on, the Inferno, Quantum or " +
+        "Possession, adds one: with one the game is Unhinged, with two it's Raving mad, and with all three it's Possessed.",
     "The Inferno" to
         "If you start a game with the Inferno switched on, a piece that's taken goes to the Inferno. " +
         "Tap Descend to go after it (with several taken, a scroll asks which one you seek): there you " +
@@ -203,6 +203,16 @@ private val RULES = listOf(
         "capturing or travelling wasted its move. Your king has to be safe whichever way the coin " +
         "falls. Undoing a turn and playing it again gives the same result. Only a piece that was " +
         "really there goes to the Inferno.",
+    "Possession" to
+        "If you start a game with Possession switched on, a piece that captures becomes what it took, and " +
+        "stays on its own side, until it captures again. A pawn that takes a queen is a queen, and a queen that takes a pawn " +
+        "is a pawn. Taking en passant counts too. Kings never change, nor do royal queens. A pawn that captures on " +
+        "the last rank becomes what it took; one that gets there without capturing becomes a queen, as always. " +
+        "A changed piece counts as having moved, so a new pawn can't go two squares and a new rook can't castle. " +
+        "A piece taken with the Inferno switched on goes there as what it was at that moment, with that piece's " +
+        "trials. With Quantum, a piece only changes if the capture really happens, so a half that's involved is " +
+        "measured first, at the end of the turn. If the square was empty after all, the piece stays what it was, " +
+        "but a pawn on the last rank becomes a queen.",
     "Fairy pieces" to
         "Some variants add pieces drawn as lettered discs. S, princess: a rook or bishop move. " +
         "U, unicorn: equal distance along exactly three dimensions. D, dragon: equal distance " +

@@ -38,7 +38,8 @@ import com.andreaserick.multiversechess.engine.Mode
 internal fun madnessName(level: Int): String = when (level) {
     1 -> "Strange"
     2 -> "Unhinged"
-    else -> "Raving mad"
+    3 -> "Raving mad"
+    else -> "Possessed"
 }
 
 /** How each letter of MADNESS stands at a level: its width (percent), its lean (degrees) and its drop (hundredths of its size). */

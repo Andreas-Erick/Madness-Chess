@@ -2,9 +2,13 @@ package com.andreaserick.multiversechess
 
 import com.andreaserick.multiversechess.ai.AiProvider
 import com.andreaserick.multiversechess.engine.GameMode
+import com.andreaserick.multiversechess.engine.Mode
+import com.andreaserick.multiversechess.engine.Piece
+import com.andreaserick.multiversechess.engine.PieceType
 import com.andreaserick.multiversechess.engine.Pos
 import com.andreaserick.multiversechess.engine.Puzzles
 import com.andreaserick.multiversechess.engine.SavedGame
+import com.andreaserick.multiversechess.engine.Side
 import com.andreaserick.multiversechess.ui.Appearance
 import java.io.File
 import java.nio.file.Files
@@ -73,6 +77,44 @@ class GameViewModelTest {
             game.finishSaving()
             assertTrue(SavedGame.load(File(folder, "game.txt").readText())!!.game.state.turnMoves.isNotEmpty())
         }
+    }
+
+    @Test
+    fun `with every mode on, a capture changes the piece, can be taken back, and is still there next time`() = onMain {
+        val platform = FakePlatform(dir)
+        val game = games.open(platform)
+        game.startGame(GameMode(modes = Mode.entries.toSet()))
+        fun move(from: String, to: String) {
+            val t = game.session!!.state.present
+            game.tap(square(from, t))
+            game.tap(square(to, t))
+        }
+        suspend fun turn(from: String, to: String) {
+            val side = game.session!!.state.sideToMove
+            move(from, to)
+            game.submit()
+            until { !game.thinking && game.session!!.state.sideToMove != side }
+        }
+        fun GameViewModel.at(square: String) = session!!.state.let { it.pieceAt(square(square, it.timelines.getValue(0).end)) }
+        turn("b1", "c3")
+        turn("d7", "d5")
+
+        move("c3", "d5")
+        assertEquals(Piece(PieceType.PAWN, Side.WHITE, moved = true), game.at("d5"))
+        game.undo()
+        assertEquals(PieceType.KNIGHT, game.at("c3")?.type)
+        assertEquals(Piece(PieceType.PAWN, Side.BLACK, moved = true), game.at("d5"))
+
+        turn("c3", "d5")
+        assertTrue("Nc3xd5=P" in game.session!!.log.last(), "${game.session!!.log}")
+        game.finishSaving()
+
+        val next = games.open(platform)
+        until { next.resumable != null }
+        next.continueGame()
+        assertEquals(Mode.entries.toSet(), next.session!!.mode.modes)
+        assertEquals(Piece(PieceType.PAWN, Side.WHITE, moved = true), next.at("d5"))
+        assertEquals(game.session!!.log, next.session!!.log)
     }
 
     /** What a power cut would leave behind. */

@@ -2,9 +2,14 @@ package com.andreaserick.multiversechess.ui
 
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import com.andreaserick.multiversechess.FakePlatform
 import com.andreaserick.multiversechess.GameViewModel
@@ -44,15 +49,23 @@ class ScreensTest {
         Palette.dark = false
     }
 
-    private suspend fun draw(name: String, width: Int, height: Int, content: @Composable () -> Unit): Image {
+    /** Draws [content] once each of [presses], the buttons and switches with these names, has been pressed. */
+    private suspend fun draw(name: String, width: Int, height: Int, presses: List<String> = emptyList(), content: @Composable () -> Unit): Image {
         val scene = ImageComposeScene(width, height, Density(1f), content = content)
         try {
+            var time = 0L
             // Three seconds of the screen's time, for what moves in to arrive.
-            for (frame in 0L..60L) {
-                scene.render(frame * 50_000_000)
+            suspend fun settle() = repeat(61) {
+                scene.render(time)
+                time += 50_000_000
                 delay(2)
             }
-            val image = scene.render(3_050_000_000)
+            settle()
+            for (press in presses) {
+                scene.press(press)
+                settle()
+            }
+            val image = scene.render(time)
             File("build/screens").apply { mkdirs() }.resolve("$name.png").writeBytes(assertNotNull(image.encodeToData()).bytes)
             return image
         } finally {
@@ -60,15 +73,24 @@ class ScreensTest {
         }
     }
 
+    @OptIn(ExperimentalComposeUiApi::class)
+    private fun ImageComposeScene.press(name: String) {
+        fun below(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::below)
+        val button = semanticsOwners.flatMap { below(it.rootSemanticsNode) }.firstOrNull { node ->
+            SemanticsActions.OnClick in node.config && node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == name }
+        }
+        assertNotNull(assertNotNull(button, "no $name to press").config[SemanticsActions.OnClick].action)()
+    }
+
     private fun onMain(action: suspend () -> Unit) = runBlocking { withContext(Dispatchers.Main) { action() } }
 
     /** Draws the game as [prepare] left it, in both sizes and appearances. */
-    private fun drawGame(name: String, relayUrl: String = "", prepare: suspend (GameViewModel) -> Unit) = onMain {
+    private fun drawGame(name: String, relayUrl: String = "", presses: List<String> = emptyList(), prepare: suspend (GameViewModel) -> Unit) = onMain {
         for ((size, width, height) in listOf(Triple("wide", 1280, 800), Triple("narrow", 480, 800))) {
             for (dark in listOf(false, true)) {
                 val viewModel = games.open(FakePlatform(File(dir, "$size$dark").apply { mkdirs() }, relayUrl))
                 prepare(viewModel)
-                draw("$name-$size-${if (dark) "dark" else "light"}", width, height) { MadnessChess(viewModel, systemDark = dark, onDark = {}) }
+                draw("$name-$size-${if (dark) "dark" else "light"}", width, height, presses) { MadnessChess(viewModel, systemDark = dark, onDark = {}) }
             }
         }
     }
@@ -85,6 +107,9 @@ class ScreensTest {
 
     @Test
     fun menu() = drawGame("menu", relayUrl = "https://relay.invalid") {}
+
+    @Test
+    fun `menu with every mode on`() = drawGame("menu-modes", presses = listOf("Singleplayer") + Mode.entries.map { it.label }) {}
 
     @Test
     fun puzzles() = drawGame("puzzles") { it.openPuzzles() }
@@ -107,6 +132,12 @@ class ScreensTest {
         it.play("e2e4", "d7d5", "e4d5")
         it.enterHell()
         assertTrue(it.inHell, "closed: ${it.hellClosed}")
+    }
+
+    @Test
+    fun possession() = drawGame("possession") {
+        it.startGame(GameMode(modes = Mode.entries.toSet()))
+        it.play("e2e4", "d7d5", "e4d5")
     }
 
     @Test

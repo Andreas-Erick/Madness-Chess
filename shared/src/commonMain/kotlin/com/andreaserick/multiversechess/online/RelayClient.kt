@@ -159,15 +159,24 @@ class RelayConnection internal constructor(private val socket: WebSocket) {
     }
 }
 
-/** The relay refused: [status] 404 or 403 means the game doesn't exist (any more), 409 that it's full. */
-class RelayException(message: String, val status: Int? = null) : IOException(message) {
+/**
+ * The relay refused: [status] 404 or 403 means the game doesn't exist (any more), 409 that it's full,
+ * and [RULE_UNKNOWN] that it doesn't know the modes in [unknown].
+ */
+class RelayException(message: String, val status: Int? = null, val unknown: Set<Mode> = emptySet()) : IOException(message) {
     /** The game can't be reached by trying again. */
     val isFinal: Boolean get() = status == 403 || status == 404 || status == 409
 
     companion object {
-        /** The relay is an older version, without the rule asked for. */
+        /** The relay is an older version, without a mode asked for. */
         const val RULE_UNKNOWN = 501
     }
+}
+
+/** Refuses a game with the modes [asked] for, unless all of them are among those the relay has [known] by answering with them. */
+internal fun requireModes(asked: Set<Mode>, known: Set<Mode>) {
+    val unknown = asked - known
+    if (unknown.isNotEmpty()) throw RelayException("The relay doesn't know ${unknown.joinToString { it.key }}", RelayException.RULE_UNKNOWN, unknown)
 }
 
 class RelayClient(private val baseUrl: String) {
@@ -194,8 +203,8 @@ class RelayClient(private val baseUrl: String) {
             .put("name", name)
         for (mode in Mode.entries) body.put(mode.key, mode in modes)
         val ticket = ticket(request("/api/rooms", body.toString()))
-        // A relay that doesn't know the rule leaves it out, and nobody would roll for the halves.
-        if (Mode.QUANTUM in modes && Mode.QUANTUM !in ticket.modes) throw RelayException("The relay doesn't know the Quantum rule", RelayException.RULE_UNKNOWN)
+        // A relay that doesn't know a mode leaves it out, and the friend would play without it.
+        requireModes(modes, known = ticket.modes)
         return ticket
     }
 

@@ -23,8 +23,8 @@ import kotlin.math.sin
 
 /**
  * The menu's wallpaper: a chessboard that starts below the title and bends as the game gets madder.
- * It's faint and holds still, so it's easy on the eyes: it only moves when a mode is switched. Each mode winds its middle further into a whirlpool and brings a colour of
- * its own into the squares: red for the Inferno, violet for Quantum.
+ * It's faint and holds still, so it's easy on the eyes: it only moves when a mode is switched. Each
+ * mode winds its middle further into a whirlpool and brings a colour of its own into the squares.
  *
  * [title] is the middle of the title's lower edge: the board starts there, with the whirlpool right
  * below. Until it's known, a place for a typical phone.
@@ -33,8 +33,8 @@ import kotlin.math.sin
 fun Wallpaper(title: () -> Offset?, modes: Set<Mode>, modifier: Modifier = Modifier) {
     val reducedMotion = LocalReducedMotion.current
     val winding = tween<Float>(if (reducedMotion) 0 else 900, easing = FastOutSlowInEasing)
-    val burning by animateFloatAsState(if (Mode.INFERNO in modes) 1f else 0f, winding, label = "inferno")
-    val splitting by animateFloatAsState(if (Mode.QUANTUM in modes) 1f else 0f, winding, label = "quantum")
+    // How far each mode has come in, from 0 to 1.
+    val amounts = Mode.entries.associateWith { mode -> animateFloatAsState(if (mode in modes) 1f else 0f, winding, label = mode.key) }
     val board = remember { WarpedBoard() }
     Canvas(modifier.graphicsLayer()) {
         val u = wallpaperUnit()
@@ -42,14 +42,9 @@ fun Wallpaper(title: () -> Offset?, modes: Set<Mode>, modifier: Modifier = Modif
         val start = under.y + 18f * u
         val reach = 170f * u
         drawRect(Palette.background)
-        board.lay(size, start, CELL * u, Offset(under.x, start + reach), reach, burning + splitting)
+        board.lay(size, start, CELL * u, Offset(under.x, start + reach), reach, madness = amounts.values.map { it.value }.sum())
         val plain = Palette.wallpaper
-        board.draw(
-            this,
-            plain,
-            lerp(plain, Palette.inferno, 0.45f * burning),
-            lerp(plain, Palette.quantum, 0.45f * splitting),
-        )
+        board.draw(this, plain) { mode -> lerp(plain, mode.colour, 0.45f * amounts.getValue(mode).value) }
     }
 }
 
@@ -70,20 +65,16 @@ internal class FloorPattern(private val modes: Set<Mode>) {
             board.lay(size, -4 * CELL * u, 1.5f * CELL * u, Offset(size.width / 2, size.height * 0.45f), reach, modes.size.toFloat())
         }
         val plain = Palette.floorCheck
-        board.draw(
-            this,
-            plain,
-            if (Mode.INFERNO in modes) Palette.inferno.copy(alpha = 0.13f) else plain,
-            if (Mode.QUANTUM in modes) Palette.quantum.copy(alpha = 0.13f) else plain,
-        )
+        board.draw(this, plain) { mode -> if (mode in modes) mode.colour.copy(alpha = 0.13f) else plain }
     }
 }
 
 /** The side of a square, in units of a 412 dp wide phone. */
 private const val CELL = 52f
 
-/** Points along each side of a square, so its sides can bend. */
+/** Points along each side of a square, so its sides can bend. Past two modes the whirlpool is so tight that it takes more. */
 private const val STEPS = 8
+private const val FINE_STEPS = 16
 
 /** Rows at the top that open up from nothing, like squares nearing a fold. */
 private const val FOLD = 4
@@ -94,16 +85,23 @@ private const val FOLD = 4
  */
 private fun DrawScope.wallpaperUnit(): Float = min(size.width / 412f, size.height / 700f)
 
+/** The mode that colours the black square in this column and row when it's on, or null for one that stays plain. */
+private fun modeAt(column: Int, row: Int): Mode? = when {
+    Math.floorMod(column * 3 + row * 5, 9) == 0 -> Mode.INFERNO
+    Math.floorMod(column * 7 + row * 3, 11) == 0 -> Mode.QUANTUM
+    Math.floorMod(column * 3 + row * 5, 9) == 4 -> Mode.POSSESSION
+    else -> null
+}
+
 /** The black squares of a chessboard with a whirlpool in it, as one path for each colour. */
 private class WarpedBoard {
     private val plain = Path()
-    private val burnt = Path()
-    private val split = Path()
+    private val coloured = Mode.entries.associateWith { Path() }
 
-    fun draw(scope: DrawScope, ink: Color, red: Color, violet: Color) = with(scope) {
+    /** Draws the plain squares in [ink], and each mode's in the colour [of] it. */
+    fun draw(scope: DrawScope, ink: Color, of: (Mode) -> Color) = with(scope) {
         drawPath(plain, ink)
-        drawPath(burnt, red)
-        drawPath(split, violet)
+        for ((mode, path) in coloured) drawPath(path, of(mode))
     }
 
     /**
@@ -112,8 +110,7 @@ private class WarpedBoard {
      */
     fun lay(size: Size, top: Float, cell: Float, eye: Offset, reach: Float, madness: Float) {
         plain.rewind()
-        burnt.rewind()
-        split.rewind()
+        coloured.values.forEach(Path::rewind)
         val turn = 1.7f * madness
         val pinch = 0.24f * madness
         val ripple = cell * (0.15f + 0.05f * madness)
@@ -139,19 +136,16 @@ private class WarpedBoard {
             if (first) path.moveTo(x, y) else path.lineTo(x, y)
         }
 
+        val steps = if (madness > 2f) FINE_STEPS else STEPS
         val columns = ceil(size.width / cell).toInt() + 1
         val rows = ceil((size.height - top) / cell).toInt() + FOLD / 2 + 1
         for (j in 0 until rows) for (i in -1 until columns) {
             if ((i + j) % 2 == 0) continue
-            val path = when {
-                Math.floorMod(i * 3 + j * 5, 9) == 0 -> burnt
-                Math.floorMod(i * 7 + j * 3, 11) == 0 -> split
-                else -> plain
-            }
-            for (k in 0 until STEPS) add(path, i + k / STEPS.toFloat(), j.toFloat(), first = k == 0)
-            for (k in 0 until STEPS) add(path, i + 1f, j + k / STEPS.toFloat(), first = false)
-            for (k in 0 until STEPS) add(path, i + 1f - k / STEPS.toFloat(), j + 1f, first = false)
-            for (k in 0 until STEPS) add(path, i.toFloat(), j + 1f - k / STEPS.toFloat(), first = false)
+            val path = modeAt(i, j)?.let(coloured::getValue) ?: plain
+            for (k in 0 until steps) add(path, i + k / steps.toFloat(), j.toFloat(), first = k == 0)
+            for (k in 0 until steps) add(path, i + 1f, j + k / steps.toFloat(), first = false)
+            for (k in 0 until steps) add(path, i + 1f - k / steps.toFloat(), j + 1f, first = false)
+            for (k in 0 until steps) add(path, i.toFloat(), j + 1f - k / steps.toFloat(), first = false)
             path.close()
         }
     }
