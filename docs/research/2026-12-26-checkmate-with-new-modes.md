@@ -174,6 +174,49 @@ it isn't known. All puzzles are still judged as before with 60,000 positions.
 The rows of "What the proof relies on" describe the search as it was. A5 now holds without its exception, A7 only
 matters to the quick search, and A11 is no longer assumed.
 
+### Why `FixedBoardsSearch` stays
+
+`WholeTurnSearch` covers everything `FixedBoardsSearch` does, so on paper it could decide every ending alone. Measured at
+the timeline limit, it can't replace it as it is: it runs out of time in positions the older search settles.
+Both judged the same positions, taking turns to go first. "Without" is the whole search with the `FixedBoardsSearch`
+stage left out. No two answers ever contradicted each other.
+
+New computer games: 331, at limits 1, 4 and 8, plain, with Quantum, with Possession and with both (fewer at 4 and 8 with
+Quantum). Of 11,202 positions at the limit, the quick search settled all but these 624:
+
+| Positions and time | Settled by both | Only with the old search | Only without | By neither | Median ms, with and without | Slowest ms |
+|---|---|---|---|---|---|---|
+| 2,000,000 and 3 s | 583 (119 without a legal turn) | **11** | 13 | 17 | 37, 42 | 3,009, 3,000 |
+| 200,000 | 582 | 11 | 14 | 17 | 36, 42 | 10,605, 11,249 |
+| 60,000 | 565 | 14 | 19 | 26 | 36, 41 | 4,361, 3,099 |
+| 5,000 | 447 | 73 | 24 | 80 | 36, 41 | 876, 540 |
+| 3,000 | 373 | 68 | 27 | 156 | 35, 38 | 562, 490 |
+
+- All 11 have a legal turn, so no ending would be missed. The player would wait three seconds and the game would go on
+  undecided. Played again on an idle computer, the old search settled each in 0.02 to 1.5 s; without it, 8 were still
+  undecided both times and 3 took 2 to 3 s.
+- The 11 are 9 at limit 4 and 8 without Quantum, and 2 with it. None were at limit 1.
+- The saved positions of the earlier measurements (57 at the limit, and 43 more given the number of timelines they had
+  reached as their limit, each in the four mode combinations) lost nothing at 2,000,000 and 3 s, and 29 more were settled.
+  They flatter the newer search: many were saved because the older one had failed on them.
+
+The computer looks for mates with 5,000 and 3,000 positions, and there only "no legal turn" counts. Among 13,462 positions
+after a turn that attacks a king, which the quick search didn't settle:
+
+| Positions | No legal turn, proved by both | Only with the old search | Only without |
+|---|---|---|---|
+| 5,000 | 1,560 | 1 | 6 |
+| 3,000 | 1,534 | 20 | 6 |
+
+It looks for its own mates with 5,000 and for the ones it could walk into with 3,000. So it would overlook about one in
+a hundred of the latter, and hardly any of its own. When it finds no turn quickly it searches 200,000 positions, and resigns if
+that fails: the two are about even there.
+
+**It's the order, not the idea.** Both play the board with the fewest safe moves first, but they break ties, and list a
+board's moves, in a different order. A copy of `WholeTurnSearch` with the older one's order gave the same answer as the
+older one in all 639 comparisons, on positions picked where the two differ or are hard. The usual order differed in 186. So
+neither is the stronger search: each has lucky positions. One search could still do both jobs by keeping the older order at the limit.
+
 ### No search can always be quick
 
 The same project has a draft proof, marked for review, that checkmate detection on 8×8 boards is coNP-complete
