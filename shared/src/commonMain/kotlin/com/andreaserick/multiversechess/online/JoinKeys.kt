@@ -12,11 +12,13 @@ import java.util.UUID
 internal class JoinKeys(private val values: KeyValues) {
     operator fun contains(code: String): Boolean = code in kept()
 
-    /** The key to join the game [code] with, made and kept at the first time of asking. */
+    /** The key to join the game [code] with, made at the first time of asking; from now on it's the newest. */
     fun of(code: String): String {
         val kept = kept()
         // UUIDs are made with a secure source of randomness.
-        return kept[code] ?: UUID.randomUUID().toString().also { key -> keep((kept + (code to key)).toList().takeLast(MAX_KEPT)) }
+        val key = kept[code] ?: UUID.randomUUID().toString()
+        keep((kept - code + (code to key)).toList().takeLast(MAX_KEPT))
+        return key
     }
 
     fun drop(code: String) {
@@ -24,7 +26,7 @@ internal class JoinKeys(private val values: KeyValues) {
         if (code in kept) keep((kept - code).toList())
     }
 
-    /** The keys by code, the newest last. */
+    /** The keys by code, the last one used last. */
     private fun kept(): Map<String, String> =
         values.getString(KEY_JOINING).orEmpty().lines().map { it.split(' ') }.filter { it.size == 2 }.associate { (code, key) -> code to key }
 
@@ -35,7 +37,7 @@ internal class JoinKeys(private val values: KeyValues) {
     private companion object {
         const val KEY_JOINING = "joining"
 
-        /** The keys of games never heard of again go once this many newer ones are kept. */
+        /** The keys of games never heard of again go once this many others have been used since. */
         const val MAX_KEPT = 8
     }
 }

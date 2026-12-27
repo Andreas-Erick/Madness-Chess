@@ -178,6 +178,18 @@ test("shared vectors: game codes", () => {
   for (const code of vectors.codes.invalid) assert.equal(validCode(code), false, code);
 });
 
+test("shared vectors: keys to join with", () => {
+  const rule = new RegExp(`^(?:${vectors.keys.rule})$`);
+  for (const key of vectors.keys.valid) {
+    assert.equal(validKey(key), key);
+    assert.match(key, rule);
+  }
+  for (const key of vectors.keys.invalid) {
+    assert.equal(validKey(key), null, JSON.stringify(key));
+    assert.doesNotMatch(key, rule);
+  }
+});
+
 test("shared vectors: player names", () => {
   for (const [name, expected] of vectors.names.valid) assert.equal(validName(name), expected, JSON.stringify(name));
   for (const name of vectors.names.invalid) assert.equal(validName(name), null, JSON.stringify(name));

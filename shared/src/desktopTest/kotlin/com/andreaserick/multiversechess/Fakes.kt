@@ -72,6 +72,17 @@ internal fun GameViewModel.jobOf(start: GameViewModel.() -> Unit): Job {
     return jobs.single { it !in before }
 }
 
+/** The relay's rule for the key a seat is taken with, which its own tests hold it to (relay/test/vectors.json). */
+internal object RelayKeyRule {
+    private val keys = JSONObject(File("../relay/test/vectors.json").readText()).getJSONObject("keys")
+    private val rule = Regex(keys.getString("rule"))
+
+    /** What the relay looks for the key under. */
+    val field: String = keys.getString("field")
+
+    fun takes(key: String): Boolean = rule.matches(key)
+}
+
 /** A relay where Ada invites a friend to play Black in any game asked for; it gives out the seat as relay/src/index.js does. */
 internal class InvitingRelay : AutoCloseable {
     private val server = MockWebServer()
@@ -106,7 +117,7 @@ internal class InvitingRelay : AutoCloseable {
                 val body = JSONObject(request.body?.utf8().orEmpty())
                 posts += path to body
                 if (!path.endsWith("/join")) return MockResponse(body = """{"code":"KJHGFEDCBA","token":"host",$rules}""")
-                val key = body.optString("key")
+                val key = body.optString(RelayKeyRule.field).takeIf(RelayKeyRule::takes).orEmpty()
                 val taken = seats.getOrPut(path) { key }
                 when {
                     answersToLose > 0 -> {

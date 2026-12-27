@@ -1,7 +1,11 @@
 // The relay as the players' apps meet it: the real Worker and Durable Object, run locally.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { unstable_startWorker } from "wrangler";
+
+/** What the app calls the key it joins with. */
+const { field } = JSON.parse(readFileSync(new URL("./vectors.json", import.meta.url), "utf8")).keys;
 
 let worker;
 let base;
@@ -98,13 +102,13 @@ test("a join with the same key gets the same seat again, and nobody else does", 
   const { code, token } = await create({ possession: true });
   const white = await connect(code, token);
   const key = crypto.randomUUID();
-  const first = await join(code, { name: "Bo", key }, "10.0.0.1");
+  const first = await join(code, { name: "Bo", [field]: key }, "10.0.0.1");
   assert.equal(first.status, 200);
   assert.deepEqual(first.body, { code, token: first.body.token, side: "BLACK", variant: "STANDARD", limit: 4, inferno: false, quantum: false, possession: true });
   assert.equal((await white.next("joined")).name, "Bo");
 
   // The answer was lost, so the friend's app asks again. The game stays as it is, whatever name it gives.
-  assert.deepEqual(await join(code, { name: "Someone", key }, "10.0.0.1"), first);
+  assert.deepEqual(await join(code, { name: "Someone", [field]: key }, "10.0.0.1"), first);
   for (const other of [{ key: crypto.randomUUID() }, { key: key.toUpperCase() }, { key: [key] }, {}, { key: null }]) {
     assert.equal((await join(code, { name: "Cy", ...other }, "10.0.0.1")).status, 409, JSON.stringify(other));
   }

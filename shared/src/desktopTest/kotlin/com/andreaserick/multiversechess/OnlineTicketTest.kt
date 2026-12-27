@@ -11,6 +11,7 @@ import com.andreaserick.multiversechess.engine.Side
 import com.andreaserick.multiversechess.engine.Soul
 import com.andreaserick.multiversechess.engine.Variant
 import com.andreaserick.multiversechess.engine.WaitingSoul
+import com.andreaserick.multiversechess.online.JoinKeys
 import com.andreaserick.multiversechess.online.RelayException
 import com.andreaserick.multiversechess.online.Ticket
 import com.andreaserick.multiversechess.online.requireModes
@@ -264,7 +265,7 @@ class OnlineTicketTest {
             assertEquals(Side.BLACK, reopened.online?.ticket?.side)
 
             val key = relay.posts.map { it.second.getString("key") }.distinct().single()
-            assertTrue(Regex("[A-Za-z0-9-]{16,64}").matches(key), key)
+            assertTrue(RelayKeyRule.takes(key), key)
             assertFalse(key in platform.keptOnline(), "kept after the seat was taken")
             assertFalse(key in assertNotNull(reopened.online).link)
         }
@@ -333,6 +334,40 @@ class OnlineTicketTest {
             assertEquals(codes.size, keys.map { it.second }.distinct().size)
             // The last ones asked for are the ones still wanted.
             assertEquals(codes.takeLast(8).map { "/api/rooms/$it/join" }, keys.filter { it.second in platform.keptOnline() }.map { it.first })
+        }
+    }
+
+    @Test
+    fun `a key still being used isn't pushed out by newer ones`() {
+        val keys = JoinKeys(FakePlatform(dir).values("online"))
+        val retried = keys.of("ABCDEFGHJK")
+        val newer = "23456789".map { "ABCDEFGHJ$it" }
+        for (code in newer) {
+            keys.of(code)
+            assertEquals(retried, keys.of("ABCDEFGHJK"))
+        }
+        assertTrue("ABCDEFGHJK" in keys)
+        assertEquals(newer.drop(1), newer.filter { it in keys })
+    }
+
+    @Test
+    fun `a game replaced by another takes its trials with it`() = onMain {
+        InvitingRelay().use { relay ->
+            val platform = FakePlatform(dir, relay.url)
+            platform.values("online").edit {
+                put("game", Ticket("23456789AB", "t", Side.WHITE, Variant.STANDARD, timelineLimit = 2, modes = setOf(Mode.INFERNO)).encode())
+                put("trials:23456789AB", "0 1")
+                put("trials:ABCDEFGHJK", "0 2")
+            }
+            val game = games.open(platform)
+            game.continueOnline()
+            until { game.online?.connected == true }
+            assertEquals("0 1", platform.values("online").getString("trials:23456789AB"))
+
+            game.acceptInvitationTo("ABCDEFGHJK")
+            until { game.resumableOnline?.code == "ABCDEFGHJK" }
+            assertNull(platform.values("online").getString("trials:23456789AB"))
+            assertEquals("0 2", platform.values("online").getString("trials:ABCDEFGHJK"))
         }
     }
 

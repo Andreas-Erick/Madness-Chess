@@ -940,8 +940,12 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         leaveGame()
         showingPuzzles = false
         invitation = null
+        val replaced = resumableOnline?.code?.takeIf { it != ticket.code }
         resumableOnline = ticket
-        onlinePrefs.edit { put(KEY_ONLINE, ticket.encode()) }
+        onlinePrefs.edit {
+            put(KEY_ONLINE, ticket.encode())
+            if (replaced != null) put(KEY_TRIALS + replaced, null)
+        }
         online = OnlineStatus(ticket, relay.inviteLink(ticket.code))
         session = GameSession(ticket.mode)
         progress = onlinePrefs.getString(KEY_TRIALS + ticket.code)?.let(InfernoProgress::decode) ?: InfernoProgress()
