@@ -1,6 +1,7 @@
 package com.andreaserick.multiversechess
 
 import com.andreaserick.multiversechess.engine.Pos
+import com.andreaserick.multiversechess.engine.Side
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
@@ -88,6 +89,27 @@ class ClosingOnlineTest {
         game.back()
         assertEquals(null, game.online)
         assertEquals(null, game.session)
+    }
+
+    @Test
+    fun `an invitation declined while a turn is on its way leaves the turn and the game`() = onMain {
+        val game = gameWithTurnEnded(answers = true)
+        game.joinFriend("KJHGFEDCBA")
+        game.back()
+        assertEquals(null, game.connecting)
+        withTimeout(8_000) { while (game.session!!.state.sideToMove == Side.WHITE) delay(10) }
+        assertEquals(listOf(0), received.map { it.getInt("index") })
+        assertEquals(true, game.online?.connected)
+    }
+
+    @Test
+    fun `an invitation opened while the game waits to be left stays open`() = onMain {
+        val game = gameWithTurnEnded(answers = true)
+        game.back()
+        game.joinFriend("KJHGFEDCBA")
+        withTimeout(8_000) { while (game.online != null) delay(10) }
+        assertEquals(null, game.session)
+        assertEquals("Looking up game KJHGF-EDCBA…", game.connecting?.title)
     }
 
     @Test

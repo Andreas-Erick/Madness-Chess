@@ -73,10 +73,11 @@ class GameViewModelMonkeyTest {
         }
         val needed = listOf(
             "play a turn", "check for a legal turn", "tap anywhere", "play the computer", "play the AI", "solve the trial", "design a puzzle", "test the model",
-            "the model answers", "accept the invitation", "accept the invitation, unheard", "open the link to the seat", "the friend plays", "reopen the app",
+            "the model answers", "accept the invitation", "accept the invitation, unheard", "open an invitation and go back", "open the link to the seat", "the friend plays", "reopen the app",
         )
         assertTrue(needed.all { (pressed[it] ?: 0) >= 10 }, "$pressed")
         assertTrue(pressed.getValue("(go online while a puzzle is made)") >= 3, "$pressed")
+        assertTrue(listOf("computer", "AI").all { (pressed["(the $it plays its turn)"] ?: 0) >= 10 }, "$pressed")
     }
 
     private inner class Monkey(private val seed: Int, private val relay: InvitingRelay, private val modes: Set<Mode>) {
@@ -128,6 +129,8 @@ class GameViewModelMonkeyTest {
                 searches.countDown()
             }
             settle(answered = true)
+            // Or it would go on in the background of the runs after it.
+            game.closeApp()
         }
 
         private suspend fun press() {
@@ -191,9 +194,9 @@ class GameViewModelMonkeyTest {
                 }
                 else -> {
                     // Not with the Quantum rule: a new game's halves would fall differently every time. The one that was there has its seed.
-                    offer("start a game", 2) { game.startGame(GameMode(variant = Variant.entries.random(random), timelineLimit = 2, modes = modes - Mode.QUANTUM)) }
-                    offer("play the computer") { game.startGame(GameMode(computerSide = Side.entries.random(random), timelineLimit = 2, modes = modes)) }
-                    offer("play the AI") { game.startGame(GameMode(computerSide = Side.entries.random(random), aiOpponent = true, timelineLimit = 2, modes = modes)) }
+                    offer("start a game", 4) { game.startGame(GameMode(variant = Variant.entries.random(random), timelineLimit = 2, modes = modes - Mode.QUANTUM)) }
+                    offer("play the computer", 5) { game.startGame(GameMode(computerSide = Side.entries.random(random), timelineLimit = 2, modes = modes)) }
+                    offer("play the AI", 4) { game.startGame(GameMode(computerSide = Side.entries.random(random), aiOpponent = true, timelineLimit = 2, modes = modes)) }
                     offer("puzzles", 6) { game.openPuzzles() }
                     offer("AI settings") { game.openAiSettings() }
                     offer("invite a friend") { game.inviteFriend(Variant.STANDARD, 2, Side.WHITE, "Ada", modes) }
@@ -232,6 +235,12 @@ class GameViewModelMonkeyTest {
                     game.deselect()
                     game.tapTurn(session.state.randomTurn(random).orEmpty())
                     if (canEndTurn()) game.submit()
+                }
+            }
+            if (session.isComputerTurn) {
+                offer("open an invitation and go back", 3) {
+                    game.joinFriend(invitation())
+                    back()
                 }
             }
             if (session.canSplit) offer("split", 1) { game.toggleSplit() }
@@ -335,21 +344,28 @@ class GameViewModelMonkeyTest {
         private suspend fun settle(answered: Boolean) {
             searches.countDown()
             // What's generated and what the computer plays aren't the same every time. So a puzzle being generated is left,
-            // and so is the computer's turn, but for a few; and a game it may have played on in is thrown away below.
+            // and so is the computer's turn one time in three; and a game it may have played on in is thrown away below.
             while (game.generating && game.online == null) game.back()
-            val patient = random.nextInt(8) == 0
+            val patient = random.nextInt(3) > 0
             val computerPlays = game.thinking && againstComputer()
+            var computersTurn: GameSession? = null
             val answers = answered || game.session?.mode?.aiOpponent == true
             do {
                 withTimeoutOrNull(LONGEST_WAIT_MILLIS) {
                     do {
-                        if (!patient && game.session?.isComputerTurn == true) game.back()
+                        val toMove = game.session?.takeIf { it.isComputerTurn }
+                        if (patient && toMove != null) computersTurn = toMove
+                        if (!patient && toMove != null) game.back()
                         delay(1)
                         if (answers) while (model.asked.any { !it.isCompleted }) answer()
                     } while (busy())
                 } ?: fail("${at()}: still busy: ${state()}")
                 game.finishSaving()
             } while (busy())
+            computersTurn?.let {
+                assertEquals(it.log.size + 1, game.session?.log?.size, "${at()}: the computer's turn")
+                count("(the ${if (it.mode.aiOpponent) "AI" else "computer"} plays its turn)")
+            }
             relay.answersToLose = 0
             checkNow()
             assertEquals(designing.any { it.isActive }, game.designing != null, "${at()}: a puzzle being designed: ${game.designing}")
@@ -367,6 +383,8 @@ class GameViewModelMonkeyTest {
         private fun busy(): Boolean {
             val waitsForModel = model.asked.any { !it.isCompleted }
             return leaving.any { it.isActive } || game.thinking || game.trialChecking || game.generating ||
+                // The computer's turn, but nobody is thinking about it.
+                game.session?.isComputerTurn == true ||
                 (game.designing != null || game.ai.testing) && !waitsForModel ||
                 game.connecting?.let { it.error == null } == true ||
                 // At the menu, nothing needs the model any more once it has answered, and it's unloaded.
@@ -386,6 +404,7 @@ class GameViewModelMonkeyTest {
             makingPuzzle = game.generating || game.designing != null
             assertEquals(online?.ticket?.mode, game.session?.mode?.takeIf { online != null || it.onlineSide != null }, "${at()}: the game that's open")
             if (online != null) assertTrue(!game.generating && game.designing == null, "${at()}: a puzzle would replace the online game")
+            assertFalse(game.showingAiSettings && (game.connecting != null || game.invitation != null), "${at()}: an invitation under the AI settings")
             assertFalse(game.connecting?.error.orEmpty().contains("two players"), "${at()}: nobody else has taken a seat")
         }
 

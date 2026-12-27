@@ -260,46 +260,33 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
     /**
      * Leaves the game, back to the puzzle list if it was a puzzle; from the puzzle list, to the
      * menu. Stops creating or joining an online game. A turn on its way to a friend gets there
-     * first, unless the player goes back again.
+     * first, unless the player goes back again. What covers the game, such as an invitation, only
+     * closes: the game goes on, and so does whatever it's thinking about.
      */
     fun back() {
-        if (turnOnItsWay && !showingAiSettings && leaving?.isActive != true) {
-            leaving = viewModelScope.launch {
-                awaitLastTurn()
-                goBack()
+        when {
+            showingAiSettings -> closeAiSettings()
+            connecting != null -> {
+                connectJob?.cancel()
+                connecting = null
             }
-        } else {
-            leaving?.cancel()
-            goBack()
+            invitation != null -> invitation = null
+            turnOnItsWay && leaving?.isActive != true -> leaving = viewModelScope.launch {
+                awaitLastTurn()
+                leaveGame()
+            }
+            else -> {
+                if (session == null) {
+                    showingPuzzles = false
+                    stopMakingPuzzles()
+                }
+                leaveGame()
+            }
         }
     }
 
-    /** Going back, once the turn just ended has reached the friend. */
+    /** Leaving the game, once the turn just ended has reached the friend. */
     private var leaving: Job? = null
-
-    private fun goBack() {
-        stopJob()
-        if (showingAiSettings) {
-            showingAiSettings = false
-            // As with a design that's left, a test still waiting is given up, and unloads the model once it ends.
-            if (ai.testing) ai.clearTest() else releaseIdleDeviceModel()
-            return
-        }
-        if (connecting != null) {
-            connectJob?.cancel()
-            connecting = null
-            return
-        }
-        if (invitation != null) {
-            invitation = null
-            return
-        }
-        if (session == null) {
-            showingPuzzles = false
-            stopMakingPuzzles()
-        }
-        leaveGame()
-    }
 
     /** Stops generating or designing a puzzle, which would open once it's made. */
     private fun stopMakingPuzzles() {
@@ -755,6 +742,12 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         showingAiSettings = true
     }
 
+    private fun closeAiSettings() {
+        showingAiSettings = false
+        // As with a design that's left, a test still waiting is given up, and unloads the model once it ends.
+        if (ai.testing) ai.clearTest() else releaseIdleDeviceModel()
+    }
+
     /** What designing an AI puzzle is doing now; null when not designing. */
     var designing by mutableStateOf<String?>(null)
         private set
@@ -869,6 +862,8 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
      */
     fun joinFriend(code: String) {
         val wanted = Ticket.parseCode(code) ?: return
+        // They would cover whatever opens now.
+        if (showingAiSettings) closeAiSettings()
         if (online?.ticket?.code == wanted) return
         val saved = resumableOnline
         if (saved?.code == wanted) {

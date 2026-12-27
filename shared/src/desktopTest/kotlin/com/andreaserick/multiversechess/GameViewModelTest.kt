@@ -231,6 +231,112 @@ class GameViewModelTest {
         assertFalse(game.thinking)
     }
 
+    @Test
+    fun `an invitation declined during the opponent's turn leaves them to play it`() = onMain {
+        InvitingRelay().use { relay ->
+            val computer = games.open(FakePlatform(File(dir, "computer").apply { mkdirs() }, relay.url))
+            computer.startGame(GameMode(computerSide = Side.WHITE))
+            // Left while it's still being looked up.
+            computer.joinFriend("ABCDEFGHJK")
+            computer.back()
+            assertNull(computer.connecting)
+            assertTrue(computer.thinking)
+            until { computer.session!!.state.sideToMove == Side.BLACK }
+            assertFalse(computer.thinking)
+
+            val model = FakeDeviceModel()
+            val game = games.open(FakePlatform(File(dir, "ai").apply { mkdirs() }, relay.url, model).also(model::chosenOn))
+            game.startGame(GameMode(computerSide = Side.WHITE, aiOpponent = true))
+            until { model.asked.size == 1 }
+            game.joinFriend("ABCDEFGHJK")
+            until { game.invitation != null }
+            game.back()
+            assertNull(game.invitation)
+            assertTrue(game.thinking)
+            game.openAiSettings()
+            game.back()
+            assertFalse(game.showingAiSettings)
+            assertTrue(game.thinking)
+            model.asked.single().complete("1\nHello")
+            until { game.session!!.state.sideToMove == Side.BLACK }
+            assertEquals("fake: “Hello”", game.aiRemark)
+            assertEquals(1, model.asked.size)
+        }
+    }
+
+    @Test
+    fun `an invitation declined while a turn is checked leaves the check`() = onMain {
+        InvitingRelay().use { relay ->
+            val game = games.open(FakePlatform(dir, relay.url))
+            game.startGame(GameMode())
+            game.tap(square("e2", 0))
+            game.tap(square("e4", 0))
+            game.submit()
+            game.joinFriend("ABCDEFGHJK")
+            game.back()
+            until { game.session!!.state.sideToMove == Side.BLACK }
+            assertFalse(game.thinking)
+
+            game.claimNoLegalTurn()
+            game.joinFriend("ABCDEFGHJK")
+            game.back()
+            until { !game.thinking }
+            assertTrue(game.session!!.message!!.startsWith("There is a legal turn"), "${game.session!!.message}")
+        }
+    }
+
+    @Test
+    fun `leaving a game or a puzzle stops what it was thinking about`() = onMain {
+        val game = games.open(FakePlatform(dir))
+        game.finishSaving()
+        for (mode in listOf(GameMode(), GameMode(puzzle = Puzzles.all.first()))) {
+            game.startGame(mode)
+            val check = game.jobOf { claimNoLegalTurn() }
+            game.back()
+            assertTrue(check.isCancelled, "$mode")
+            assertFalse(game.thinking)
+            assertNull(game.session)
+        }
+        game.startGame(GameMode(computerSide = Side.WHITE))
+        game.back()
+        assertFalse(game.thinking)
+        assertNull(game.session)
+    }
+
+    @Test
+    fun `an invitation opened from the AI settings closes them`() = onMain {
+        InvitingRelay().use { relay ->
+            val model = FakeDeviceModel()
+            val game = games.open(FakePlatform(dir, relay.url, model).also(model::chosenOn))
+            game.finishSaving()
+            game.openAiSettings()
+            val test = game.jobOf { ai.test(ai.settings) }
+            until { model.asked.size == 1 }
+            game.joinFriend("not a code")
+            assertTrue(game.showingAiSettings)
+            game.joinFriend("ABCDEFGHJK")
+            assertFalse(game.showingAiSettings)
+            // As when the player closes them: the test message is given up, and the model unloaded.
+            assertFalse(game.ai.testing)
+            model.asked[0].complete("Too late")
+            until { test.isCompleted }
+            until { model.releases == 1 }
+            until { game.invitation != null }
+            game.acceptInvitation("Bo")
+            until { game.online?.connected == true }
+
+            // The link to the seat, from the menu's settings and from those over the game itself.
+            game.back()
+            game.openAiSettings()
+            game.joinFriend("ABCDEFGHJK")
+            assertFalse(game.showingAiSettings)
+            until { game.online?.connected == true }
+            game.openAiSettings()
+            game.joinFriend("ABCDEFGHJK")
+            assertFalse(game.showingAiSettings)
+        }
+    }
+
     /** The check takes a while here, with White's king attacked and 32 more boards to play, but the piece's return doesn't. */
     @Test
     fun `a piece returning from the Inferno ends a check of the position without it`() = onMain {
