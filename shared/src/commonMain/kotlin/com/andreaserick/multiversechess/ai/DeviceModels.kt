@@ -95,13 +95,14 @@ object DeviceModels {
         }
         try {
             call.await().use { response ->
+                // A server with less than what's here would refuse to add to it every time.
+                if (response.code == 416 && from > 0) startOver(partial)
                 if (!response.isSuccessful) throw IOException("The download failed (${response.code}).")
                 // A server that ignores the range sends the whole file again.
                 val append = response.code == 206
                 // Added at the end, part of the file from elsewhere would only damage it.
                 if (append && !response.header("Content-Range").orEmpty().startsWith("bytes $from-")) {
-                    partial.delete()
-                    throw IOException("The download couldn't be resumed; please try again.")
+                    startOver(partial)
                 }
                 FileOutputStream(partial, append).use { out ->
                     var done = if (append) from else 0L
@@ -128,6 +129,12 @@ object DeviceModels {
         } finally {
             canceller.cancel()
         }
+    }
+
+    /** Gives up a part that can't be added to, so that the next try downloads all of the model. */
+    private fun startOver(partial: File): Nothing {
+        partial.delete()
+        throw IOException("The download couldn't be resumed; please try again.")
     }
 
     private suspend fun sha256(file: File): String {

@@ -125,6 +125,37 @@ class DeviceModelsTest {
     }
 
     @Test
+    fun `a server whose file is shorter than what's here isn't asked for the rest again`() {
+        server.enqueue(MockResponse(code = 416))
+        server.enqueue(body(bytes))
+        partial.writeBytes(bytes.copyOf(1_000))
+        val failure = assertFailsWith<IOException> { download() }
+        assertContains(failure.message.orEmpty(), "resumed")
+        assertFalse(partial.exists())
+        download()
+        assertContentEquals(bytes, target.readBytes())
+    }
+
+    @Test
+    fun `a download cancelled just as it finishes is still listed as installed`() = runBlocking {
+        withContext(Dispatchers.Main) {
+            withTimeout(20_000) {
+                val models = File(dir, "models").apply { mkdirs() }
+                File(models, "tiny.litertlm.part").writeBytes(bytes)
+                val game = games.open(FakePlatform(dir))
+                game.ai.download(model)
+                // The main thread is held, so the download can't hear that it's done before it's cancelled.
+                val deadline = System.nanoTime() + 10_000_000_000
+                while (!File(models, model.file).exists() && System.nanoTime() < deadline) Thread.sleep(1)
+                assertTrue(File(models, model.file).exists())
+                game.ai.cancelDownload(model)
+                until { model.file !in game.ai.downloads }
+                assertTrue(model.file in game.ai.installed)
+            }
+        }
+    }
+
+    @Test
     fun `cancelling while the file is checked stops the check and keeps the file`() = runBlocking {
         partial.writeBytes(bytes)
         lateinit var job: Job

@@ -281,6 +281,8 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         stopJob()
         if (showingAiSettings) {
             showingAiSettings = false
+            // As with a design that's left, a test still waiting is given up, and unloads the model once it ends.
+            if (ai.testing) ai.clearTest() else releaseIdleDeviceModel()
             return
         }
         if (connecting != null) {
@@ -737,7 +739,7 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
     // AI: a language model to play against, and to design puzzles.
 
     /** The language model set up to play and design puzzles, and its settings screen's state. */
-    val ai = AiSetup(platform, viewModelScope)
+    val ai = AiSetup(platform, viewModelScope, onTestEnded = ::releaseIdleDeviceModel)
 
     /** What the AI said with its last turn, shown under the status. */
     var aiRemark by mutableStateOf<String?>(null)
@@ -761,6 +763,11 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
 
     /** Whether a design, the open game or a test message needs the language model. */
     private val modelInUse: Boolean get() = designJob?.isActive == true || session?.mode?.aiOpponent == true || ai.testing
+
+    /** Unloads the model on this phone once the AI settings, where it's tested, are closed and nothing else needs it. */
+    private fun releaseIdleDeviceModel() {
+        if (!showingAiSettings && !modelInUse) releaseDeviceModel()
+    }
 
     /** Stops designing an AI puzzle. */
     fun cancelDesign() {

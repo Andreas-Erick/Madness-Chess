@@ -17,9 +17,10 @@ import kotlinx.coroutines.withContext
 /**
  * Setting up a language model: the player's choice, a test message, the models a provider offers,
  * and the on-device models downloaded. Games only need [model]; the rest is for the AI settings
- * screen. Its work runs in [scope], the view model's, so it stops when the app does.
+ * screen. Its work runs in [scope], the view model's, so it stops when the app does. [onTestEnded]
+ * runs once a test message no longer uses the model, answered or given up.
  */
-class AiSetup(private val platform: Platform, private val scope: CoroutineScope) {
+class AiSetup(private val platform: Platform, private val scope: CoroutineScope, private val onTestEnded: () -> Unit) {
     /** Whether models can run in the app itself. */
     val runsDeviceModels: Boolean get() = platform.deviceModels != null
 
@@ -68,6 +69,7 @@ class AiSetup(private val platform: Platform, private val scope: CoroutineScope)
             } finally {
                 // Once cancelled, `testing` may be another test's.
                 if (isActive) testing = false
+                onTestEnded()
             }
         }
     }
@@ -124,12 +126,13 @@ class AiSetup(private val platform: Platform, private val scope: CoroutineScope)
                 DeviceModels.download(model, store.modelsDir) { done ->
                     scope.launch { if (model.file in downloads) downloads = downloads + (model.file to done) }
                 }
-                installed = installedFiles()
                 // A first model downloaded is the one to use.
                 if (settings.deviceModel.isBlank()) save(settings.copy(deviceModel = model.file))
             } catch (e: IOException) {
                 downloadErrors = downloadErrors + (model.file to (e.message ?: "The download failed."))
             } finally {
+                // Even a download cancelled at the last moment may have finished the file.
+                installed = installedFiles()
                 downloads = downloads - model.file
                 downloadJobs -= model.file
             }

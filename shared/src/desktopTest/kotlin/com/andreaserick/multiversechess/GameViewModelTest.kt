@@ -312,6 +312,72 @@ class GameViewModelTest {
         assertNull(game.designing)
         game.back()
         until { model.releases == 1 }
+        yield()
+        assertEquals(1, model.releases)
+    }
+
+    @Test
+    fun `a design that fails during a test message leaves the model for the test, until the settings are closed`() = onMain {
+        val model = FakeDeviceModel()
+        val game = games.open(FakePlatform(dir, deviceModels = model).also(model::chosenOn))
+        game.finishSaving()
+        game.openPuzzles()
+        val design = game.jobOf { designPuzzle(null) }
+        until { model.asked.size == 1 }
+        game.openAiSettings()
+        game.ai.test(game.ai.settings)
+        until { model.asked.size == 2 }
+        model.asked[0].completeExceptionally(AiException("No memory"))
+        until { design.isCompleted }
+        yield()
+        assertEquals(0, model.releases, "the test still needs the model")
+        model.asked[1].complete("Hello")
+        until { !game.ai.testing }
+        yield()
+        assertEquals(0, model.releases, "the settings are still open")
+        game.back()
+        yield()
+        assertEquals(1, model.releases)
+    }
+
+    @Test
+    fun `closing the settings after a test message unloads the model, unless a game needs it`() = onMain {
+        val model = FakeDeviceModel()
+        val game = games.open(FakePlatform(dir, deviceModels = model).also(model::chosenOn))
+        game.finishSaving()
+        suspend fun testAndClose() {
+            game.openAiSettings()
+            game.ai.test(game.ai.settings)
+            until { model.asked.lastOrNull()?.isCompleted == false }
+            model.asked.last().complete("Hello")
+            until { !game.ai.testing }
+            game.back()
+            yield()
+        }
+        testAndClose()
+        assertEquals(1, model.releases)
+        game.startGame(GameMode(computerSide = Side.WHITE, aiOpponent = true))
+        testAndClose()
+        assertEquals(1, model.releases)
+    }
+
+    @Test
+    fun `closing the settings gives up a test message, and unloads the model once it has ended`() = onMain {
+        val model = FakeDeviceModel()
+        val game = games.open(FakePlatform(dir, deviceModels = model).also(model::chosenOn))
+        game.finishSaving()
+        game.openAiSettings()
+        val test = game.jobOf { ai.test(ai.settings) }
+        until { model.asked.size == 1 }
+        game.back()
+        yield()
+        assertFalse(game.ai.testing)
+        assertEquals(0, model.releases, "the model is still answering")
+        model.asked[0].complete("Too late")
+        until { test.isCompleted }
+        yield()
+        assertNull(game.ai.test)
+        assertEquals(1, model.releases)
     }
 
     @Test
