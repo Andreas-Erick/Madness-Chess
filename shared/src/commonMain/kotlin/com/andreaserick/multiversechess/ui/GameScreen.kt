@@ -265,7 +265,7 @@ fun GameScreen(
     ) {
         // At most a little over half the screen, and on a big tablet no taller than it needs to be
         // to keep the multiverse in view (the news scrolls).
-        val cardMaxHeight = if (maxWidth >= 600.dp) minOf(maxHeight * 0.55f, 400.dp) else maxHeight * 0.55f
+        val usualMaxHeight = if (maxWidth >= 600.dp) minOf(maxHeight * 0.55f, 400.dp) else maxHeight * 0.55f
         // On a screen held sideways, the card sits in the bottom corner, under the right thumb,
         // instead of over the middle of the board.
         val docked = cardDocks(maxWidth, maxHeight)
@@ -278,6 +278,13 @@ fun GameScreen(
         val besideCard = with(LocalDensity.current) { railSpace.toPx() } + sideInset
         // Turned the other way, the cutout is on the left, where the boards are.
         val leftInset = if (besideRail) WindowInsets.safeDrawing.getLeft(LocalDensity.current, LocalLayoutDirection.current) else 0
+        // With large text a phone held sideways needs all the height under the top bar (less its
+        // fade): a docked card covers no board.
+        val cardMaxHeight = with(LocalDensity.current) {
+            if (!besideRail || fontScale <= 1f) return@with usualMaxHeight
+            val taken = topBarHeight.toDp() - 28.dp + WindowInsets.safeDrawing.getBottom(this).toDp() + 24.dp
+            (maxHeight - taken).coerceAtLeast(0.dp)
+        }
         // A little room between the card and what the camera frames above it.
         val coveredGap = with(LocalDensity.current) { 16.dp.toPx() }
         // What the card covers, for the camera: the whole bottom, or when docked only its corner
@@ -294,6 +301,14 @@ fun GameScreen(
             camera.coveredCornerWidth = if (docked) cardWidth + cardMargin + coveredGap + besideCard else 0f
         }
         LaunchedEffect(docked, besideCard, leftInset) { reportCovered() }
+        // Turned end for end, only the insets change: frame again, or the board stays under the cutout.
+        var framed by remember { mutableStateOf(Triple(camera.viewSize, leftInset, sideInset)) }
+        LaunchedEffect(camera.viewSize, leftInset, sideInset) {
+            val (size, left, right) = framed
+            framed = Triple(camera.viewSize, leftInset, sideInset)
+            if (size != camera.viewSize || (left == leftInset && right == sideInset)) return@LaunchedEffect
+            slice?.let { camera.frame(state.sliceArea(it, anchor), TIMELINE_MIN_BOARD) } ?: focusPresent()
+        }
         val floor = remember(session.mode) { FloorPattern(session.mode.modes) }
         MultiverseView(session, camera, onTap, Modifier.fillMaxSize(), slice, backdrop = { floor.draw(this) })
 
@@ -438,11 +453,10 @@ fun GameScreen(
                 cardWidth = it.width
                 reportCovered()
             }.heightIn(max = cardMaxHeight)) {
-                Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Column(
-                        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
+                TurnCard(
+                    wraps = besideRail,
+                    maxHeight = cardMaxHeight,
+                    news = {
                         StatusLine(session, thinking || sending, online, aiName)
                         if (tips && !thinking && !sending) tip(session)?.let { TipLine(it, onHideTips) }
                         online?.let { OnlineNote(it, session) }
@@ -465,7 +479,8 @@ fun GameScreen(
                         LingeringText(session.message?.let(::forDevice)) {
                             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                         }
-                    }
+                    },
+                ) {
                     TurnButtons(wraps = besideRail, spacing = 8.dp) {
                         SecondaryButton(onClick = onUndo, enabled = session.previous != null && !sending) { Text("Undo") }
                         SecondaryButton(onClick = ::showPresent) { Text("Present") }

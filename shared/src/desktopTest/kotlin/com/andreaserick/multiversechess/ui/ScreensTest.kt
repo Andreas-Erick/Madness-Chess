@@ -2,6 +2,10 @@ package com.andreaserick.multiversechess.ui
 
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
@@ -32,6 +36,7 @@ import com.andreaserick.multiversechess.MadnessChess
 import com.andreaserick.multiversechess.engine.GameMode
 import com.andreaserick.multiversechess.engine.GameSession
 import com.andreaserick.multiversechess.engine.Mode
+import com.andreaserick.multiversechess.engine.Outcome
 import com.andreaserick.multiversechess.engine.PieceType
 import com.andreaserick.multiversechess.engine.Pos
 import com.andreaserick.multiversechess.engine.Side
@@ -317,6 +322,72 @@ class ScreensTest {
         }
     }
 
+    /**
+     * With large text there's room to read at least two lines of the card at a time, and every
+     * control in it can be scrolled to.
+     */
+    @Test
+    fun `large text leaves the card's news readable`() = onMain {
+        for ((width, height) in listOf(640 to 360, 667 to 375, 780 to 360, 915 to 412)) {
+            for ((bars, left, right, bottom) in BARS) {
+                for (fontScale in listOf(1f, 1.3f, 1.5f, 2f)) {
+                    for (inferno in listOf(false, true)) {
+                        val name = "read-${if (inferno) "trial" else "game"}-$width-$height-$bars-$fontScale"
+                        val camera = if (inferno) CameraState() else null
+                        Phone(name, width, height, right, bottom, dark = fontScale == 1.5f, inferno = inferno, camera = camera, left = left, fontScale = fontScale).use { phone ->
+                            // A piece to go after and one to split, so the card has all its controls.
+                            if (inferno) phone.descend(manyBoards = false) else phone.takePawn()
+                            phone.settle()
+                            phone.assertCardReadable(fontScale)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** After a passed trial, the way on reads in full however large the text. */
+    @Test
+    fun `large text leaves a passed trial's buttons whole`() = onMain {
+        for ((width, height) in listOf(640 to 360, 780 to 360, 915 to 412)) {
+            for (fontScale in listOf(1f, 1.3f, 1.5f, 2f)) {
+                for (souls in listOf(0, 1)) {
+                    val name = "passed-$souls-$width-$height-$fontScale"
+                    Phone(name, width, height, right = 0, bottom = 24, dark = fontScale == 1.5f, inferno = true, camera = CameraState(), fontScale = fontScale, souls = souls).use { phone ->
+                        phone.descend(manyBoards = false)
+                        phone.passTrial()
+                        phone.settle()
+                        phone.assertWholeAndShown(if (souls > 0) listOf("To the board", "Next trial") else listOf("Back to the board"))
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Turning a phone end for end moves only the cutout, so the board is framed again; otherwise a
+     * view panned away stays where the player put it.
+     */
+    @Test
+    fun `turning the phone end for end brings the board out from under the cutout`() = onMain {
+        for (inferno in listOf(false, true)) {
+            val name = "flipped-${if (inferno) "trial" else "game"}"
+            Phone(name, 640, 360, right = 48, bottom = 24, dark = false, inferno = inferno, camera = CameraState()).use { phone ->
+                if (inferno) phone.descend(manyBoards = false)
+                phone.settle()
+                for ((left, right) in listOf(48 to 0, 0 to 48, 48 to 0)) {
+                    phone.turnOver(left, right)
+                    phone.shot("$name-$left-$right")
+                    assertTrue(phone.shownBoard().left >= left, "$name: the board at ${phone.shownBoard()}, the cutout $left wide")
+                }
+                phone.drag()
+                val panned = phone.shownBoard()
+                phone.settle()
+                assertEquals(panned, phone.shownBoard(), "$name: the view moved on its own")
+            }
+        }
+    }
+
     /** A phone turned sideways and back, and squeezed into a short half of a split screen. */
     @Test
     fun `the board comes back after the screen is turned or split`() = onMain {
@@ -357,20 +428,22 @@ class ScreensTest {
         private val name: String,
         width: Int,
         height: Int,
-        private val right: Int,
+        right: Int,
         private val bottom: Int,
         dark: Boolean,
         /** Draws the Inferno's screen alone, with a trial, rather than the app. */
         private val inferno: Boolean = false,
         /** Draws the game's screen alone, or the Inferno's, with this camera to look into. */
         private val camera: CameraState? = null,
-        private val left: Int = 0,
+        left: Int = 0,
         /** The system's text size. */
         fontScale: Float = 1f,
         /** How many pieces wait in the Inferno, if not the game's own. */
         private val souls: Int? = null,
     ) : AutoCloseable {
         private val owners = mutableListOf<SemanticsOwner>()
+        private var left by mutableStateOf(left)
+        private var right by mutableStateOf(right)
         private val viewModel = games.open(FakePlatform(File(dir, name).apply { mkdirs() })).apply {
             startGame(GameMode(modes = Mode.entries.toSet()))
         }.also { Palette.dark = dark }
@@ -427,6 +500,61 @@ class ScreensTest {
         }
 
         override fun close() = scene.close()
+
+        /** The phone turned by half a circle: the same size, with the cutout at the other side. */
+        suspend fun turnOver(left: Int, right: Int) {
+            this.left = left
+            this.right = right
+            Snapshot.sendApplyNotifications()
+            settle()
+        }
+
+        /** Plays up to Black having a pawn to go after. */
+        suspend fun takePawn() = viewModel.play("e2e4", "d7d5", "e4d5")
+
+        /** Plays the trial's answer. */
+        fun passTrial() {
+            var session = assertNotNull(trial)
+            for ((from, to) in assertNotNull(session.mode.puzzle).solution) session = session.tap(from).tap(to)
+            trial = session.submit()
+            assertTrue(trial?.outcome is Outcome.Checkmate, "$name: the trial isn't passed")
+        }
+
+        fun shownBoard() = if (inferno) trialBoards() else board()
+
+        /** Each of [labels] reads in full and shows whole. */
+        fun assertWholeAndShown(labels: List<String>) {
+            shot(name)
+            for (label in labels) {
+                assertWhole(label)
+                val node = button(label)
+                val shown = node.boundsInRoot
+                assertTrue(shown.width == node.size.width.toFloat() && shown.height == node.size.height.toFloat() && shown.height >= 40f, "$name: $label shows as $shown of ${node.size}")
+                assertTrue(shown.bottom <= size.height - bottom && shown.right <= size.width - right, "$name: $label at $shown")
+            }
+        }
+
+        /** The card scrolls through at least two lines at a time, and to every control in it. */
+        suspend fun assertCardReadable(fontScale: Float) {
+            shot(name)
+            val card = assertNotNull(nodes().lastOrNull { SemanticsProperties.VerticalScrollAxisRange in it.config }, "$name: nothing scrolls")
+            val view = card.boundsInRoot
+            // The news is set in lines of 20.
+            assertTrue(view.height >= 40 * fontScale, "$name: ${view.height} to read in")
+            val tools = button(if (inferno) "Hint" else "How to play").boundsInRoot
+            assertTrue(view.top >= tools.bottom, "$name: the card from ${view.top}, over the buttons above it")
+            val above = if (inferno) "Abandon all hope" else "Pass and play"
+            val subtitle = assertNotNull(nodes().firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.startsWith(above) } }, "$name: no subtitle")
+            assertTrue(view.top >= subtitle.boundsInRoot.bottom, "$name: the card from ${view.top}, over the subtitle to ${subtitle.boundsInRoot.bottom}")
+            for (label in if (inferno) listOf("New trial", "Undo", "End turn") else listOf("Descend", "Split", "Undo", "Present", "End turn")) {
+                assertNotNull(card.config[SemanticsActions.ScrollBy].action)(0f, button(label).positionInRoot.y - card.boundsInRoot.top)
+                settle()
+                val node = button(label)
+                val shown = node.boundsInRoot
+                assertTrue(shown.width == node.size.width.toFloat() && shown.height == node.size.height.toFloat(), "$name: $label can't be scrolled to, showing as $shown of ${node.size}")
+                if (label != "Descend" && label != "Split") assertWhole(label)
+            }
+        }
 
         private fun frame() {
             surface.canvas.clear(0)
