@@ -131,6 +131,10 @@ internal object Palette {
     val quantum = Color(0xFF7A5CD0)
     val possession = Color(0xFF3F8F8A)
 
+    /** The notes on the menu's wallpaper: the scientist's, and those of the other hand. */
+    val note get() = mix(0xFF5B5570, 0xFFA8A2B6, 0xFFE0A493)
+    val otherNote get() = mix(0xFFA8402F, 0xFFE58A76, 0xFFFF8A5C)
+
     /** The Inferno's red for text and icons on a card. */
     val infernoText get() = mix(0xFFB8402A, 0xFFF08A6E, 0xFFFF8A5C)
 
@@ -159,6 +163,10 @@ private fun archivo(weight: FontWeight) =
 
 /** Everything else: a plain sans, so rules, news and coordinates are easy to read. */
 internal val TextFamily = FontFamily(archivo(FontWeight.Normal), archivo(FontWeight.Medium), archivo(FontWeight.SemiBold), archivo(FontWeight.Bold))
+
+/** The two hands in the scientist's notebook. */
+internal val ScientistFamily = TextFamily
+internal val OtherFamily = TextFamily
 
 private fun Typography.madness(): Typography {
     // The heading font is heavy as it is: asking for bold too would thicken it artificially.

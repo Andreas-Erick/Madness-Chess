@@ -83,6 +83,7 @@ import com.andreaserick.multiversechess.engine.Outcome
 import com.andreaserick.multiversechess.engine.Pos
 import com.andreaserick.multiversechess.engine.Puzzle
 import com.andreaserick.multiversechess.engine.Side
+import com.andreaserick.multiversechess.engine.Variant
 import com.andreaserick.multiversechess.engine.WaitingSoul
 import com.andreaserick.multiversechess.engine.winnerOrNull
 import com.andreaserick.multiversechess.online.OnlineStatus
@@ -346,7 +347,7 @@ fun GameScreen(
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    puzzle?.title ?: session.mode.variant.displayName.let { if (it == "Standard") "Madness Chess" else it },
+                    puzzle?.title ?: madnessName(session.mode.madness),
                     style = MaterialTheme.typography.titleLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -359,7 +360,7 @@ fun GameScreen(
                             GameKind.ONLINE -> online?.let { "Online · ${it.nameOf(it.ticket.side)} vs ${it.opponentName}" } ?: "Online"
                             GameKind.COMPUTER, GameKind.AI -> "vs ${aiName ?: "computer"}"
                             GameKind.PASS_AND_PLAY -> "Pass and play"
-                        } + ruleNames(session.mode.modes),
+                        } + if (puzzle != null || session.mode.variant == Variant.STANDARD) "" else " · ${session.mode.variant.displayName}",
                         style = MaterialTheme.typography.bodySmall,
                         color = Palette.inkSoft,
                         maxLines = 1,
@@ -525,7 +526,7 @@ fun GameScreen(
         }
     }
 
-    if (showRules) RulesDialog(onDismiss = { showRules = false }, onShowTipsAgain = onShowTipsAgain?.takeIf { !tips })
+    if (showRules) RulesDialog(onDismiss = { showRules = false }, onShowTipsAgain = onShowTipsAgain?.takeIf { !tips }, game = session.mode.takeIf { puzzle == null })
 
     if (showHint && puzzle != null) {
         AlertDialog(

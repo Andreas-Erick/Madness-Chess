@@ -1,9 +1,16 @@
 package com.andreaserick.multiversechess.ui
 
+import androidx.compose.ui.text.font.createFontFamilyResolver
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.sp
 import com.andreaserick.multiversechess.engine.GameMode
 import com.andreaserick.multiversechess.engine.Mode
-import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 class WordingTest {
     @Test
@@ -36,6 +43,19 @@ class WordingTest {
         val unjoined = "Nobody has joined it yet. You won't be able to come back to it, so don't send its link."
         assertEquals(unjoined, forgetOnlineText(null, replaced = false))
         assertEquals("Only one online game is kept at a time. $unjoined", forgetOnlineText(null, replaced = true))
+    }
+
+    @Test
+    fun `from level 4 the queen isn't herself`() {
+        assertEquals("Time travel, parallel worlds,\nand a queen who's losing it.", tagline(3))
+        assertEquals("Time travel, parallel worlds,\nand a queen who isn't herself.", tagline(4))
+    }
+
+    @Test
+    fun `the title's letters come in different widths`() {
+        val measurer = TextMeasurer(createFontFamilyResolver(), Density(1f), LayoutDirection.Ltr)
+        val widths = listOf(50, 100, 150).map { measurer.measure("M", TextStyle(fontFamily = titleLetter(it), fontSize = 100.sp)).size.width }
+        assertTrue(widths[0] * 1.3 < widths[1] && widths[1] * 1.2 < widths[2], "$widths")
     }
 
     @Test

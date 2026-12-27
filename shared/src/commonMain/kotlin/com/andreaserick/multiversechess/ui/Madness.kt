@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,6 +21,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -30,7 +33,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.andreaserick.multiversechess.engine.GameMode
 import com.andreaserick.multiversechess.engine.Mode
 
@@ -42,6 +47,10 @@ internal fun madnessName(level: Int): String = when (level) {
     else -> "Possessed"
 }
 
+/** The line under the title. From level 4, the queen isn't alone in there. */
+internal fun tagline(level: Int): String =
+    "Time travel, parallel worlds,\nand a queen who" + if (level < TRACED) "'s losing it." else " isn't herself."
+
 /** How each letter of MADNESS stands at a level: its width (percent), its lean (degrees) and its drop (hundredths of its size). */
 private class Lettering(val widths: IntArray, val lean: IntArray, val drop: IntArray)
 
@@ -50,13 +59,18 @@ private val LETTERING = listOf(
     // Nearing a fold in the middle, and opening again.
     Lettering(intArrayOf(140, 110, 80, 60, 80, 110, 140), IntArray(7), IntArray(7)),
     Lettering(intArrayOf(150, 65, 130, 50, 145, 60, 125), intArrayOf(-3, 4, -5, 0, 6, -4, 5), intArrayOf(0, 8, -7, 9, -9, 7, -3)),
+    Lettering(intArrayOf(150, 60, 135, 50, 150, 55, 130), intArrayOf(-4, 5, -6, 0, 7, -5, 6), intArrayOf(0, 9, -8, 10, -10, 8, -4)),
 )
 
-/** The game's name. MADNESS comes apart as [madness] rises, over a CHESS that never does. */
+/** The level from which somebody else has gone over the title in their own hand. */
+private const val TRACED = 4
+
+/** The game's name. MADNESS comes apart as [madness] rises, and is traced over in red, over a CHESS that never changes. */
 @Composable
 fun GameTitle(madness: Int, modifier: Modifier = Modifier) {
     val letters = LETTERING[(madness - 1).coerceIn(LETTERING.indices)]
     val reduced = LocalReducedMotion.current
+    val traced by animateFloatAsState(if (madness >= TRACED) 1f else 0f, if (reduced) snap() else tween(900), label = "traced")
     BoxWithConstraints(
         modifier.widthIn(max = 460.dp).clearAndSetSemantics {
             contentDescription = "Madness Chess"
@@ -68,18 +82,17 @@ fun GameTitle(madness: Int, modifier: Modifier = Modifier) {
         val height = maxWidth * 0.155f
         val size = with(LocalDensity.current) { height.toSp() }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Row {
-                "MADNESS".forEachIndexed { i, letter ->
-                    val lean by animateFloatAsState(letters.lean[i].toFloat(), if (reduced) snap() else spring(0.35f, Spring.StiffnessMediumLow), label = "lean")
-                    val drop by animateFloatAsState(letters.drop[i] / 100f, if (reduced) snap() else spring(0.35f, Spring.StiffnessMediumLow), label = "drop")
-                    Text(
-                        letter.toString(),
-                        style = TextStyle(fontFamily = titleLetter(letters.widths[i]), fontSize = size, lineHeight = size),
-                        color = Palette.ink,
-                        softWrap = false,
-                        modifier = Modifier.graphicsLayer {
-                            rotationZ = lean
-                            translationY = drop * height.toPx()
+            Box {
+                Letters(letters, size, height, Palette.ink)
+                if (traced > 0f) {
+                    val line = with(LocalDensity.current) { Stroke((height * 0.024f).toPx()) }
+                    Letters(
+                        letters, size, height, Palette.otherNote, line,
+                        Modifier.graphicsLayer {
+                            alpha = traced
+                            rotationZ = -1.2f
+                            translationX = height.toPx() * 0.08f
+                            translationY = height.toPx() * 0.07f
                         },
                     )
                 }
@@ -92,6 +105,28 @@ fun GameTitle(madness: Int, modifier: Modifier = Modifier) {
                 softWrap = false,
                 // The spacing after the last letter would push the word off centre.
                 modifier = Modifier.padding(start = height * 0.19f, top = 4.dp),
+            )
+        }
+    }
+}
+
+/** MADNESS, [height] high, filled in or, with an [outline], only traced. */
+@Composable
+private fun Letters(letters: Lettering, size: TextUnit, height: Dp, colour: Color, outline: Stroke? = null, modifier: Modifier = Modifier) {
+    val reduced = LocalReducedMotion.current
+    Row(modifier) {
+        "MADNESS".forEachIndexed { i, letter ->
+            val lean by animateFloatAsState(letters.lean[i].toFloat(), if (reduced) snap() else spring(0.35f, Spring.StiffnessMediumLow), label = "lean")
+            val drop by animateFloatAsState(letters.drop[i] / 100f, if (reduced) snap() else spring(0.35f, Spring.StiffnessMediumLow), label = "drop")
+            Text(
+                letter.toString(),
+                style = TextStyle(fontFamily = titleLetter(letters.widths[i]), fontSize = size, lineHeight = size, drawStyle = outline),
+                color = colour,
+                softWrap = false,
+                modifier = Modifier.graphicsLayer {
+                    rotationZ = lean
+                    translationY = drop * height.toPx()
+                },
             )
         }
     }
@@ -112,7 +147,7 @@ fun MadnessSquares(mode: GameMode, square: Dp, modifier: Modifier = Modifier) {
 @Composable
 fun MadnessLine(mode: GameMode, modifier: Modifier = Modifier) {
     Row(modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        MadnessSquares(mode, square = 18.dp)
-        Text("Madness ${mode.madness}: ${madnessName(mode.madness)}", style = MaterialTheme.typography.titleMedium.copy(fontFamily = DisplayFamily))
+        MadnessSquares(mode, square = 14.dp)
+        Text("Madness ${mode.madness}: ${madnessName(mode.madness)}", style = MaterialTheme.typography.titleSmall.copy(fontFamily = DisplayFamily, fontSize = 14.5.sp))
     }
 }

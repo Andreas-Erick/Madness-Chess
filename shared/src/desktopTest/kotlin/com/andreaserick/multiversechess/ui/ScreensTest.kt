@@ -168,6 +168,51 @@ class ScreensTest {
     @Test
     fun `menu with every mode on`() = drawGame("menu-modes", presses = listOf("Singleplayer") + Mode.entries.map { it.label }) {}
 
+    /** The notebook at every level, on a phone, a small one, and a phone with large text. */
+    @Test
+    fun `the menu at every level of madness`() = onMain {
+        val viewModel = games.open(FakePlatform(dir, "https://relay.invalid"))
+        for (level in 1..GameMode.MAX_MADNESS) for ((width, height) in listOf(412 to 915, 360 to 640, 1280 to 800)) for (dark in listOf(false, true)) {
+            for (page in listOf("Singleplayer", "Multiplayer")) {
+                if (page == "Multiplayer" && (dark || width != 412)) continue
+                draw("level-$level-$page-$width-${if (dark) "dark" else "light"}", width, height, listOf(page) + Mode.entries.take(level - 1).map { it.label }) {
+                    MadnessChess(viewModel, systemDark = dark, onDark = {})
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `the menu explains the mode pressed last, whether it went on or off`() = onMain {
+        val viewModel = games.open(FakePlatform(dir))
+        suspend fun explained(name: String, vararg presses: Mode): List<String> {
+            var shown = emptyList<String>()
+            draw("explains-$name", 412, 915, listOf("Singleplayer") + presses.map { it.label }, read = { shown = it }) { MadnessChess(viewModel, systemDark = false, onDark = {}) }
+            return Mode.entries.map { it.summary }.filter { it in shown }
+        }
+        assertEquals(emptyList(), explained("none"))
+        assertEquals(listOf(Mode.QUANTUM.summary), explained("two", Mode.INFERNO, Mode.QUANTUM))
+        assertEquals(listOf(Mode.INFERNO.summary), explained("off", Mode.INFERNO, Mode.QUANTUM, Mode.INFERNO))
+    }
+
+    @Test
+    fun `a game's header names its level, and How to play its modes and variant`() = onMain {
+        val viewModel = games.open(FakePlatform(dir))
+        val variant = Variant.entries.first { it != Variant.STANDARD }
+        viewModel.startGame(GameMode(variant = variant, modes = Mode.entries.toSet()))
+        draw("header", 412, 915, read = { texts ->
+            assertTrue(madnessName(GameMode.MAX_MADNESS) in texts, "$texts")
+            assertTrue("Pass and play · ${variant.displayName}" in texts, "$texts")
+            assertTrue(texts.none { text -> Mode.entries.any { " · ${it.label}" in text } }, "$texts")
+        }) { MadnessChess(viewModel, systemDark = false, onDark = {}) }
+        Phone("this-game", 412, 915, right = 0, bottom = 24, dark = false).use { phone ->
+            phone.settle()
+            phone.press("How to play")
+            for (mode in Mode.entries) phone.assertSeen(mode.summary)
+        }
+        draw("this-game", 412, 915) { MultiverseChessTheme { RulesDialog({}, game = GameMode(variant = variant, modes = Mode.entries.toSet())) } }
+    }
+
     @Test
     fun puzzles() = drawGame("puzzles") { it.openPuzzles() }
 
@@ -916,6 +961,12 @@ class ScreensTest {
             val shown = node.boundsInRoot
             assertTrue(shown.height >= minOf(node.size.height.toFloat(), view.height - 14) - 1f, "$name: \"$text\" shows as $shown of ${node.size}, in $view")
             assertTrue(node.positionInRoot.y >= view.top - 1f, "$name: \"$text\" begins at ${node.positionInRoot}, over $view")
+        }
+
+        /** All of [text] is in view. */
+        fun assertSeen(text: String) {
+            val node = assertNotNull(textStarting(text), "$name: no $text")
+            assertEquals(node.size.height.toFloat(), node.boundsInRoot.height, "$name: \"$text\" is cut off")
         }
 
         private fun textStarting(text: String) = nodes().firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.startsWith(text) } }

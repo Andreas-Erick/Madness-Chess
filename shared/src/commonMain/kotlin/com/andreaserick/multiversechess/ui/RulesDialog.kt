@@ -28,15 +28,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.andreaserick.multiversechess.engine.GameMode
+import com.andreaserick.multiversechess.engine.Mode
 
+/** How to play, beginning with what's special about the [game] being played, if it's opened from one. */
 @Composable
-fun RulesDialog(onDismiss: () -> Unit, onShowTipsAgain: (() -> Unit)? = null) {
+fun RulesDialog(onDismiss: () -> Unit, onShowTipsAgain: (() -> Unit)? = null, game: GameMode? = null) {
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("Got it") } },
         title = { Text("How to play") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (game != null) ThisGame(game)
                 for ((heading, body) in RULES) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(heading, style = MaterialTheme.typography.titleSmall, color = Palette.accent)
@@ -56,6 +60,25 @@ fun RulesDialog(onDismiss: () -> Unit, onShowTipsAgain: (() -> Unit)? = null) {
             }
         },
     )
+}
+
+/** The madness, the variant and the modes of [game]. */
+@Composable
+private fun ThisGame(game: GameMode) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("This game", style = MaterialTheme.typography.titleSmall, color = Palette.accent)
+        MadnessLine(game)
+        Text("${game.variant.displayName}: ${game.variant.description}", style = MaterialTheme.typography.bodyMedium)
+        for (mode in Mode.entries.filter { it in game.modes }) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.padding(top = 3.dp).size(14.dp).background(mode.colour, RoundedCornerShape(1.dp)))
+                Column {
+                    Text(mode.label, style = MaterialTheme.typography.labelLarge)
+                    Text(mode.summary, style = MaterialTheme.typography.bodySmall, color = Palette.inkSoft)
+                }
+            }
+        }
+    }
 }
 
 /** One button explained in How to play: an [icon], or a labelled one reading [label]. */

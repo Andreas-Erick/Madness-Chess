@@ -1,0 +1,157 @@
+package com.andreaserick.multiversechess.ui
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/** What a knight does in four dimensions, and it's true: two squares along one of them and one along another. */
+private const val KNIGHT = "knight:  Δx² + Δy² + Δt² + Δl² = 5"
+
+/** One step or none, back or ahead, along each of four dimensions, less standing still. */
+private const val KING = "king:  3⁴ − 1 = 80 ways to step"
+
+/** The same formulas for the whirlpool, which they run into without an end. */
+private const val ENDLESS = "$KNIGHT    king:  3⁴ − 1 = 80    queen:  the same 80, for ever    and ever    and ever    and ever    and ever    and ever"
+
+/**
+ * The scientist's notes on the wallpaper, one page for each level of madness. The handwriting stays
+ * careful; it's what it says that stops making sense, and from level 4 somebody else writes too.
+ *
+ * They're drawn under the title, whose middle is at [middle], in units of [unit], and only where
+ * there's [room]: a note that doesn't fit is left out, so none is cut off or runs under the card.
+ */
+internal fun DrawScope.notes(level: Int, room: Rect, middle: Float, eye: Offset, unit: Float, measurer: TextMeasurer, alpha: Float) {
+    if (alpha <= 0f || room.isEmpty) return
+    val pen = Pen(this, room, unit, measurer, alpha)
+    val top = room.top
+    // The page is as wide as a phone, however wide the screen.
+    val left = maxOf(room.left, middle - 206 * unit) + 16 * unit
+    val right = minOf(room.right, middle + 206 * unit) - 16 * unit
+    when (level) {
+        1 -> pen.write(KNIGHT, middle, top + 62 * unit, 19f, Align.MIDDLE)
+        2 -> {
+            pen.write(KNIGHT, middle, top + 22 * unit, 18f, Align.MIDDLE)
+            pen.write(KING, left, top + 54 * unit, 16f, Align.LEFT, lean = -2f)
+            pen.write("queen:  the same 80, for ever", right, top + 82 * unit, 16f, Align.RIGHT, lean = 1.5f)
+            pen.write("yesterday is two boards to the left", left, top + 116 * unit, 16f, Align.LEFT, lean = 2f)
+            pen.write("I have checked this", right, top + 150 * unit, 19f, Align.RIGHT, lean = -3f, underlines = 2)
+            pen.write("and I checked it yesterday", left, top + 188 * unit, 16f, Align.LEFT, lean = -2f)
+            pen.write("before I wrote it", right, top + 216 * unit, 16f, Align.RIGHT, lean = 1f)
+        }
+        3 -> pen.wind(ENDLESS, eye, radius = 138 * unit, from = -PI.toFloat() * 0.92f, inwards = 11.5f * unit, size = 17f)
+        else -> if (room.height < 155 * unit) {
+            // On a small phone there's no room for the whirlpool, only for the first word against him.
+            pen.write(KNIGHT, middle, top + 20 * unit, 17f, Align.MIDDLE, strike = "= 5")
+            pen.write("not any more", right, top + 52 * unit, 25f, Align.RIGHT, Hand.OTHER, lean = -3f)
+        } else {
+            pen.arch(KNIGHT, eye, radius = 118 * unit, size = 16f)
+            pen.write("not any more", right, top + 138 * unit, 25f, Align.RIGHT, Hand.OTHER, lean = 8f)
+            // A line and its answer: both or neither.
+            if (room.height >= 236 * unit) {
+                val line = top + 194 * unit
+                pen.write("I work alone.", left, line, 17f, Align.LEFT, strike = "alone")
+                pen.write("with me", left + 56 * unit, line + 28 * unit, 27f, Align.LEFT, Hand.OTHER, lean = -4f)
+                pen.write("Who wrote that?", right, line, 17f, Align.RIGHT)
+                pen.write("you did", right - 12 * unit, line + 28 * unit, 27f, Align.RIGHT, Hand.OTHER)
+            }
+        }
+    }
+}
+
+/** Whose writing it is: the scientist's, or that of whoever has been at the notes since. */
+private enum class Hand(val family: FontFamily, val colour: () -> Color) {
+    SCIENTIST(ScientistFamily, { Palette.note }),
+    OTHER(OtherFamily, { Palette.otherNote }),
+}
+
+private enum class Align { LEFT, MIDDLE, RIGHT }
+
+/** Writes in [room] only, with sizes in [unit]s: the notes belong to the picture, so they don't follow the system's text size. */
+private class Pen(private val scope: DrawScope, private val room: Rect, private val unit: Float, private val measurer: TextMeasurer, private val alpha: Float) {
+    private fun measure(text: String, size: Float, hand: Hand): TextLayoutResult = with(scope) {
+        measurer.measure(text, TextStyle(fontFamily = hand.family, fontSize = size.toSp()), softWrap = false, maxLines = 1)
+    }
+
+    /** [text] with its middle at the height [y], and its left end, middle or right end at [x]. */
+    fun write(text: String, x: Float, y: Float, size: Float, align: Align, hand: Hand = Hand.SCIENTIST, lean: Float = 0f, underlines: Int = 0, strike: String? = null) {
+        val layout = measure(text, size * unit, hand)
+        val width = layout.size.width
+        val height = layout.size.height
+        val start = when (align) {
+            Align.LEFT -> x
+            Align.MIDDLE -> x - width / 2f
+            Align.RIGHT -> x - width
+        }
+        val pivot = Offset(start + width / 2f, y)
+        // As far as its leaning ends and its underlines go.
+        val rise = height / 2f + width / 2f * sin(abs(lean) * PI.toFloat() / 180) + underlines * 3 * unit
+        if (!room.holds(Rect(start, y - rise, start + width, y + rise))) return
+        val colour = hand.colour()
+        with(scope) {
+            rotate(lean, pivot) {
+                drawText(layout, colour, Offset(start, y - height / 2f), alpha)
+                for (i in 0 until underlines) {
+                    val under = y - height / 2f + layout.firstBaseline + (5 + 4 * i) * unit
+                    drawLine(colour, Offset(start + 2 * i * unit, under), Offset(start + width - 3 * i * unit, under - unit), 1.4f * unit, StrokeCap.Round, alpha = alpha)
+                }
+                if (strike != null) {
+                    val at = text.indexOf(strike)
+                    val from = start + layout.getHorizontalPosition(at, usePrimaryDirection = true)
+                    val to = start + layout.getHorizontalPosition(at + strike.length, usePrimaryDirection = true)
+                    drawLine(Hand.OTHER.colour(), Offset(from, y + 2 * unit), Offset(to + 3 * unit, y - unit), 1.8f * unit, StrokeCap.Round, alpha = alpha)
+                }
+            }
+        }
+    }
+
+    /** [text] over the top of a circle. */
+    fun arch(text: String, eye: Offset, radius: Float, size: Float) {
+        val length = text.sumOf { measure(it.toString(), size * unit, Hand.SCIENTIST).size.width }
+        wind(text, eye, radius, from = -(PI.toFloat() + length / radius) / 2, inwards = 0f, size)
+    }
+
+    /**
+     * [text] round the whirlpool's [eye], clockwise [from] an angle at a [radius] that gets shorter
+     * by [inwards] with each radian, and the letters smaller with it. Only whole words are written.
+     */
+    fun wind(text: String, eye: Offset, radius: Float, from: Float, inwards: Float, size: Float) {
+        class Letter(val layout: TextLayoutResult, val at: Offset, val turn: Float)
+        val word = mutableListOf<Letter>()
+        fun finish() {
+            val fits = word.all { room.holds(Rect(it.at, maxOf(it.layout.size.width, it.layout.size.height) / 2f)) }
+            if (fits) for (letter in word) with(scope) {
+                val half = Offset(letter.layout.size.width / 2f, letter.layout.size.height / 2f)
+                rotate(letter.turn, letter.at) { drawText(letter.layout, Hand.SCIENTIST.colour(), letter.at - half, alpha) }
+            }
+            word.clear()
+        }
+        var angle = from
+        for (character in text) {
+            val r = radius - inwards * (angle - from)
+            // In steps, so letters measured for one frame serve the next.
+            val scaled = (size * unit * r / radius * 4).roundToInt() / 4f
+            if (r < 0.2f * radius || scaled < 4f) break
+            val layout = measure(character.toString(), scaled, Hand.SCIENTIST)
+            val half = layout.size.width / 2f / r
+            angle += half
+            if (character == ' ') finish() else word += Letter(layout, eye + Offset(cos(angle), sin(angle)) * r, angle * 180 / PI.toFloat() + 90)
+            angle += half
+        }
+        finish()
+    }
+
+    private fun Rect.holds(other: Rect) = other.left >= left && other.top >= top && other.right <= right && other.bottom <= bottom
+}

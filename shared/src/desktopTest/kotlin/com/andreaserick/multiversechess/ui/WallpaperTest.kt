@@ -6,13 +6,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
+import com.andreaserick.multiversechess.engine.GameMode
 import com.andreaserick.multiversechess.engine.Mode
 import kotlin.math.abs
 import kotlin.test.Test
@@ -56,6 +59,36 @@ class WallpaperTest {
         ) { modes ->
             val floor = FloorPattern(modes)
             Canvas(Modifier.fillMaxSize()) { floor.draw(this) }
+        }
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    fun `without modes the board is ruled straight`() {
+        val board = draw { Wallpaper(title = { Offset(200f, 100f) }, modes = emptySet(), modifier = Modifier.fillMaxSize()) }
+        // Down one of its columns, square and gap take turns, each as high as the one before.
+        val changes = (130 until 690).filter { y -> board[20, y].isAbout(Palette.wallpaper) != board[20, y - 1].isAbout(Palette.wallpaper) }
+        val heights = changes.zipWithNext { a, b -> b - a }
+        assertTrue(heights.size > 5 && heights.max() - heights.min() <= 1, "$heights")
+    }
+
+    /** Whatever the room: next to none on a small phone, or beside the card on a wide screen. */
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    fun `the notes keep to their room, and every level has some`() {
+        val rooms = listOf(Rect(0f, 100f, 400f, 100f), Rect(0f, 100f, 400f, 160f), Rect(0f, 100f, 400f, 240f), Rect(30f, 100f, 300f, 340f), Rect(0f, 100f, 400f, 700f))
+        for (level in 1..GameMode.MAX_MADNESS) for (room in rooms) {
+            val page = draw {
+                val measurer = rememberTextMeasurer()
+                Canvas(Modifier.fillMaxSize()) { notes(level, room, middle = 200f, eye = Offset(200f, 270f), unit = 1f, measurer, alpha = 1f) }
+            }
+            var written = 0
+            for (y in 0 until page.height) for (x in 0 until page.width) {
+                if (page[x, y].alpha == 0f) continue
+                written++
+                assertTrue(x >= room.left - 1 && x <= room.right + 1 && y >= room.top - 1 && y <= room.bottom + 1, "level $level writes at $x, $y, out of $room")
+            }
+            if (room.height > 500) assertTrue(written > 300, "level $level has $written pixels of notes")
         }
     }
 

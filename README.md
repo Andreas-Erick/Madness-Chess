@@ -266,9 +266,11 @@ Chess with time travel is mad enough to start with. Each mode you switch on unde
 | 3: Raving mad | Two of them |
 | 4: Possessed | All three |
 
-The menu shows it as you choose. The board behind it winds further into a whirlpool, with red squares
-for the Inferno, violet ones for Quantum and teal ones for Possession, and the title comes apart. In a
-game, small squares under its name show the level.
+The menu shows it as you choose, as pages from the notebook of a scientist who is losing his mind. At
+level 1 the board behind the menu is ruled straight, with one neat formula on it. With each mode it winds
+further into a whirlpool, with red squares for the Inferno, violet ones for Quantum and teal ones for
+Possession, the title comes apart, and the notes make less sense, until somebody else starts answering
+them. In a game, the top of the screen shows the level, and **How to play** lists the modes that are on.
 
 ## Playing a friend online
 
