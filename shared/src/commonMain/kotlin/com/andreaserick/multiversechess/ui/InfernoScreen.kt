@@ -163,16 +163,7 @@ fun InfernoScreen(
         // A navigation bar or cutout at the side pushes a docked phone's card further in.
         val sideInset = if (compact) WindowInsets.safeDrawing.getRight(LocalDensity.current, LocalLayoutDirection.current) else 0
         val leftInset = if (compact) WindowInsets.safeDrawing.getLeft(LocalDensity.current, LocalLayoutDirection.current) else 0
-        // With large text a phone held sideways needs all the height under the title's row: a
-        // docked card covers no board.
         val enlarged = compact && LocalDensity.current.fontScale > 1f
-        val screenWidth = maxWidth
-        var titleHeight by remember { mutableIntStateOf(0) }
-        val cardMaxHeight = with(LocalDensity.current) {
-            if (!enlarged) return@with maxHeight * if (compact) 0.55f else 0.45f
-            val above = WindowInsets.safeDrawing.getTop(this).toDp() + TOP_PADDING + titleHeight.toDp()
-            (maxHeight - above - WindowInsets.safeDrawing.getBottom(this).toDp() - 24.dp).coerceAtLeast(0.dp)
-        }
         // Wide enough (a tablet, or a phone held sideways) for the clock and the souls to share the
         // title's row, leaving more of the height for the trial. They have what that row's buttons
         // and title leave, and take a row of their own if that's too little, as with large text.
@@ -182,7 +173,35 @@ fun InfernoScreen(
         }
         val soulsRoom = maxWidth - rowInsets - TITLE_ROW_REST - TITLE_ROOM * density.fontScale
         val wide = (maxWidth >= 840.dp || docked) && soulsRoom >= SOULS_ROOM * density.fontScale
-        val besideCard = screenWidth - rowInsets - CARD_COLUMN
+        // On a docked phone with a row of their own, they keep to the left of a card that reaches up
+        // past it, if there's the room. In a window no wider than an upright phone (half of a split
+        // screen) there isn't: the card stays under them, and where the height is too little for
+        // that as well, the title gives them its place.
+        val besideCard = maxWidth - rowInsets - CARD_COLUMN
+        val leastSoulsRoom = CLOCK_AND_SOUL + CLOCK_AND_SOUL_TEXT * density.fontScale
+        val pastSouls = enlarged && !wide && besideCard >= leastSoulsRoom
+        val titled = !compact || wide || pastSouls || with(density) {
+            val rows = TITLE_AND_CLOCK + TITLE_AND_CLOCK_TEXT * fontScale
+            val card = LEAST_CARD + LEAST_CARD_TEXT * fontScale
+            maxHeight - (WindowInsets.safeDrawing.getTop(this) + WindowInsets.safeDrawing.getBottom(this)).toDp() >= rows + card
+        }
+        // Too narrow there for the clock and a whole soul beside it, both scroll.
+        val scrollsClock = maxWidth - rowInsets - TITLE_ROW_BUTTONS < leastSoulsRoom
+        // With large text a phone held sideways needs all the height under the title's row: a
+        // docked card covers no board.
+        var titleHeight by remember { mutableIntStateOf(0) }
+        var rowsHeight by remember { mutableIntStateOf(0) }
+        val cardMaxHeight = with(density) {
+            val screen = maxHeight - WindowInsets.safeDrawing.getBottom(this).toDp()
+            val underTitle = screen - WindowInsets.safeDrawing.getTop(this).toDp() - TOP_PADDING - titleHeight.toDp() - 24.dp
+            when {
+                !compact -> maxHeight * 0.45f
+                !titled || (enlarged && (wide || pastSouls)) -> underTitle
+                wide -> maxHeight * 0.55f
+                // The rows' own height ends in as much space as there is around the card.
+                else -> minOf(maxHeight * 0.55f, screen - rowsHeight.toDp())
+            }.coerceAtLeast(0.dp)
+        }
         // What the card covers, for the camera: the whole bottom, or when docked only its corner
         // (the card and the 12 dp around it), so boards can use the full height beside it.
         val cardMargin = with(LocalDensity.current) { 24.dp.toPx() }
@@ -223,7 +242,10 @@ fun InfernoScreen(
         Column(
             Modifier
                 .fillMaxWidth()
-                .onSizeChanged { camera.coveredTop = it.height.toFloat() }
+                .onSizeChanged {
+                    camera.coveredTop = it.height.toFloat()
+                    rowsHeight = it.height
+                }
                 .background(
                     Brush.verticalGradient(
                         0f to Palette.background.copy(alpha = 0.97f),
@@ -236,12 +258,13 @@ fun InfernoScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             @Composable
-            fun clockAndSouls(modifier: Modifier) {
-                Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            fun clockAndSouls(modifier: Modifier, together: Boolean = false) {
+                val scroll = Modifier.horizontalScroll(rememberScrollState())
+                Row(if (together) modifier.then(scroll) else modifier, verticalAlignment = Alignment.CenterVertically) {
                     HellClock(seconds, clockRunning, opponent, active)
                     Spacer(Modifier.width(8.dp))
                     Row(
-                        Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
+                        if (together) Modifier else Modifier.weight(1f, fill = false).then(scroll),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -255,15 +278,19 @@ fun InfernoScreen(
             ) {
                 ToolButton(Icons.AutoMirrored.Filled.ArrowBack, "Back to the board", onLeave)
                 Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    GlowingTitle("The Inferno") { time.floatValue }
-                    Text(
-                        "Abandon all hope, ye who enter here",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontStyle = FontStyle.Italic,
-                        color = Palette.inkSoft,
-                        maxLines = 2,
-                    )
+                if (titled) {
+                    Column(Modifier.weight(1f)) {
+                        GlowingTitle("The Inferno") { time.floatValue }
+                        Text(
+                            "Abandon all hope, ye who enter here",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontStyle = FontStyle.Italic,
+                            color = Palette.inkSoft,
+                            maxLines = 2,
+                        )
+                    }
+                } else {
+                    clockAndSouls(Modifier.weight(1f), together = scrollsClock)
                 }
                 if (wide) {
                     Spacer(Modifier.width(16.dp))
@@ -282,7 +309,7 @@ fun InfernoScreen(
                 }
             }
             // Where the card reaches up past this row, the souls keep to the left of it.
-            if (!wide) clockAndSouls(if (enlarged) Modifier.widthIn(max = besideCard) else Modifier.fillMaxWidth())
+            if (titled && !wide) clockAndSouls(if (pastSouls) Modifier.widthIn(max = besideCard) else Modifier.fillMaxWidth())
         }
 
         // Bottom: the trial's status and controls.
@@ -309,8 +336,8 @@ fun InfernoScreen(
                 TurnCard(
                     wraps = compact,
                     maxHeight = cardMaxHeight,
-                    news = {
-                        LingeringText(notice) {
+                    news = { messages ->
+                        LingeringText(notice, messages.announce(notice)) {
                             Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Palette.flame)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -338,11 +365,12 @@ fun InfernoScreen(
                                 )
                             }
                         }
-                        LingeringText(trial?.message?.takeIf { !passed }?.let(::forDevice)) {
+                        val message = trial?.message?.takeIf { !passed }?.let(::forDevice)
+                        LingeringText(message, messages.announce(message)) {
                             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                         }
                     },
-                ) {
+                ) { onEndTurn ->
                     TurnButtons(wraps = compact, spacing = if (compact) 8.dp else 12.dp) {
                         if (passed) {
                             if (souls.any { !it.free }) {
@@ -362,7 +390,10 @@ fun InfernoScreen(
                                 Text("Undo", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             PrimaryButton(
-                                onClick = onSubmit,
+                                onClick = {
+                                    onEndTurn()
+                                    onSubmit()
+                                },
                                 enabled = trial != null && trial.state.canSubmit && !checking,
                                 modifier = Modifier.weight(1.4f).wordsWide(compact),
                             ) { Text("End turn", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
@@ -428,6 +459,21 @@ private val TOP_PADDING = 8.dp
 
 /** What a docked phone's card takes of the width: itself, the space around it and the row's start. */
 private val CARD_COLUMN = 384.dp
+
+/** The width of the clock and one soul side by side: what stays the same, and what grows with the text. */
+private val CLOCK_AND_SOUL = 60.dp
+private val CLOCK_AND_SOUL_TEXT = 74.dp
+
+/** What the top row takes beside the clock and the souls, where they have the title's place. */
+private val TITLE_ROW_BUTTONS = 196.dp
+
+/** The same for the height of the title's row and the clock's under it. */
+private val TITLE_AND_CLOCK = 34.dp
+private val TITLE_AND_CLOCK_TEXT = 84.dp
+
+/** And for the least height a docked card is of use in, with the space around it: two lines over a row of buttons. */
+private val LEAST_CARD = 86.dp
+private val LEAST_CARD_TEXT = 60.dp
 
 /** Never narrower than its words where the buttons can take another row ([wraps]). */
 private fun Modifier.wordsWide(wraps: Boolean) = if (wraps) width(IntrinsicSize.Max) else this

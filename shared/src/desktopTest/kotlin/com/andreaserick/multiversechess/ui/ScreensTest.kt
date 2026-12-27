@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import androidx.lifecycle.viewModelScope
 import com.andreaserick.multiversechess.FakePlatform
 import com.andreaserick.multiversechess.GameViewModel
 import com.andreaserick.multiversechess.Games
@@ -52,11 +53,17 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.jetbrains.skia.IRect
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.Surface as SkiaSurface
@@ -71,11 +78,15 @@ class ScreensTest {
     lateinit var dir: File
     private val games = Games()
 
+    /** The phones' pictures still being written: that takes longer than drawing them, and nothing waits for it. */
+    private val pictures = mutableListOf<Deferred<Unit>>()
+
     @AfterTest
     fun close() {
         games.close()
         Palette.dark = false
         Palette.heat = 0f
+        runBlocking { pictures.awaitAll() }
     }
 
     /** Draws [content] once each of [presses], the buttons and switches with these names, has been pressed. */
@@ -346,6 +357,112 @@ class ScreensTest {
         }
     }
 
+    /**
+     * A window wider than high but no wider than a phone, as in half of a split screen: the clock
+     * can be read and every soul, button and line of the card reached, whatever the text size.
+     */
+    @Test
+    fun `a trial in half a split screen keeps its clock and souls in reach`() = onMain {
+        for ((width, height) in SPLIT_SCREENS) {
+            for (fontScale in listOf(1f, 1.3f, 1.5f, 2f)) {
+                for (souls in listOf(1, 7, 16)) {
+                    val name = "split-trial-$souls-$width-$height-$fontScale"
+                    Phone(name, width, height, right = 0, bottom = 24, dark = fontScale == 1.3f || fontScale == 2f, inferno = true, camera = CameraState(), fontScale = fontScale, souls = souls).use { phone ->
+                        phone.descend(manyBoards = false)
+                        phone.settle()
+                        phone.assertClockAndSoulsInReach()
+                    }
+                }
+            }
+        }
+    }
+
+    /** News that comes and goes above the turn's buttons leaves them where they are, unless the player is reading. */
+    @Test
+    fun `the docked card's buttons stay in view as its news changes`() = onMain {
+        for (dark in listOf(false, true)) {
+            val name = "grows-${if (dark) "dark" else "light"}"
+            Phone(name, 640, 360, right = 0, bottom = 24, dark = dark, fontScale = 2f).use { phone ->
+                phone.settle()
+                phone.assertShown("End turn", "at first")
+                for (tips in listOf(false, true, false, true)) {
+                    phone.showTips(tips)
+                    phone.shot("$name-tips-$tips")
+                    phone.assertShown("End turn", "tips $tips")
+                }
+                phone.scrollCard(-10_000f)
+                phone.scrollCard(30f)
+                val reading = phone.cardScroll()
+                for (tips in listOf(false, true)) {
+                    phone.showTips(tips)
+                    assertEquals(reading, phone.cardScroll(), "$name tips $tips: the card moved while being read")
+                }
+                phone.shot("$name-reading")
+                // Back at the buttons, it stays with them again.
+                phone.scrollCard(10_000f)
+                for (tips in listOf(false, true)) {
+                    phone.showTips(tips)
+                    phone.assertShown("End turn", "back, tips $tips")
+                }
+            }
+        }
+    }
+
+    /**
+     * An error or a notice is seen as it appears, both where all of the card scrolls (the largest
+     * text) and where only its news does, but not at the cost of what the player is reading.
+     */
+    @Test
+    fun `a new error or notice comes into view`() = onMain {
+        for (fontScale in listOf(1.5f, 2f)) {
+            Phone("message-$fontScale", 640, 360, right = 0, bottom = 24, dark = fontScale == 2f, inferno = true, camera = CameraState(), fontScale = fontScale).use { phone ->
+                phone.descend(manyBoards = false)
+                phone.answerTrial()
+                phone.settle()
+                phone.assertShown("End turn", "at first")
+
+                phone.tell(notice = NOTICE)
+                phone.shot("message-$fontScale-notice")
+                phone.assertReadable(NOTICE)
+                phone.tell()
+                phone.assertShown("End turn", "without the notice")
+
+                phone.tell(error = ERROR)
+                phone.shot("message-$fontScale-error")
+                phone.assertReadable(ERROR)
+                phone.tell()
+                phone.assertShown("End turn", "without the error")
+
+                // Seen and left for the buttons, a message doesn't call the player back.
+                phone.tell(notice = NOTICE)
+                phone.scrollCard(if (phone.cardIsWhole()) 10_000f else -10_000f)
+                val left = phone.cardScroll()
+                phone.tell(notice = NOTICE, error = ERROR)
+                phone.assertReadable(ERROR)
+                phone.tell(notice = NOTICE)
+                if (!phone.cardIsWhole()) assertEquals(left, phone.cardScroll(), "$fontScale: the notice called back")
+                phone.assertShown("End turn", "with a notice seen")
+                phone.tell()
+
+                // While the player reads, further down or up, neither moves the card.
+                phone.tell(error = ERROR)
+                phone.scrollCard(if (phone.cardIsWhole()) -10_000f else 10_000f)
+                phone.scrollCard(if (phone.cardIsWhole()) 30f else -30f)
+                val reading = phone.cardScroll()
+                phone.tell(notice = NOTICE, error = ERROR)
+                assertEquals(reading, phone.cardScroll(), "$fontScale: a notice moved the card being read")
+
+                // Ending the turn, they're done reading, and see what's wrong with it.
+                phone.tell()
+                phone.scrollCard(-10_000f)
+                phone.scrollCard(30f)
+                phone.press("End turn")
+                phone.tell(error = ERROR)
+                phone.assertReadable(ERROR)
+            }
+        }
+    }
+
     /** After a passed trial, the way on reads in full however large the text. */
     @Test
     fun `large text leaves a passed trial's buttons whole`() = onMain {
@@ -444,12 +561,16 @@ class ScreensTest {
         private val owners = mutableListOf<SemanticsOwner>()
         private var left by mutableStateOf(left)
         private var right by mutableStateOf(right)
+        private var trial by mutableStateOf<GameSession?>(null)
+        private var notice by mutableStateOf<String?>(null)
         private val viewModel = games.open(FakePlatform(File(dir, name).apply { mkdirs() })).apply {
             startGame(GameMode(modes = Mode.entries.toSet()))
         }.also { Palette.dark = dark }
         private var time = 0L
         private var size = IntSize(width, height)
         private val surface = SkiaSurface.makeRasterN32Premul(1000, 900)
+        /** For the frames nobody looks at, which are laid out and drawn all the same, but filling in no pixels. */
+        private val unseen = SkiaSurface.makeRasterN32Premul(1, 1)
         private val scene = CanvasLayersComposeScene(
             density = Density(1f, fontScale),
             size = size,
@@ -494,12 +615,16 @@ class ScreensTest {
                 side = side, opponent = side.opponent.displayName, souls = souls?.let { n -> List(n) { WaitingSoul(it, Soul(PieceType.PAWN, side), solved = 0) } } ?: viewModel.hellSouls(),
                 chosen = viewModel.trialSoul,
                 trial = trial, checking = false, seconds = 90, clockRunning = true,
-                notice = null, ended = null, onChoose = {}, onTap = {}, onSubmit = {}, onUndo = {}, onRestart = {},
+                notice = notice, ended = null, onChoose = {}, onTap = {}, onSubmit = {}, onUndo = {}, onRestart = {},
                 onSkip = {}, onNext = {}, onLeave = {}, active = true, camera = camera,
             )
         }
 
-        override fun close() = scene.close()
+        override fun close() {
+            scene.close()
+            // It would go on making puzzles for the Inferno, in the way of the next phone.
+            viewModel.viewModelScope.cancel()
+        }
 
         /** The phone turned by half a circle: the same size, with the cutout at the other side. */
         suspend fun turnOver(left: Int, right: Int) {
@@ -512,11 +637,17 @@ class ScreensTest {
         /** Plays up to Black having a pawn to go after. */
         suspend fun takePawn() = viewModel.play("e2e4", "d7d5", "e4d5")
 
-        /** Plays the trial's answer. */
-        fun passTrial() {
+        /** Makes the moves of the trial's answer, for End turn to be next. */
+        fun answerTrial() {
             var session = assertNotNull(trial)
             for ((from, to) in assertNotNull(session.mode.puzzle).solution) session = session.tap(from).tap(to)
-            trial = session.submit()
+            trial = session
+        }
+
+        /** Plays the trial's answer. */
+        fun passTrial() {
+            answerTrial()
+            trial = trial?.submit()
             assertTrue(trial?.outcome is Outcome.Checkmate, "$name: the trial isn't passed")
         }
 
@@ -561,7 +692,86 @@ class ScreensTest {
             scene.render(surface.canvas.asComposeCanvas(), time)
         }
 
-        private var trial: GameSession? = null
+        /** The Inferno's card gets these two, or loses them. */
+        suspend fun tell(notice: String? = null, error: String? = null) {
+            this.notice = notice
+            trial = assertNotNull(trial).copy(message = error)
+            Snapshot.sendApplyNotifications()
+            settle()
+        }
+
+        suspend fun showTips(shown: Boolean) {
+            if (shown) viewModel.showTipsAgain() else viewModel.hideTips()
+            Snapshot.sendApplyNotifications()
+            settle()
+        }
+
+        /** What scrolls of the card: all of it, or only the news over the buttons. */
+        private fun card() = assertNotNull(nodes().lastOrNull { SemanticsProperties.VerticalScrollAxisRange in it.config }, "$name: nothing scrolls")
+
+        fun cardIsWhole() = card().boundsInRoot.let { button("End turn").positionInRoot.y < it.bottom || button("End turn").boundsInRoot.isEmpty }
+
+        fun cardScroll(): Float = card().config[SemanticsProperties.VerticalScrollAxisRange].value()
+
+        suspend fun scrollCard(by: Float) {
+            assertNotNull(card().config[SemanticsActions.ScrollBy].action)(0f, by)
+            settle()
+        }
+
+        /** The button [label] is all in view. */
+        fun assertShown(label: String, stage: String) {
+            val node = button(label)
+            val shown = node.boundsInRoot
+            assertTrue(shown.height == node.size.height.toFloat() && shown.width == node.size.width.toFloat(), "$name $stage: $label shows as $shown of ${node.size}")
+        }
+
+        /** The message [text] is in view, or as much of its beginning as the card has room for. */
+        fun assertReadable(text: String) {
+            val node = assertNotNull(textStarting(text), "$name: no $text")
+            val view = card().boundsInRoot
+            val shown = node.boundsInRoot
+            assertTrue(shown.height >= minOf(node.size.height.toFloat(), view.height - 14) - 1f, "$name: \"$text\" shows as $shown of ${node.size}, in $view")
+            assertTrue(node.positionInRoot.y >= view.top - 1f, "$name: \"$text\" begins at ${node.positionInRoot}, over $view")
+        }
+
+        private fun textStarting(text: String) = nodes().firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.startsWith(text) } }
+
+        /** The clock reads in full, clear of the card, and every soul and all of the card can be scrolled to. */
+        suspend fun assertClockAndSoulsInReach() {
+            shot(name)
+            val screen = Rect(left.toFloat(), STATUS_BAR.toFloat(), size.width - right.toFloat(), size.height - bottom.toFloat())
+            // Where only the news scrolls, the card starts 14 above it.
+            val cardTop = card().boundsInRoot.top - if (cardIsWhole()) 0f else 14f
+            for (text in listOf("1:30", "your turn")) {
+                val node = assertNotNull(textStarting(text), "$name: no $text")
+                val shown = node.boundsInRoot
+                assertTrue(shown.width == node.size.width.toFloat() && shown.height == node.size.height.toFloat() && shown.width > 0f, "$name: $text shows as $shown of ${node.size}")
+                assertTrue(shown.left >= screen.left && shown.top >= screen.top && shown.right <= screen.right && shown.bottom <= cardTop, "$name: $text at $shown, the card from $cardTop")
+            }
+            for (label in listOf("Back to the board", "Start the trial over", "Hint")) {
+                val shown = button(label).boundsInRoot
+                assertTrue(shown.width == 48f && shown.height == 48f && shown.left >= screen.left && shown.right <= screen.right && shown.bottom <= cardTop, "$name: $label at $shown, the card from $cardTop")
+            }
+            fun chips() = nodes().filter { node -> node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith("Your pawn") } }
+            assertEquals(souls, chips().size, name)
+            for (i in chips().indices) {
+                val row = assertNotNull(nodes().firstOrNull { SemanticsProperties.HorizontalScrollAxisRange in it.config }, "$name: the souls don't scroll")
+                assertNotNull(row.config[SemanticsActions.ScrollBy].action)(chips()[i].positionInRoot.x - row.boundsInRoot.left, 0f)
+                settle()
+                val chip = chips()[i]
+                val shown = chip.boundsInRoot
+                assertTrue(shown.width == chip.size.width.toFloat() && shown.height == chip.size.height.toFloat() && shown.width > 0f, "$name: soul $i shows as $shown of ${chip.size}")
+                assertTrue(shown.bottom <= cardTop, "$name: soul $i at $shown, the card from $cardTop")
+            }
+            for (label in listOf("New trial", "Undo", "End turn")) {
+                assertWhole(label)
+                if (cardIsWhole()) scrollCard(button(label).positionInRoot.y - card().boundsInRoot.top)
+                assertShown(label, "scrolled to")
+            }
+            scrollCard(-10_000f)
+            val title = assertNotNull(textStarting("Trial for your pawn"), "$name: no title")
+            assertTrue(title.boundsInRoot.height == title.size.height.toFloat(), "$name: the card's title shows as ${title.boundsInRoot}")
+        }
 
         /** Takes a Black pawn down to the Inferno, to a trial on one board or on the most there are. */
         suspend fun descend(manyBoards: Boolean) {
@@ -572,10 +782,13 @@ class ScreensTest {
             trial = if (manyBoards) trials.maxBy { it.state.focusArea().height } else trials.minBy { it.state.focusArea().height }
         }
 
-        suspend fun settle() = repeat(61) {
-            frame()
-            time += 50_000_000
-            delay(2)
+        suspend fun settle() = repeat(61) { unseenFrame(50) }
+
+        /** Lets everything waiting its turn run after the frame, as between two frames on a screen. */
+        private suspend fun unseenFrame(millis: Int) {
+            scene.render(unseen.canvas.asComposeCanvas(), time)
+            time += millis * 1_000_000L
+            yield()
         }
 
         suspend fun resize(width: Int, height: Int) {
@@ -614,9 +827,7 @@ class ScreensTest {
             scene.sendPointerEvent(PointerEventType.Press, start, timeMillis = time / 1_000_000, type = PointerType.Touch)
             for (i in 1..20) {
                 scene.sendPointerEvent(PointerEventType.Move, start + Offset(minOf(i, 8) * 5f, 0f), timeMillis = time / 1_000_000, type = PointerType.Touch)
-                frame()
-                time += 16_000_000
-                delay(2)
+                unseenFrame(16)
             }
             scene.sendPointerEvent(PointerEventType.Release, start + Offset(40f, 0f), timeMillis = time / 1_000_000, type = PointerType.Touch)
             settle()
@@ -624,8 +835,10 @@ class ScreensTest {
 
         fun shot(shotName: String) {
             frame()
-            val data = assertNotNull(surface.makeImageSnapshot(IRect.makeWH(size.width, size.height))?.encodeToData())
-            File("build/screens").apply { mkdirs() }.resolve("$shotName.png").writeBytes(data.bytes)
+            val image = assertNotNull(surface.makeImageSnapshot(IRect.makeWH(size.width, size.height)))
+            pictures += CoroutineScope(Dispatchers.Default).async {
+                File("build/screens").apply { mkdirs() }.resolve("$shotName.png").writeBytes(assertNotNull(image.encodeToData()).bytes)
+            }
         }
 
         /** How many pixels show a board's light squares. */
@@ -802,6 +1015,10 @@ class ScreensTest {
     private companion object {
         const val STATUS_BAR = 24
         val SLICE_BUTTONS = listOf("Show the whole multiverse", "History view: this timeline through time", "Parallel view: this moment across timelines")
+        /** Windows wider than high, but no wider than an upright phone. */
+        val SPLIT_SCREENS = listOf(411 to 300, 400 to 270, 480 to 320, 360 to 300, 460 to 440)
+        const val NOTICE = "Black has played. It's your turn: 1:30 left here before you must go back."
+        const val ERROR = "That isn't checkmate: Black can still play. Try again."
         val SIDEWAYS_PHONES = listOf(640 to 360, 667 to 375, 740 to 360, 780 to 360, 830 to 393, 915 to 412)
         /** The bars' name and the insets left, right and below; "left" is a phone turned that way, with its camera there. */
         val BARS = listOf(Bars("below", 0, 0, 24), Bars("side", 0, 48, 0), Bars("left", 48, 0, 24))

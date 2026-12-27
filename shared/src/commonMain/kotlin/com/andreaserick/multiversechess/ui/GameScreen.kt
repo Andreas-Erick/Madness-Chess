@@ -456,11 +456,11 @@ fun GameScreen(
                 TurnCard(
                     wraps = besideRail,
                     maxHeight = cardMaxHeight,
-                    news = {
+                    news = { messages ->
                         StatusLine(session, thinking || sending, online, aiName)
                         if (tips && !thinking && !sending) tip(session)?.let { TipLine(it, onHideTips) }
-                        online?.let { OnlineNote(it, session) }
-                        LingeringText(infernoNotice) {
+                        online?.let { OnlineNote(it, session, messages) }
+                        LingeringText(infernoNotice, messages.announce(infernoNotice)) {
                             Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Palette.infernoText)
                         }
                         if (session.mode.inferno && ongoing) {
@@ -469,23 +469,28 @@ fun GameScreen(
                                 if (infernoSouls.count { !it.free } > 1) choosingSoul = true else onEnterInferno(null, null)
                             }
                         }
-                        LingeringText(measuredNews(session)) {
+                        val measured = measuredNews(session)
+                        LingeringText(measured, messages.announce(measured)) {
                             Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Palette.travelArrow)
                         }
                         if (session.mode.quantum && session.isPlayersTurn && !thinking && !sending) QuantumBar(session, onToggleSplit)
-                        LingeringText(aiRemark) {
+                        LingeringText(aiRemark, messages.announce(aiRemark)) {
                             Text(it, style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic, color = Palette.ink)
                         }
-                        LingeringText(session.message?.let(::forDevice)) {
+                        val message = session.message?.let(::forDevice)
+                        LingeringText(message, messages.announce(message)) {
                             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                         }
                     },
-                ) {
+                ) { onEndTurn ->
                     TurnButtons(wraps = besideRail, spacing = 8.dp) {
                         SecondaryButton(onClick = onUndo, enabled = session.previous != null && !sending) { Text("Undo") }
                         SecondaryButton(onClick = ::showPresent) { Text("Present") }
                         PrimaryButton(
-                            onClick = onSubmit,
+                            onClick = {
+                                onEndTurn()
+                                onSubmit()
+                            },
                             // After the game, End turn explains why the moves tried can't be played.
                             enabled = canEndTurn,
                             // Never narrower than its words where the buttons can take another row.
@@ -809,15 +814,16 @@ private fun QuantumBar(session: GameSession, onToggleSplit: () -> Unit) {
 
 /** How the connection to an online game stands, when there's something to say. */
 @Composable
-private fun OnlineNote(online: OnlineStatus, session: GameSession) {
+private fun OnlineNote(online: OnlineStatus, session: GameSession, messages: CardMessages) {
     val (text, problem) = when {
         online.problem != null -> online.problem to true
         !online.connected -> "Connection lost. Reconnecting…" to true
         !online.opponentPresent && session.outcome == Outcome.Ongoing ->
             "${online.opponentName} has left the game for now. Their turns will arrive when they're back." to false
-        else -> return
+        else -> null to false
     }
-    Text(text, style = MaterialTheme.typography.bodySmall, color = if (problem) MaterialTheme.colorScheme.error else Palette.inkSoft)
+    val place = messages.announce(text)
+    if (text != null) Text(text, place, style = MaterialTheme.typography.bodySmall, color = if (problem) MaterialTheme.colorScheme.error else Palette.inkSoft)
 }
 
 private fun headline(session: GameSession, thinking: Boolean, online: OnlineStatus?, aiName: String?): String {
