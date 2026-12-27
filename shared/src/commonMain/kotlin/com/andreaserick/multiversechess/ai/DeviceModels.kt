@@ -6,9 +6,13 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.Locale
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 
@@ -20,8 +24,8 @@ data class DeviceModel(
     val file: String,
     val bytes: Long,
     val sha256: String,
+    val url: String = "https://huggingface.co/$repository/resolve/main/$file",
 ) {
-    val url: String get() = "https://huggingface.co/$repository/resolve/main/$file"
     val page: String get() = "https://huggingface.co/$repository"
     val sizeText: String get() = if (bytes >= 1_000_000_000) String.format(Locale.US, "%.1f GB", bytes / 1e9) else "${bytes / 1_000_000} MB"
 }
@@ -60,20 +64,47 @@ object DeviceModels {
         dir.mkdirs()
         val target = File(dir, model.file)
         val partial = File(dir, model.file + ".part")
-        val needed = model.bytes - partial.length()
-        if (dir.usableSpace < needed + FREE_MARGIN) {
+        // More than the model is no start of it.
+        if (partial.length() > model.bytes) partial.delete()
+        // All of it may be here already, if the app closed before checking it; asked for the rest then, the server refuses.
+        if (partial.length() < model.bytes) fetch(model, partial, progress)
+        progress(null)
+        if (partial.length() != model.bytes || sha256(partial) != model.sha256) {
+            partial.delete()
+            throw IOException("The downloaded file was damaged; please try again.")
+        }
+        if (!partial.renameTo(target)) throw IOException("The model couldn't be saved.")
+        target
+    }
+
+    /** Adds to [partial] what the server has of [model]. */
+    private suspend fun fetch(model: DeviceModel, partial: File, progress: (Long?) -> Unit) = coroutineScope {
+        if (partial.parentFile.usableSpace < model.bytes - partial.length() + FREE_MARGIN) {
             throw IOException("Not enough free space: ${model.name} needs ${model.sizeText}.")
         }
-        val request = Request.Builder().url(model.url).apply { if (partial.length() > 0) header("Range", "bytes=${partial.length()}-") }.build()
+        val from = partial.length()
+        val request = Request.Builder().url(model.url).apply { if (from > 0) header("Range", "bytes=$from-") }.build()
         val call = aiHttp.newCall(request)
-        val cancelRegistration = coroutineContext.job.invokeOnCompletion { cause -> if (cause != null) call.cancel() }
+        // Cancels the call as soon as this coroutine is cancelled, even while a read is waiting for the network.
+        val canceller = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                call.cancel()
+            }
+        }
         try {
             call.await().use { response ->
                 if (!response.isSuccessful) throw IOException("The download failed (${response.code}).")
                 // A server that ignores the range sends the whole file again.
                 val append = response.code == 206
+                // Added at the end, part of the file from elsewhere would only damage it.
+                if (append && !response.header("Content-Range").orEmpty().startsWith("bytes $from-")) {
+                    partial.delete()
+                    throw IOException("The download couldn't be resumed; please try again.")
+                }
                 FileOutputStream(partial, append).use { out ->
-                    var done = if (append) partial.length() else 0L
+                    var done = if (append) from else 0L
                     val buffer = ByteArray(1 shl 16)
                     val input = response.body.byteStream()
                     var lastReport = 0L
@@ -90,23 +121,21 @@ object DeviceModels {
                     }
                 }
             }
+        } catch (e: IOException) {
+            // Cancelling the call fails the read, which is no failure of the download.
+            ensureActive()
+            throw e
         } finally {
-            cancelRegistration.dispose()
+            canceller.cancel()
         }
-        progress(null)
-        if (partial.length() != model.bytes || sha256(partial) != model.sha256) {
-            partial.delete()
-            throw IOException("The downloaded file was damaged; please try again.")
-        }
-        if (!partial.renameTo(target)) throw IOException("The model couldn't be saved.")
-        target
     }
 
-    private fun sha256(file: File): String {
+    private suspend fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
             val buffer = ByteArray(1 shl 16)
             while (true) {
+                currentCoroutineContext().ensureActive()
                 val read = input.read(buffer)
                 if (read < 0) break
                 digest.update(buffer, 0, read)

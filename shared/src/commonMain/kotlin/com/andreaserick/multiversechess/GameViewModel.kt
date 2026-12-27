@@ -787,6 +787,9 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
                 // A model can still fail after its design was cancelled, which is no news.
                 ensureActive()
                 designFailed = e.message
+                // This design is over, so only something else can still need the model on this phone.
+                designJob = null
+                if (!modelInUse) releaseDeviceModel()
             } finally {
                 // Once cancelled, `designing` may be another design's. The model on this phone was
                 // busy until now, and stays loaded only if something else has a use for it.

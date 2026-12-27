@@ -9,6 +9,8 @@ import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -55,13 +57,17 @@ class AiSetup(private val platform: Platform, private val scope: CoroutineScope)
         testing = true
         testJob = scope.launch {
             try {
-                test = try {
+                val answer = try {
                     Result.success(model.chat("You are a friendly chess player. Answer in one short sentence.", listOf(ChatMessage(false, "Say hello to your opponent."))))
                 } catch (e: AiException) {
                     Result.failure(e)
                 }
+                // An answer can still arrive after the test was replaced or forgotten.
+                ensureActive()
+                test = answer
             } finally {
-                testing = false
+                // Once cancelled, `testing` may be another test's.
+                if (isActive) testing = false
             }
         }
     }

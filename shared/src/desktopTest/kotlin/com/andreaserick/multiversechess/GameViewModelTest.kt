@@ -298,6 +298,40 @@ class GameViewModelTest {
         assertEquals(1, model.releases)
     }
 
+    @Test
+    fun `a design that fails unloads the model on the device`() = onMain {
+        val model = FakeDeviceModel()
+        val game = games.open(FakePlatform(dir, deviceModels = model).also(model::chosenOn))
+        game.finishSaving()
+        game.openPuzzles()
+        val design = game.jobOf { designPuzzle(null) }
+        until { model.asked.size == 1 }
+        model.asked[0].completeExceptionally(AiException("No memory"))
+        until { design.isCompleted }
+        assertEquals("No memory", game.designFailed)
+        assertNull(game.designing)
+        game.back()
+        until { model.releases == 1 }
+    }
+
+    @Test
+    fun `a replaced test message leaves the one after it waiting`() = onMain {
+        val model = FakeDeviceModel()
+        val game = games.open(FakePlatform(dir, deviceModels = model).also(model::chosenOn))
+        game.finishSaving()
+        val replaced = game.jobOf { ai.test(ai.settings) }
+        until { model.asked.size == 1 }
+        game.ai.test(game.ai.settings)
+        until { model.asked.size == 2 }
+        model.asked[0].complete("Too late")
+        until { replaced.isCompleted }
+        assertTrue(game.ai.testing)
+        assertNull(game.ai.test)
+        model.asked[1].complete("Hello")
+        until { !game.ai.testing }
+        assertEquals("Hello", game.ai.test?.getOrNull())
+    }
+
     /** Leaves a game with one move in it on the device. */
     private suspend fun leaveSavedGame(platform: Platform) {
         val game = games.open(platform)

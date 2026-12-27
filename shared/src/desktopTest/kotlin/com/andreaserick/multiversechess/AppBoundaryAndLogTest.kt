@@ -14,6 +14,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
 
 class AppBoundaryAndLogTest {
     @Test
@@ -90,6 +92,35 @@ class AppBoundaryAndLogTest {
                 GeminiModel("bad\nkey\u2603", "gemini-2.5-flash")
                     .chat("sys", listOf(ChatMessage(false, "hi")))
             }
+        }
+    }
+
+    @Test
+    fun `model lists of an unexpected shape give the entries that can be read`() = MockWebServer().use { server ->
+        server.start()
+        val url = server.url("/v1").toString()
+        fun answer(body: String) = server.enqueue(MockResponse(body = body))
+        runBlocking {
+            for (odd in listOf("""["x"]""", """[{"name":"x"}]""", "[null]", """[{"id":7}]""", "7")) {
+                answer("""{"data":$odd}""")
+                assertEquals(emptyList(), ServerModel.models(url, null), odd)
+            }
+            answer("""{"data":["x",null,{"id":"llama"},{"id":7}]}""")
+            assertEquals(listOf("llama"), ServerModel.models(url, null))
+
+            for (odd in listOf("""["x"]""", "[null]", """[{"id":"x"}]""", """[{"name":7,"supportedGenerationMethods":["generateContent"]}]""", "7")) {
+                answer("""{"models":$odd}""")
+                assertEquals(emptyList(), GeminiModel.models("key", url), odd)
+            }
+            answer(
+                """{"models":[null,{"name":"models/gemini-9-pro","supportedGenerationMethods":[null,7]},""" +
+                    """{"name":"models/gemini-9-flash","supportedGenerationMethods":[null,"generateContent"]}]}""",
+            )
+            assertEquals(listOf("gemini-9-flash"), GeminiModel.models("key", url))
+
+            // A reply's parts are read the same way.
+            answer("""{"candidates":[{"content":{"parts":["x",null,{"text":"Hello"}]}}]}""")
+            assertEquals("Hello", GeminiModel("key", "gemini-9-flash", url).chat("sys", listOf(ChatMessage(false, "hi"))))
         }
     }
 
