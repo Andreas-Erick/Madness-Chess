@@ -8,7 +8,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class OnlineInfernoTest {
-    private val mode = GameMode(timelineLimit = 4, inferno = true)
+    private val mode = GameMode(timelineLimit = 4, modes = setOf(Mode.INFERNO))
 
     /** Plays [moves] on [session] and submits them, as the event a device would send. */
     private fun turn(session: GameSession, vararg moves: Pair<String, String>): OnlineEvent {

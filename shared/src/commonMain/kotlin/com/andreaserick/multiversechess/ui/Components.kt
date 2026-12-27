@@ -20,14 +20,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ButtonDefaults
@@ -43,10 +48,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -54,6 +65,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -62,6 +77,8 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.andreaserick.multiversechess.engine.Side
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Buttons are nearly square, like the squares of a board. */
 private val ButtonShape = RoundedCornerShape(4.dp)
@@ -365,13 +382,171 @@ fun DestructiveTextButton(text: String, onClick: () -> Unit) {
  * stays for the folding, rather than vanishing first and leaving an empty box to close.
  */
 @Composable
-fun LingeringText(text: String?, content: @Composable (String) -> Unit) {
+fun LingeringText(text: String?, modifier: Modifier = Modifier, content: @Composable (String) -> Unit) {
     val last = remember { arrayOf(text.orEmpty()) }
     if (text != null) last[0] = text
     val reduced = LocalReducedMotion.current
     AnimatedVisibility(
         visible = text != null,
+        modifier = modifier,
         enter = if (reduced) EnterTransition.None else expandVertically() + fadeIn(),
         exit = if (reduced) ExitTransition.None else shrinkVertically(tween(140)) + fadeOut(tween(110)),
     ) { content(last[0]) }
+}
+
+/** Whether a board's screen is held sideways, so its card sits in the bottom corner rather than over the board. */
+internal fun cardDocks(width: Dp, height: Dp) = width > height && (width >= 700.dp || height < 480.dp)
+
+/** Docked on a phone (a narrow or short screen), where the card must leave the board its room. */
+internal fun compactDock(width: Dp, height: Dp) = cardDocks(width, height) && (width < 840.dp || height < 480.dp)
+
+/** A docked card's width there: as on a phone held upright, and no narrower than its buttons' words need. */
+internal fun compactCardWidth(width: Dp) = (width * 0.46f).coerceIn(320.dp, 360.dp)
+
+/**
+ * The row of a card's turn buttons. With [wraps] (a phone's narrow docked card), one that doesn't
+ * fit, as with large text, takes another row instead of being cut.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun TurnButtons(wraps: Boolean, spacing: Dp, content: @Composable RowScope.() -> Unit) {
+    if (wraps) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing), verticalArrangement = Arrangement.spacedBy(spacing), itemVerticalAlignment = Alignment.CenterVertically) { content() }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(spacing), verticalAlignment = Alignment.CenterVertically, content = content)
+    }
+}
+
+/**
+ * A card's news over its turn buttons, in a card no taller than [maxHeight]. The news scrolls and
+ * the buttons stay put. Where that would leave less than two lines to read (with [wraps], a phone's
+ * docked card, and large text), all of it scrolls, starting at the buttons.
+ *
+ * It rests at the top of the news, or at the buttons if they scroll too, and stays there as the
+ * news changes; a new message is brought into view. Once the player has scrolled elsewhere it's
+ * theirs, and nothing moves it until they come back, end their turn or ask something else
+ * ([CardMessages.ask]).
+ */
+@Composable
+internal fun TurnCard(
+    wraps: Boolean,
+    maxHeight: Dp,
+    messages: CardMessages,
+    news: @Composable ColumnScope.() -> Unit,
+    buttons: @Composable () -> Unit,
+) {
+    var buttonsHeight by remember { mutableIntStateOf(0) }
+    val pinned = !wraps || with(LocalDensity.current) {
+        // The card's padding and the gap over the buttons come off its height too.
+        (maxHeight - 38.dp).toPx() - buttonsHeight >= (MaterialTheme.typography.bodyMedium.lineHeight * 2).toPx()
+    }
+    val whole = rememberScrollState(Int.MAX_VALUE)
+    val above = rememberScrollState()
+    val scroll = if (pinned) above else whole
+    // Where the card was last put, rather than scrolled to by the player.
+    var placed by remember(scroll) { mutableIntStateOf(scroll.value) }
+    val grace = with(LocalDensity.current) { 24.dp.roundToPx() }
+    LaunchedEffect(scroll, grace) {
+        var before: CardContent? = null
+        var asked = messages.asked
+        snapshotFlow {
+            CardContent(scroll.maxValue, scroll.viewportSize, messages.latest, messages.latest?.top, messages.latest?.bottom, messages.arrivals) to
+                (messages.asked to scroll.isScrollInProgress)
+        }.collect { (now, player) ->
+            val (asks, scrolling) = player
+            // Under the player's finger, or not measured yet.
+            if (scrolling || now.end == Int.MAX_VALUE) return@collect
+            // They're done reading: this is as good a place as the card's own.
+            if (asks != asked) placed = scroll.value
+            asked = asks
+            fun isAt(place: Int) = abs(scroll.value - place.coerceAtMost(now.end)) <= grace
+            val old = before
+            before = now
+            // Judged by where the buttons were before the change, which has just moved them.
+            val atRest = isAt(if (pinned) 0 else old?.end ?: now.end)
+            val reading = old != null && !atRest && !isAt(placed)
+            // A message that arrives while the player reads waits to be scrolled to, and one
+            // they've scrolled back from has been seen.
+            val seen = atRest && !isAt(placed) && now.arrivals == old?.arrivals
+            if (reading || seen) messages.latest = null
+            if (atRest) placed = scroll.value
+            // Nothing new, or the first look at a card scrolled before the screen was last put away.
+            if (now == old || reading || (old == null && pinned && now.message == null)) return@collect
+            val target = messages.latest.let { message ->
+                when {
+                    message == null -> if (pinned) 0 else now.end
+                    message.bottom == 0 -> return@collect
+                    // As little of the way as shows all of it, or its start if it's too long.
+                    pinned -> minOf(message.top, maxOf(0, message.bottom - now.height))
+                    else -> minOf(message.top, now.end)
+                }
+            }
+            placed = target
+            if (scroll.value != target) scroll.scrollTo(target)
+        }
+    }
+    Column(
+        (if (pinned) Modifier else Modifier.verticalScroll(whole)).padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(
+            if (pinned) Modifier.weight(1f, fill = false).verticalScroll(above) else Modifier,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) { news() }
+        Box(Modifier.onSizeChanged { buttonsHeight = it.height }) { buttons() }
+    }
+}
+
+/** What of a [TurnCard] its place depends on: how far and through what height it scrolls, and the message to show. */
+private data class CardContent(val end: Int, val height: Int, val message: CardMessages.Message?, val top: Int?, val bottom: Int?, val arrivals: Int)
+
+/** The errors and notices among a [TurnCard]'s news, for the card to bring a new one into view. */
+@Stable
+internal class CardMessages {
+    /** Where a message is in the news, in pixels. */
+    @Stable
+    class Message {
+        var top by mutableIntStateOf(0)
+        var bottom by mutableIntStateOf(0)
+    }
+
+    /** The last to arrive, until it's gone or the player has seen it. */
+    var latest by mutableStateOf<Message?>(null)
+    var arrivals by mutableIntStateOf(0)
+
+    /** How often the player has asked for something that a message may answer. */
+    var asked by mutableIntStateOf(0)
+        private set
+
+    /** The player ends their turn, or asks for a check: they're done reading, and see the answer. */
+    fun ask() {
+        asked++
+    }
+
+    /**
+     * Announces [text] whenever it changes. The same text again is announced too, if it's an answer:
+     * [question] says which one it is the answer to, once it's no longer [awaited]. The modifier
+     * given goes on what shows it.
+     */
+    @Composable
+    fun announce(text: String?, question: Int = 0, awaited: Boolean = false): Modifier {
+        val message = remember { Message() }
+        // What was announced last, and the question it answered.
+        var announced by remember { mutableStateOf<Pair<String, Int>?>(null) }
+        LaunchedEffect(text, question, awaited) {
+            if (text != null) {
+                if (announced?.first == text && (awaited || announced?.second == question)) return@LaunchedEffect
+                announced = text to question
+                latest = message
+                arrivals++
+            } else {
+                announced = null
+                if (latest === message) latest = null
+            }
+        }
+        return Modifier.onPlaced {
+            message.top = it.positionInParent().y.roundToInt()
+            message.bottom = message.top + it.size.height
+        }
+    }
 }

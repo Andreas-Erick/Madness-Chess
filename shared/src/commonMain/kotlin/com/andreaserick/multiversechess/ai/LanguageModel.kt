@@ -44,6 +44,15 @@ internal val aiHttp: OkHttpClient = OkHttpClient.Builder()
 internal fun withoutThinking(text: String): String =
     text.replace(Regex("""<think>[\s\S]*?</think>""", RegexOption.IGNORE_CASE), "").trim()
 
+/** The entries of a list in a server's answer, which may be of any kind; none if there's no list. */
+private fun JSONArray?.entries(): List<Any> = if (this == null) emptyList() else (0 until length()).mapNotNull { opt(it) }
+
+/** The text under [name], or null if there's none. */
+private fun JSONObject.text(name: String): String? = when (val value = opt(name)) {
+    is String -> value
+    else -> null
+}
+
 private val TRANSIENT_HTTP_CODES = setOf(408, 429, 502, 503, 504)
 private val VALID_MODEL_ID = Regex("""^[A-Za-z0-9._:-]{1,128}$""")
 
@@ -100,13 +109,13 @@ private suspend fun send(makeRequest: () -> Request, describe: (Int, JSONObject?
 }
 
 /** Google's Gemini models, through the Gemini API with the player's API key. */
-class GeminiModel(private val apiKey: String, private val model: String) : LanguageModel {
+class GeminiModel(private val apiKey: String, private val model: String, private val base: String = BASE) : LanguageModel {
     override val name: String get() = "Gemini"
 
     override suspend fun chat(system: String, messages: List<ChatMessage>): String {
         if (!VALID_MODEL_ID.matches(model)) throw AiException("Invalid Gemini model name.")
         // Validate endpoint and API key header before serializing prompt JSON.
-        val endpoint = "$BASE/models/$model:generateContent"
+        val endpoint = "$base/models/$model:generateContent"
         buildRequest(endpoint) { header("x-goog-api-key", apiKey) }
         val contents = JSONArray()
         for (message in messages) {
@@ -129,7 +138,7 @@ class GeminiModel(private val apiKey: String, private val model: String) : Langu
         val parts = reply.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
             ?: throw AiException("Gemini didn't answer" + (reply.optJSONObject("promptFeedback")?.optString("blockReason")?.let { " ($it)" } ?: "") + ".")
         // Thinking models send their thoughts as parts of their own.
-        val text = (0 until parts.length()).map { parts.getJSONObject(it) }.filter { !it.optBoolean("thought") }
+        val text = parts.entries().filterIsInstance<JSONObject>().filter { !it.optBoolean("thought") }
             .joinToString("") { it.optString("text") }
         return withoutThinking(text).ifBlank { throw AiException("Gemini's answer was empty.") }
     }
@@ -138,17 +147,14 @@ class GeminiModel(private val apiKey: String, private val model: String) : Langu
         private const val BASE = "https://generativelanguage.googleapis.com/v1beta"
 
         /** The Gemini models [apiKey] can use to write text, newest first. */
-        suspend fun models(apiKey: String): List<String> {
+        suspend fun models(apiKey: String, base: String = BASE): List<String> {
             val list = send(
-                makeRequest = { buildRequest("$BASE/models?pageSize=200") { header("x-goog-api-key", apiKey); get() } },
+                makeRequest = { buildRequest("$base/models?pageSize=200") { header("x-goog-api-key", apiKey); get() } },
                 describe = ::describeError,
-            ).optJSONArray("models") ?: JSONArray()
-            return (0 until list.length()).map { list.getJSONObject(it) }
-                .filter { model ->
-                    val methods = model.optJSONArray("supportedGenerationMethods")
-                    (0 until (methods?.length() ?: 0)).any { methods!!.getString(it) == "generateContent" }
-                }
-                .map { it.getString("name").removePrefix("models/") }
+            ).optJSONArray("models")
+            return list.entries().filterIsInstance<JSONObject>()
+                .filter { "generateContent" in it.optJSONArray("supportedGenerationMethods").entries() }
+                .mapNotNull { it.text("name")?.removePrefix("models/") }
                 .filter { it.startsWith("gemini") && listOf("embedding", "tts", "image", "audio", "live", "robotics").none(it::contains) }
                 .sortedWith(compareByDescending<String> { version(it) }.thenBy { it.contains("lite") }.thenBy { it.length })
         }
@@ -201,8 +207,8 @@ class ServerModel(baseUrl: String, private val model: String, private val apiKey
             val data = send(
                 makeRequest = { buildRequest("${apiBase(baseUrl)}/models") { authorized(apiKey); get() } },
                 describe = ::describeError,
-            ).optJSONArray("data") ?: JSONArray()
-            return (0 until data.length()).map { data.getJSONObject(it).getString("id") }.filter { !it.contains("embed") }
+            ).optJSONArray("data")
+            return data.entries().filterIsInstance<JSONObject>().mapNotNull { it.text("id") }.filter { !it.contains("embed") }
         }
 
         /**

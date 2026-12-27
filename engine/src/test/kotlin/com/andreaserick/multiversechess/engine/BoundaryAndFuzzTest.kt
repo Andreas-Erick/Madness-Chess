@@ -146,7 +146,7 @@ class BoundaryAndFuzzTest {
             val variant = Variant.entries[seed % Variant.entries.size]
             val inferno = seed % 3 == 0
             val limit = if (seed % 4 == 0) null else 1 + (seed % 4)
-            val mode = GameMode(variant = variant, timelineLimit = limit, inferno = inferno)
+            val mode = GameMode(variant = variant, timelineLimit = limit, modes = if (inferno) setOf(Mode.INFERNO) else emptySet())
             var session = GameSession(mode)
             val turnsToPlay = 1 + random.nextInt(6)
             for (t in 0 until turnsToPlay) {

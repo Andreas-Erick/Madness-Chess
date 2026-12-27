@@ -122,6 +122,9 @@ class CameraState {
     var coveredTop by mutableFloatStateOf(0f)
     var coveredBottom by mutableFloatStateOf(0f)
 
+    /** The same at the left edge: the camera cutout of a phone turned that way. */
+    var coveredLeft by mutableFloatStateOf(0f)
+
     /**
      * A control covering only the bottom-right corner (a card docked there on a tablet held
      * sideways), in pixels: focusing uses the space above it or beside it, whichever shows more.
@@ -144,18 +147,27 @@ class CameraState {
     private val mutex = MutatorMutex()
 
     /**
-     * Where an area can be shown, in pixels: between the covered top and bottom, and with a covered
-     * corner, either above it across the full width or beside it down to the bottom.
+     * Where an area can be shown, in pixels: right of the covered left edge, between the covered top
+     * and bottom, and with a covered corner, either above it across the full width or beside it down to the bottom. A sliver too
+     * thin to play in is left out: in a view wider than high, one under a fifth of its height. With
+     * no area left (bars taller than the screen), the whole view is used, and the board shows partly
+     * behind them.
      */
     private val regions: List<Rect>
         get() {
             val width = viewSize.width.toFloat()
             val bottom = viewSize.height - coveredBottom
-            if (coveredCornerWidth <= 0f || coveredCornerHeight <= 0f) return listOf(Rect(0f, coveredTop, width, bottom))
-            return listOf(
-                Rect(0f, coveredTop, width, bottom - coveredCornerHeight),
-                Rect(0f, coveredTop, width - coveredCornerWidth, bottom),
-            ).filter { it.width > 0f && it.height > 0f }
+            val candidates = if (coveredCornerWidth <= 0f || coveredCornerHeight <= 0f) {
+                listOf(Rect(coveredLeft, coveredTop, width, bottom))
+            } else {
+                listOf(
+                    Rect(coveredLeft, coveredTop, width, bottom - coveredCornerHeight),
+                    Rect(coveredLeft, coveredTop, width - coveredCornerWidth, bottom),
+                )
+            }
+            // A small phone held upright has little above its card, and keeps the board there.
+            val lowest = viewSize.height * if (viewSize.width > viewSize.height) 0.2f else 0.06f
+            return candidates.filter { it.width > 0f && it.height > 0f && it.height >= lowest }
         }
 
     /** Of [regions], the one that shows [area] biggest. */
@@ -171,9 +183,20 @@ class CameraState {
 
     fun transform(centroid: Offset, pan: Offset, zoom: Float) {
         val newScale = (scale * zoom).coerceIn(minScale, MAX_SCALE)
-        offset = centroid - (centroid - offset) * (newScale / scale) + pan
+        place(centroid - (centroid - offset) * (newScale / scale) + pan, newScale)
+    }
+
+    /**
+     * Moves the camera, unless the place asked for isn't one: a zoom of zero or an offset that isn't
+     * a number would stay in every later move, and the board would be gone for good.
+     */
+    private fun place(newOffset: Offset, newScale: Float) {
+        if (!isPlace(newOffset, newScale)) return
+        offset = newOffset
         scale = newScale
     }
+
+    private fun isPlace(offset: Offset, scale: Float) = scale > 0f && scale.isFinite() && offset.x.isFinite() && offset.y.isFinite()
 
     /** Gliding or sliding on its own, as opposed to still or held by a finger. */
     private var moving = false
@@ -196,7 +219,7 @@ class CameraState {
     suspend fun fling(velocity: Offset, decay: DecayAnimationSpec<Offset>) = mutex.mutate {
         moving = true
         try {
-            AnimationState(Offset.VectorConverter, offset, velocity).animateDecay(decay) { offset = value }
+            AnimationState(Offset.VectorConverter, offset, velocity).animateDecay(decay) { place(value, scale) }
         } finally {
             moving = false
         }
@@ -232,7 +255,8 @@ class CameraState {
             .coerceAtLeast(if (fitsAll) smallest else 0f)
             .coerceAtMost(maxSquare / Layout.SQ)
             .coerceIn(minScale, MAX_SCALE)
-        moveTo(shown.center, if (resetZoom || !initialized || fit < scale) fit else scale, region)
+        val rezoom = resetZoom || !initialized || !isPlace(offset, scale) || fit < scale
+        moveTo(shown.center, if (rezoom) fit else scale, region)
     }
 
     /**
@@ -252,10 +276,11 @@ class CameraState {
     /** Glides so world point [center] sits in the middle of [region], at [targetScale]. */
     private suspend fun moveTo(center: Offset, targetScale: Float, region: Rect) {
         val targetOffset = region.center - center * targetScale
-        if (!initialized || reducedMotion) {
+        if (!isPlace(targetOffset, targetScale)) return
+        // There's nothing to glide from if the view isn't anywhere.
+        if (!initialized || reducedMotion || !isPlace(offset, scale)) {
             initialized = true
-            scale = targetScale
-            offset = targetOffset
+            place(targetOffset, targetScale)
             return
         }
         mutex.mutate {

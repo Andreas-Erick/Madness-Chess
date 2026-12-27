@@ -42,9 +42,12 @@ internal object Quantum {
     /**
      * What [move], played from [source] to [destination] (the same board if it stays there), can
      * turn out to do, or null if it measures nothing. [left] and [reached] are the boards it makes
-     * (the same one if it stays), and [arrived] the mover as it lands.
+     * (the same one if it stays). The mover lands as [arrived] if nothing is taken, and as [changed]
+     * if the capture happens; its twin, if that's the real half, never changes.
      */
-    fun measure(move: Move, source: Board, destination: Board, left: BoardId, reached: BoardId, arrived: Piece): Measurement? {
+    fun measure(
+        move: Move, source: Board, destination: Board, left: BoardId, reached: BoardId, arrived: Piece, changed: Piece,
+    ): Measurement? {
         // Splitting makes halves, and measures none.
         if (move.split != null) return null
         val target = destination[move.to.square]
@@ -63,7 +66,7 @@ internal object Quantum {
                 onSource += moverTwin to if (moverReal) null else whole
                 collapses += Collapse(whole, move.from, moverReal, moverTwin, listOf(at(reached, move.to.square), at(left, moverTwin)))
             }
-            if (moverReal) onDestination += move.to.square to whole
+            if (moverReal) onDestination += move.to.square to if (targetReal) changed.copy(pair = 0) else whole
             if (moverReal && targetTwin != null) {
                 val found = target!!.copy(pair = 0)
                 onDestination += targetTwin to if (targetReal) null else found
@@ -124,6 +127,9 @@ class Measurement(val mover: Tested?, val target: Tested?, val results: List<Res
         val taken: Piece?,
     )
 
+    /** What tells this measurement apart from others: the boards of each result, with their timelines. */
+    internal fun fingerprints(): List<Long> = results.flatMap { result -> result.boards.flatMap { (id, board) -> listOf(id.l.toLong(), board.fingerprint()) } }
+
     /** How likely [result] is. */
     fun chance(result: Result): Double =
         (if (mover != null) 0.5 else 1.0) * if (target != null && result.moverReal) 0.5 else 1.0
@@ -158,7 +164,7 @@ private fun GameState.with(results: List<Measurement.Result>): GameState {
         val timeline = updated.getValue(id.l)
         updated[id.l] = Timeline(timeline.index, timeline.start, timeline.boards.dropLast(1) + board, timeline.parent)
     }
-    return GameState(updated, sideToMove, turnMoves, timelineLimit, quantum)
+    return copy(timelines = updated, measurements = emptyList())
 }
 
 /** Submits the turn, its measurements falling as [seed] says. */
@@ -217,7 +223,7 @@ internal fun GameState.kingCapturesWhateverFalls(attacker: Side, firstOnly: Bool
                 // A pawn's captures depend on no square in between, and royal pieces are never in doubt.
                 val board = versions.first { it.hasAttacker() }
                 val shown = Timeline(timeline.index, timeline.start, timeline.boards.dropLast(1) + board, timeline.parent)
-                val state = GameState(timelines + (here.l to shown), sideToMove, turnMoves, timelineLimit, quantum)
+                val state = copy(timelines = timelines + (here.l to shown), measurements = emptyList())
                 found += state.generateMoves(from, capturesOnly = true).filter { state.pieceAt(it.to)?.type?.isRoyal == true }
             } else {
                 val standing = narrow(anything, here) { it.hasAttacker() } ?: continue
@@ -263,7 +269,7 @@ internal fun GameState.blockingSplits(): List<Move> {
                 val squares = splitsFrom(from)
                 if (squares.isEmpty()) return@forEachPiece
                 val without = passed + (l to timeline.appended(timeline.last.with(listOf(from.square to null))))
-                val blocks = GameState(without, sideToMove, turnMoves, timelineLimit, quantum, measurements)
+                val blocks = copy(timelines = without)
                     .kingCaptures(sideToMove.opponent)
                     .flatMapTo(HashSet()) { it.squaresBetween(l, timeline.end + 1) }
                 val useful = squares.filter { it in blocks }

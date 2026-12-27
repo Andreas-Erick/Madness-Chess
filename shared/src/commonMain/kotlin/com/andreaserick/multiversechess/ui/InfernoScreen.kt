@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,6 +61,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -71,7 +73,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.andreaserick.multiversechess.engine.GameSession
 import com.andreaserick.multiversechess.engine.Outcome
@@ -112,9 +116,11 @@ fun InfernoScreen(
     /** Whether it's on screen: it only animates then. */
     active: Boolean,
     modifier: Modifier = Modifier,
+    /** Where the view of the trial is; given by a test that looks into it. */
+    camera: CameraState = remember { CameraState() },
 ) {
-    val camera = remember { CameraState() }
     var showHint by remember { mutableStateOf(false) }
+    val messages = remember { CardMessages() }
     val haptics = LocalHapticFeedback.current
     val reducedMotion = LocalReducedMotion.current
     val windowFocused = LocalWindowInfo.current.isWindowFocused
@@ -152,14 +158,55 @@ fun InfernoScreen(
             // reaching the board behind.
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
     ) {
-        val cardMaxHeight = maxHeight * 0.45f
         // A little room between the card and what the camera frames above it.
         val coveredGap = with(LocalDensity.current) { 16.dp.toPx() }
-        // Wide enough (a tablet held sideways) for the clock and the souls to share the title's row,
-        // leaving more of the height for the trial.
-        val wide = maxWidth >= 840.dp
-        // Held sideways, the trial's card sits in the bottom corner, as the board's does above.
-        val docked = wide && maxWidth > maxHeight
+        // Held sideways, the trial's card sits in the bottom corner, as the board's does.
+        val docked = cardDocks(maxWidth, maxHeight)
+        val compact = compactDock(maxWidth, maxHeight)
+        // A navigation bar or cutout at the side pushes a docked phone's card further in.
+        val sideInset = if (compact) WindowInsets.safeDrawing.getRight(LocalDensity.current, LocalLayoutDirection.current) else 0
+        val leftInset = if (compact) WindowInsets.safeDrawing.getLeft(LocalDensity.current, LocalLayoutDirection.current) else 0
+        val enlarged = compact && LocalDensity.current.fontScale > 1f
+        // Wide enough (a tablet, or a phone held sideways) for the clock and the souls to share the
+        // title's row, leaving more of the height for the trial. They have what that row's buttons
+        // and title leave, and take a row of their own if that's too little, as with large text.
+        val density = LocalDensity.current
+        val rowInsets = with(density) {
+            (WindowInsets.safeDrawing.getLeft(this, LocalLayoutDirection.current) + WindowInsets.safeDrawing.getRight(this, LocalLayoutDirection.current)).toDp()
+        }
+        val soulsRoom = maxWidth - rowInsets - TITLE_ROW_REST - TITLE_ROOM * density.fontScale
+        val wide = (maxWidth >= 840.dp || docked) && soulsRoom >= SOULS_ROOM * density.fontScale
+        // On a docked phone with a row of their own, they keep to the left of a card that reaches up
+        // past it, if there's the room. In a window no wider than an upright phone (half of a split
+        // screen) there isn't: the card stays under them, and where the height is too little for
+        // that as well, the title gives them its place.
+        val besideCard = maxWidth - rowInsets - CARD_COLUMN
+        val leastSoulsRoom = CLOCK_AND_SOUL + CLOCK_AND_SOUL_TEXT * density.fontScale
+        val pastSouls = enlarged && !wide && besideCard >= leastSoulsRoom
+        val titled = !compact || wide || pastSouls || with(density) {
+            val rows = TITLE_AND_CLOCK + TITLE_AND_CLOCK_TEXT * fontScale
+            val card = LEAST_CARD + LEAST_CARD_TEXT * fontScale
+            maxHeight - (WindowInsets.safeDrawing.getTop(this) + WindowInsets.safeDrawing.getBottom(this)).toDp() >= rows + card
+        }
+        // A friend's long name widens the clock while they play. Where it and a whole soul beside
+        // it can then be too wide, both scroll, whoever's turn it is.
+        val besideButtons = maxWidth - rowInsets - TITLE_ROW_BUTTONS
+        val clockAndSoul = clockWidth(opponent) + SOUL + SOUL_TEXT * density.fontScale
+        // With large text a phone held sideways needs all the height under the title's row: a
+        // docked card covers no board.
+        var titleHeight by remember { mutableIntStateOf(0) }
+        var rowsHeight by remember { mutableIntStateOf(0) }
+        val cardMaxHeight = with(density) {
+            val screen = maxHeight - WindowInsets.safeDrawing.getBottom(this).toDp()
+            val underTitle = screen - WindowInsets.safeDrawing.getTop(this).toDp() - TOP_PADDING - titleHeight.toDp() - 24.dp
+            when {
+                !compact -> maxHeight * 0.45f
+                !titled || (enlarged && (wide || pastSouls)) -> underTitle
+                wide -> maxHeight * 0.55f
+                // The rows' own height ends in as much space as there is around the card.
+                else -> minOf(maxHeight * 0.55f, screen - rowsHeight.toDp())
+            }.coerceAtLeast(0.dp)
+        }
         // What the card covers, for the camera: the whole bottom, or when docked only its corner
         // (the card and the 12 dp around it), so boards can use the full height beside it.
         val cardMargin = with(LocalDensity.current) { 24.dp.toPx() }
@@ -168,11 +215,21 @@ fun InfernoScreen(
         // Told as the card is measured, so the camera knows before it first frames the boards,
         // and again when the screen turns (docking can change without the card's height changing).
         fun reportCovered() {
+            camera.coveredLeft = leftInset.toFloat()
             camera.coveredBottom = if (docked) 0f else bottomBand + coveredGap
             camera.coveredCornerHeight = if (docked) bottomBand + coveredGap else 0f
-            camera.coveredCornerWidth = if (docked) cardWidth + cardMargin + coveredGap else 0f
+            camera.coveredCornerWidth = if (docked) cardWidth + cardMargin + coveredGap + sideInset else 0f
         }
-        LaunchedEffect(docked) { reportCovered() }
+        LaunchedEffect(docked, sideInset, leftInset) { reportCovered() }
+        // Turned end for end, only the insets change: frame again, or the board stays under the cutout.
+        var framed by remember { mutableStateOf(Triple(camera.viewSize, leftInset, sideInset)) }
+        LaunchedEffect(camera.viewSize, leftInset, sideInset) {
+            val (size, left, right) = framed
+            framed = Triple(camera.viewSize, leftInset, sideInset)
+            if (size != camera.viewSize || (left == leftInset && right == sideInset)) return@LaunchedEffect
+            val state = trial?.state ?: return@LaunchedEffect
+            camera.focus(state.focusArea(), minSquare = comfortableSquare, maxSquare = roomySquare)
+        }
         InfernoDepths({ time.floatValue }, { camera.offset }, Modifier.fillMaxSize())
         if (trial != null) {
             // On a layer of its own, so the fire moving behind and in front doesn't redraw the boards.
@@ -190,7 +247,10 @@ fun InfernoScreen(
         Column(
             Modifier
                 .fillMaxWidth()
-                .onSizeChanged { camera.coveredTop = it.height.toFloat() }
+                .onSizeChanged {
+                    camera.coveredTop = it.height.toFloat()
+                    rowsHeight = it.height
+                }
                 .background(
                     Brush.verticalGradient(
                         0f to Palette.background.copy(alpha = 0.97f),
@@ -199,16 +259,18 @@ fun InfernoScreen(
                     ),
                 )
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
+                .padding(start = 12.dp, end = 12.dp, top = TOP_PADDING, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             @Composable
-            fun clockAndSouls(modifier: Modifier) {
-                Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            fun clockAndSouls(modifier: Modifier, room: Dp) {
+                val together = room < clockAndSoul
+                val scroll = Modifier.horizontalScroll(rememberScrollState())
+                Row(if (together) modifier.then(scroll) else modifier, verticalAlignment = Alignment.CenterVertically) {
                     HellClock(seconds, clockRunning, opponent, active)
                     Spacer(Modifier.width(8.dp))
                     Row(
-                        Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
+                        if (together) Modifier else Modifier.weight(1f, fill = false).then(scroll),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -216,22 +278,29 @@ fun InfernoScreen(
                     }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.onSizeChanged { titleHeight = it.height },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 ToolButton(Icons.AutoMirrored.Filled.ArrowBack, "Back to the board", onLeave)
                 Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    GlowingTitle("The Inferno") { time.floatValue }
-                    Text(
-                        "Abandon all hope, ye who enter here",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontStyle = FontStyle.Italic,
-                        color = Palette.inkSoft,
-                        maxLines = 2,
-                    )
+                if (titled) {
+                    Column(Modifier.weight(1f)) {
+                        GlowingTitle("The Inferno") { time.floatValue }
+                        Text(
+                            "Abandon all hope, ye who enter here",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontStyle = FontStyle.Italic,
+                            color = Palette.inkSoft,
+                            maxLines = 2,
+                        )
+                    }
+                } else {
+                    clockAndSouls(Modifier.weight(1f), room = besideButtons)
                 }
                 if (wide) {
                     Spacer(Modifier.width(16.dp))
-                    clockAndSouls(Modifier.widthIn(max = 560.dp))
+                    clockAndSouls(Modifier.widthIn(max = minOf(560.dp, soulsRoom)), room = soulsRoom)
                 }
                 if (trial != null) {
                     Spacer(Modifier.width(8.dp))
@@ -245,7 +314,8 @@ fun InfernoScreen(
                     ToolButton(Icons.Filled.Info, "Hint", { showHint = true })
                 }
             }
-            if (!wide) clockAndSouls(Modifier.fillMaxWidth())
+            // Where the card reaches up past this row, the souls keep to the left of it.
+            if (titled && !wide) clockAndSouls(if (pastSouls) Modifier.widthIn(max = besideCard) else Modifier.fillMaxWidth(), room = if (pastSouls) besideCard else Dp.Infinity)
         }
 
         // Bottom: the trial's status and controls.
@@ -263,18 +333,18 @@ fun InfernoScreen(
         ) {
             // At most a little under half the screen, so the souls and the trial stay in view; the
             // news scrolls, and the buttons stay in reach.
-            PlainCard(Modifier.widthIn(max = if (docked) 460.dp else 560.dp).fillMaxWidth().onSizeChanged {
+            PlainCard(Modifier.widthIn(max = if (compact) 360.dp else if (docked) 460.dp else 560.dp).fillMaxWidth().onSizeChanged {
                 cardWidth = it.width
                 reportCovered()
             }.heightIn(max = cardMaxHeight)) {
-                Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    val soul = souls.firstOrNull { it.index == chosen }
-                    val passed = trial?.outcome is Outcome.Checkmate
-                    Column(
-                        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        LingeringText(notice) {
+                val soul = souls.firstOrNull { it.index == chosen }
+                val passed = trial?.outcome is Outcome.Checkmate
+                TurnCard(
+                    wraps = compact,
+                    maxHeight = cardMaxHeight,
+                    messages = messages,
+                    news = {
+                        LingeringText(notice, messages.announce(notice)) {
                             Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Palette.flame)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -302,32 +372,38 @@ fun InfernoScreen(
                                 )
                             }
                         }
-                        LingeringText(trial?.message?.takeIf { !passed }?.let(::forDevice)) {
+                        val message = trial?.message?.takeIf { !passed }?.let(::forDevice)
+                        LingeringText(message, messages.announce(message, messages.asked, awaited = checking)) {
                             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                         }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    },
+                ) {
+                    TurnButtons(wraps = compact, spacing = if (compact) 8.dp else 12.dp) {
                         if (passed) {
                             if (souls.any { !it.free }) {
-                                SecondaryButton(onClick = onLeave, modifier = Modifier.weight(1f)) { Text("To the board", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                PrimaryButton(onClick = onNext, modifier = Modifier.weight(1.2f)) { Text("Next trial", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                SecondaryButton(onClick = onLeave, modifier = if (enlarged) Modifier else Modifier.weight(1f)) { Text("To the board", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                PrimaryButton(onClick = onNext, modifier = Modifier.weight(1.2f).wordsWide(compact)) { Text("Next trial", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                             } else {
-                                PrimaryButton(onClick = onLeave, modifier = Modifier.weight(1f)) { Text("Back to the board") }
+                                PrimaryButton(onClick = onLeave, modifier = Modifier.weight(1f).wordsWide(compact)) { Text("Back to the board") }
                             }
                         } else {
                             // Setting the trial aside is kept away from End turn, at the far end; the main
                             // action gets the most room, so it never shrinks to a letter in large text.
-                            SecondaryButton(onClick = onSkip, enabled = !checking, modifier = Modifier.weight(1f)) {
+                            // In a phone's narrow docked card these two take what their words need.
+                            SecondaryButton(onClick = onSkip, enabled = !checking, modifier = if (compact) Modifier else Modifier.weight(1f)) {
                                 Text("New trial", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            SecondaryButton(onClick = onUndo, enabled = trial?.previous != null && !checking, modifier = Modifier.weight(0.8f)) {
+                            SecondaryButton(onClick = onUndo, enabled = trial?.previous != null && !checking, modifier = if (compact) Modifier else Modifier.weight(0.8f)) {
                                 Text("Undo", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             PrimaryButton(
-                                onClick = onSubmit,
+                                onClick = {
+                                    messages.ask()
+                                    onSubmit()
+                                },
                                 enabled = trial != null && trial.state.canSubmit && !checking,
-                                modifier = Modifier.weight(1.4f),
-                            ) { Text("End turn", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                modifier = Modifier.weight(1.4f).wordsWide(compact),
+                            ) { Text("End turn", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                         }
                     }
                 }
@@ -378,6 +454,58 @@ fun InfernoScreen(
     }
 }
 
+/** What the top row of the Inferno takes beside the souls and the title: padding, gaps and three buttons. */
+private val TITLE_ROW_REST = 212.dp
+
+/** The least the title is left, and the least the clock and souls make do with, at ordinary text size. */
+private val TITLE_ROOM = 160.dp
+private val SOULS_ROOM = 180.dp
+
+/** The space over the Inferno's top row, under the status bar. */
+private val TOP_PADDING = 8.dp
+
+/** What a docked phone's card takes of the width: itself, the space around it and the row's start. */
+private val CARD_COLUMN = 384.dp
+
+/** The width of the clock and one soul side by side: what stays the same, and what grows with the text. */
+private val CLOCK_AND_SOUL = 60.dp
+private val CLOCK_AND_SOUL_TEXT = 74.dp
+
+/** The same for one soul and the gap before it. */
+private val SOUL = 44.dp
+private val SOUL_TEXT = 19.dp
+
+/** What the top row takes beside the clock and the souls, where they have the title's place. */
+private val TITLE_ROW_BUTTONS = 196.dp
+
+/** The same for the height of the title's row and the clock's under it. */
+private val TITLE_AND_CLOCK = 34.dp
+private val TITLE_AND_CLOCK_TEXT = 84.dp
+
+/** And for the least height a docked card is of use in, with the space around it: two lines over a row of buttons. */
+private val LEAST_CARD = 86.dp
+private val LEAST_CARD_TEXT = 60.dp
+
+/** Never narrower than its words where the buttons can take another row ([wraps]). */
+private fun Modifier.wordsWide(wraps: Boolean) = if (wraps) width(IntrinsicSize.Max) else this
+
+/** How narrow and how wide the clock can be, and the space beside its words. */
+private val CLOCK_WIDTHS = 76.dp..140.dp
+private val CLOCK_PADDING = 12.dp
+
+/** The clock's width at its widest in this game, whoever's turn it is. */
+@Composable
+private fun clockWidth(opponent: String): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val (time, turn) = MaterialTheme.typography.titleMedium to MaterialTheme.typography.labelSmall
+    return remember(opponent, density, measurer, time, turn) {
+        val words = listOf("Paused" to time, "your turn" to turn, "$opponent's turn" to turn)
+        val widest = words.maxOf { (text, style) -> measurer.measure(text, style, maxLines = 1).size.width }
+        with(density) { widest.toDp() + CLOCK_PADDING * 2 }.coerceIn(CLOCK_WIDTHS)
+    }
+}
+
 /**
  * Time left in the Inferno; paused, with whose turn it is, while the opponent plays. Low on time,
  * it pulses red, only while on screen ([active]); the digits stay light, to read at a glance.
@@ -400,12 +528,12 @@ private fun HellClock(seconds: Int, running: Boolean, opponent: String, active: 
         border = BorderStroke(1.dp, if (low) Palette.threat else Palette.presentEdge),
         // The pulse is read while drawing, so it doesn't recompose the clock on every frame.
         modifier = Modifier
-            .widthIn(min = 76.dp, max = 140.dp)
+            .widthIn(min = CLOCK_WIDTHS.start, max = CLOCK_WIDTHS.endInclusive)
             .drawBehind {
                 drawRect(if (low) fill.copy(alpha = 0.25f + 0.25f * (pulse?.value ?: 1f)) else fill)
             },
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.padding(horizontal = CLOCK_PADDING, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 if (running) String.format(java.util.Locale.US, "%d:%02d", seconds / 60, seconds % 60) else "Paused",
                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TABULAR_NUMS),

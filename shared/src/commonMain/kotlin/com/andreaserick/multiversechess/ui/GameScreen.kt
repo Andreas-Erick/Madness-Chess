@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -68,6 +69,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -129,8 +131,9 @@ fun GameScreen(
     tips: Boolean = false,
     onHideTips: () -> Unit = {},
     onShowTipsAgain: (() -> Unit)? = null,
+    /** Where the view is; given by a test that looks into it. */
+    camera: CameraState = remember { CameraState() },
 ) {
-    val camera = remember { CameraState() }
     val scope = rememberCoroutineScope()
     var showLog by remember { mutableStateOf(false) }
     var showRules by remember { mutableStateOf(false) }
@@ -203,6 +206,7 @@ fun GameScreen(
         if (!covered && !dialogOpen) runCatching { keys.requestFocus() }
     }
 
+    val messages = remember { CardMessages() }
     var topBarHeight by remember { mutableIntStateOf(0) }
     BoxWithConstraints(
         modifier
@@ -230,6 +234,7 @@ fun GameScreen(
                 if (event.type != KeyEventType.KeyDown || covered) return@onKeyEvent false
                 when {
                     (event.key == Key.Enter || event.key == Key.NumPadEnter) && canEndTurn -> {
+                        messages.ask()
                         onSubmit()
                         true
                     }
@@ -262,10 +267,26 @@ fun GameScreen(
     ) {
         // At most a little over half the screen, and on a big tablet no taller than it needs to be
         // to keep the multiverse in view (the news scrolls).
-        val cardMaxHeight = if (maxWidth >= 600.dp) minOf(maxHeight * 0.55f, 400.dp) else maxHeight * 0.55f
-        // On a wide screen held sideways, the card sits in the bottom corner, under the right
-        // thumb, instead of over the middle of the board.
-        val docked = maxWidth >= 840.dp && maxWidth > maxHeight
+        val usualMaxHeight = if (maxWidth >= 600.dp) minOf(maxHeight * 0.55f, 400.dp) else maxHeight * 0.55f
+        // On a screen held sideways, the card sits in the bottom corner, under the right thumb,
+        // instead of over the middle of the board.
+        val docked = cardDocks(maxWidth, maxHeight)
+        // On a phone the card would reach up to the slice buttons, so it sits to the left of them.
+        val besideRail = compactDock(maxWidth, maxHeight)
+        val compactWidth = compactCardWidth(maxWidth)
+        val railSpace = if (besideRail) RAIL_SPACE else 0.dp
+        // A navigation bar or cutout at the side pushes the card further in.
+        val sideInset = if (besideRail) WindowInsets.safeDrawing.getRight(LocalDensity.current, LocalLayoutDirection.current) else 0
+        val besideCard = with(LocalDensity.current) { railSpace.toPx() } + sideInset
+        // Turned the other way, the cutout is on the left, where the boards are.
+        val leftInset = if (besideRail) WindowInsets.safeDrawing.getLeft(LocalDensity.current, LocalLayoutDirection.current) else 0
+        // With large text a phone held sideways needs all the height under the top bar (less its
+        // fade): a docked card covers no board.
+        val cardMaxHeight = with(LocalDensity.current) {
+            if (!besideRail || fontScale <= 1f) return@with usualMaxHeight
+            val taken = topBarHeight.toDp() - 28.dp + WindowInsets.safeDrawing.getBottom(this).toDp() + 24.dp
+            (maxHeight - taken).coerceAtLeast(0.dp)
+        }
         // A little room between the card and what the camera frames above it.
         val coveredGap = with(LocalDensity.current) { 16.dp.toPx() }
         // What the card covers, for the camera: the whole bottom, or when docked only its corner
@@ -276,12 +297,21 @@ fun GameScreen(
         // Told as the card is measured, so the camera knows before it first frames the boards,
         // and again when the screen turns (docking can change without the card's height changing).
         fun reportCovered() {
+            camera.coveredLeft = leftInset.toFloat()
             camera.coveredBottom = if (docked) 0f else bottomBand + coveredGap
             camera.coveredCornerHeight = if (docked) bottomBand + coveredGap else 0f
-            camera.coveredCornerWidth = if (docked) cardWidth + cardMargin + coveredGap else 0f
+            camera.coveredCornerWidth = if (docked) cardWidth + cardMargin + coveredGap + besideCard else 0f
         }
-        LaunchedEffect(docked) { reportCovered() }
-        val floor = remember(session.mode) { FloorPattern(session.mode.inferno, session.mode.quantum) }
+        LaunchedEffect(docked, besideCard, leftInset) { reportCovered() }
+        // Turned end for end, only the insets change: frame again, or the board stays under the cutout.
+        var framed by remember { mutableStateOf(Triple(camera.viewSize, leftInset, sideInset)) }
+        LaunchedEffect(camera.viewSize, leftInset, sideInset) {
+            val (size, left, right) = framed
+            framed = Triple(camera.viewSize, leftInset, sideInset)
+            if (size != camera.viewSize || (left == leftInset && right == sideInset)) return@LaunchedEffect
+            slice?.let { camera.frame(state.sliceArea(it, anchor), TIMELINE_MIN_BOARD) } ?: focusPresent()
+        }
+        val floor = remember(session.mode) { FloorPattern(session.mode.modes) }
         MultiverseView(session, camera, onTap, Modifier.fillMaxSize(), slice, backdrop = { floor.draw(this) })
 
         // Top: back, title and tools, floating over the multiverse on a band of the background that
@@ -329,7 +359,7 @@ fun GameScreen(
                             GameKind.ONLINE -> online?.let { "Online · ${it.nameOf(it.ticket.side)} vs ${it.opponentName}" } ?: "Online"
                             GameKind.COMPUTER, GameKind.AI -> "vs ${aiName ?: "computer"}"
                             GameKind.PASS_AND_PLAY -> "Pass and play"
-                        } + ruleNames(session.mode.inferno, session.mode.quantum),
+                        } + ruleNames(session.mode.modes),
                         style = MaterialTheme.typography.bodySmall,
                         color = Palette.inkSoft,
                         maxLines = 1,
@@ -363,7 +393,7 @@ fun GameScreen(
                         DropdownMenuItem(
                             text = { Text("Stuck? Check for a legal turn") },
                             enabled = session.isPlayersTurn && !thinking && !sending,
-                            onClick = { showMenu = false; onClaimNoLegalTurn() },
+                            onClick = { showMenu = false; messages.ask(); onClaimNoLegalTurn() },
                         )
                         DropdownMenuItem(
                             text = { Text("Resign") },
@@ -416,23 +446,24 @@ fun GameScreen(
                     reportCovered()
                 }
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                .padding(12.dp),
+                .padding(12.dp)
+                .padding(end = railSpace),
             contentAlignment = if (docked) Alignment.BottomEnd else Alignment.BottomCenter,
         ) {
             // The news scrolls, and the turn's buttons stay in reach.
-            PlainCard(Modifier.widthIn(max = if (docked) 460.dp else 560.dp).fillMaxWidth().onSizeChanged {
+            PlainCard(Modifier.widthIn(max = if (besideRail) compactWidth else if (docked) 460.dp else 560.dp).fillMaxWidth().onSizeChanged {
                 cardWidth = it.width
                 reportCovered()
             }.heightIn(max = cardMaxHeight)) {
-                Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Column(
-                        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
+                TurnCard(
+                    wraps = besideRail,
+                    maxHeight = cardMaxHeight,
+                    messages = messages,
+                    news = {
                         StatusLine(session, thinking || sending, online, aiName)
                         if (tips && !thinking && !sending) tip(session)?.let { TipLine(it, onHideTips) }
-                        online?.let { OnlineNote(it, session) }
-                        LingeringText(infernoNotice) {
+                        online?.let { OnlineNote(it, session, messages) }
+                        LingeringText(infernoNotice, messages.announce(infernoNotice)) {
                             Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Palette.infernoText)
                         }
                         if (session.mode.inferno && ongoing) {
@@ -441,26 +472,34 @@ fun GameScreen(
                                 if (infernoSouls.count { !it.free } > 1) choosingSoul = true else onEnterInferno(null, null)
                             }
                         }
-                        LingeringText(measuredNews(session)) {
+                        val measured = measuredNews(session)
+                        LingeringText(measured, messages.announce(measured)) {
                             Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Palette.travelArrow)
                         }
                         if (session.mode.quantum && session.isPlayersTurn && !thinking && !sending) QuantumBar(session, onToggleSplit)
-                        LingeringText(aiRemark) {
+                        // Said again after another turn, it's news again.
+                        LingeringText(aiRemark, messages.announce(aiRemark, session.log.size - state.turnMoves.size, awaited = state.sideToMove == session.mode.computerSide)) {
                             Text(it, style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic, color = Palette.ink)
                         }
-                        LingeringText(session.message?.let(::forDevice)) {
+                        val message = session.message?.let(::forDevice)
+                        LingeringText(message, messages.announce(message, messages.asked, awaited = thinking || sending)) {
                             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                         }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    },
+                ) {
+                    TurnButtons(wraps = besideRail, spacing = 8.dp) {
                         SecondaryButton(onClick = onUndo, enabled = session.previous != null && !sending) { Text("Undo") }
                         SecondaryButton(onClick = ::showPresent) { Text("Present") }
                         PrimaryButton(
-                            onClick = onSubmit,
+                            onClick = {
+                                messages.ask()
+                                onSubmit()
+                            },
                             // After the game, End turn explains why the moves tried can't be played.
                             enabled = canEndTurn,
-                            modifier = Modifier.weight(1f),
-                        ) { Text("End turn", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            // Never narrower than its words where the buttons can take another row.
+                            modifier = Modifier.weight(1f).then(if (besideRail) Modifier.width(IntrinsicSize.Max) else Modifier),
+                        ) { Text("End turn", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                     }
                 }
             }
@@ -694,6 +733,9 @@ private val KEY_PANS = mapOf(
     Key.DirectionDown to (0f to -1f),
 )
 
+/** The width the slice buttons take from the side: the 48 dp rail and the gap between it and the card. */
+private val RAIL_SPACE = 60.dp
+
 /** How long the scroll stays after a choice: as long as the descent through it takes. */
 private const val SCROLL_BURNS_MILLIS = 1_600L
 
@@ -774,20 +816,18 @@ private fun QuantumBar(session: GameSession, onToggleSplit: () -> Unit) {
     }
 }
 
-/** The optional rules a game is played with, to follow its other details in a line. */
-internal fun ruleNames(inferno: Boolean, quantum: Boolean): String = (if (inferno) " · Inferno" else "") + if (quantum) " · Quantum" else ""
-
 /** How the connection to an online game stands, when there's something to say. */
 @Composable
-private fun OnlineNote(online: OnlineStatus, session: GameSession) {
+private fun OnlineNote(online: OnlineStatus, session: GameSession, messages: CardMessages) {
     val (text, problem) = when {
         online.problem != null -> online.problem to true
         !online.connected -> "Connection lost. Reconnecting…" to true
         !online.opponentPresent && session.outcome == Outcome.Ongoing ->
             "${online.opponentName} has left the game for now. Their turns will arrive when they're back." to false
-        else -> return
+        else -> null to false
     }
-    Text(text, style = MaterialTheme.typography.bodySmall, color = if (problem) MaterialTheme.colorScheme.error else Palette.inkSoft)
+    val place = messages.announce(text)
+    if (text != null) Text(text, place, style = MaterialTheme.typography.bodySmall, color = if (problem) MaterialTheme.colorScheme.error else Palette.inkSoft)
 }
 
 private fun headline(session: GameSession, thinking: Boolean, online: OnlineStatus?, aiName: String?): String {

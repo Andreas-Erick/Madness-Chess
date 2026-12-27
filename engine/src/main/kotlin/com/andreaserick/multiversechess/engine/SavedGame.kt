@@ -24,7 +24,7 @@ object SavedGame {
             val mode = session.mode
             appendLine(
                 "mode ${mode.computerSide?.name ?: "-"} ${mode.variant.name} ${mode.timelineLimit ?: "-"}" +
-                    (if (mode.aiOpponent) " ai" else "") + (if (mode.inferno) " inferno" else "") + if (mode.quantum) " quantum" else "",
+                    (if (mode.aiOpponent) " ai" else "") + Mode.entries.filter { it in mode.modes }.joinToString("") { " ${it.key}" },
             )
             if (mode.quantum) appendLine("seed ${session.seed}")
             appendLine("outcome ${encode(session.outcome)} ${if (session.undecided) 1 else 0}")
@@ -83,8 +83,7 @@ object SavedGame {
                         variant = Variant.valueOf(words[1]),
                         timelineLimit = limit,
                         aiOpponent = "ai" in words.drop(3),
-                        inferno = "inferno" in words.drop(3),
-                        quantum = "quantum" in words.drop(3),
+                        modes = Mode.entries.filterTo(mutableSetOf()) { it.key in words.drop(3) },
                     )
                 }
                 "seed" -> seed = rest.toLong()
@@ -137,7 +136,7 @@ object SavedGame {
             timelines.mapValues { (_, value) -> Timeline(value.first.first, value.first.second, value.second, value.first.third) },
             side,
             timelineLimit = gameMode.timelineLimit,
-            quantum = gameMode.quantum,
+            modes = gameMode.modes,
         )
         if (returned != null && start.boardAt(returned.l, returned.t) == null) return null
         // The last turn's moves are only shown, as highlights; keep the ones on existing boards.

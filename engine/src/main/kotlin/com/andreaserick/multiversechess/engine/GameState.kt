@@ -36,11 +36,14 @@ class GameState(
     val sideToMove: Side,
     val turnMoves: List<Move> = emptyList(),
     val timelineLimit: Int? = null,
-    /** Whether pieces can split in two (the Quantum rule, see [settle]). */
-    val quantum: Boolean = false,
+    /** The optional rules the game is played with. */
+    val modes: Set<Mode> = emptySet(),
     /** What this turn's moves measure, still open until it's submitted; the boards here show the halves as they were. */
     internal val measurements: List<Measurement> = emptyList(),
 ) {
+    /** Whether pieces can split in two (the Quantum rule, see [settle]). */
+    val quantum: Boolean get() = Mode.QUANTUM in modes
+
     val timelineIndices: List<Int> by lazy { timelines.keys.sorted() }
 
     /** Number of timelines White has created (they are numbered 1..n). */
@@ -131,48 +134,47 @@ class GameState(
         require(source.end == move.from.t && Side.toMoveAt(move.from.t) == sideToMove) { "Board is not playable: $move" }
         val board = source.last
         val piece = requireNotNull(board[move.from.square]) { "No piece at ${move.from}" }
-        val movedPiece = piece.copy(
-            type = move.promotion ?: piece.type,
+        // The mover as it lands with nothing taken, and if its capture happens.
+        val arrived = piece.copy(
+            type = typeAfter(piece, taken = null, move.promotion),
             moved = true,
             pair = if (move.split != null) Quantum.freePair(board) else piece.pair,
         )
+        val changed = arrived.copy(type = typeAfter(piece, capturedBy(move), move.promotion))
         val updated = timelines.toMutableMap()
         val left = BoardId(move.from.l, move.from.t + 1)
         val measured: Measurement?
 
         if (move.isSpatial) {
-            val changes = mutableListOf<Pair<Square, Piece?>>(move.from.square to null, move.to.square to movedPiece)
+            measured = if (quantum) Quantum.measure(move, board, board, left, left, arrived, changed) else null
+            val landing = if (measured == null) changed else arrived
+            val changes = mutableListOf<Pair<Square, Piece?>>(move.from.square to null, move.to.square to landing)
             move.enPassantCapture?.let { changes += it to null }
-            move.split?.let { changes += it to movedPiece }
+            move.split?.let { changes += it to landing }
             move.castleRook?.let { (rookFrom, rookTo) ->
                 changes += rookFrom to null
                 changes += rookTo to board[rookFrom]!!.copy(moved = true)
             }
             val enPassant = if (move.doubleStep) Square(move.from.x, (move.from.y + move.to.y) / 2) else null
             updated[source.index] = source.appended(board.with(changes, enPassant))
-            measured = if (quantum) Quantum.measure(move, board, board, left, left, movedPiece) else null
         } else {
             val destination = timelines.getValue(move.to.l)
             val reached = destination.boardAt(move.to.t)!!
-            val arrived = reached.with(listOf(move.to.square to movedPiece))
-            var index = destination.index
+            val continues = move.to.l != move.from.l && destination.end == move.to.t
+            val index = if (continues) destination.index else newTimelineIndex(piece.side)
+            measured = if (quantum) Quantum.measure(move, board, reached, left, BoardId(index, move.to.t + 1), arrived, changed) else null
+            val made = reached.with(listOf(move.to.square to if (measured == null) changed else arrived))
             updated[source.index] = source.appended(board.with(listOf(move.from.square to null)))
-            if (move.to.l != move.from.l && destination.end == move.to.t) {
-                updated[destination.index] = destination.appended(arrived)
-            } else {
-                index = newTimelineIndex(piece.side)
-                updated[index] = Timeline(index, move.to.t + 1, listOf(arrived), parent = destination.index)
-            }
-            measured = if (quantum) Quantum.measure(move, board, reached, left, BoardId(index, move.to.t + 1), movedPiece) else null
+            updated[index] = if (continues) destination.appended(made) else Timeline(index, move.to.t + 1, listOf(made), parent = destination.index)
         }
-        return GameState(updated, sideToMove, turnMoves + move, timelineLimit, quantum, if (measured == null) measurements else measurements + measured)
+        return copy(timelines = updated, turnMoves = turnMoves + move, measurements = if (measured == null) measurements else measurements + measured)
     }
 
     /** Passes the turn. One that measures something needs [settle] instead, to say how that falls. */
     fun submit(): GameState {
         check(canSubmit) { "Turn is not complete" }
         check(measurements.isEmpty()) { "The turn has open measurements" }
-        return GameState(timelines, sideToMove.opponent, timelineLimit = timelineLimit, quantum = quantum)
+        return copy(sideToMove = sideToMove.opponent, turnMoves = emptyList())
     }
 
     /** Whether [side] has created as many timelines as the [timelineLimit] allows. */
@@ -222,7 +224,7 @@ class GameState(
         require(timeline.end == pos.t) { "Not a latest board: $pos" }
         val board = timeline.last.with(listOf(pos.square to piece), timeline.last.enPassant)
         val updated = Timeline(timeline.index, timeline.start, timeline.boards.dropLast(1) + board, timeline.parent)
-        return GameState(timelines + (pos.l to updated), sideToMove, turnMoves, timelineLimit, quantum, measurements)
+        return copy(timelines = timelines + (pos.l to updated))
     }
 
     /** True if, were [side] to submit now, the opponent could capture one of [side]'s kings. */
@@ -285,7 +287,7 @@ class GameState(
             val timeline = passed.getValue(l)
             passed[l] = timeline.appended(timeline.last.with(emptyList()))
         }
-        return GameState(passed, sideToMove, turnMoves, timelineLimit, quantum, measurements).kingCaptures(sideToMove.opponent)
+        return copy(timelines = passed).kingCaptures(sideToMove.opponent)
     }
 
     /**
@@ -303,15 +305,31 @@ class GameState(
     }
 
     /** Decides whether the side to move is checkmated or stalemated. */
-    fun evaluateOutcome(nodeBudget: Int = 4_000, maxOptionalMoves: Int = 1): Outcome =
-        when (TurnSearch(nodeBudget, maxOptionalMoves).findLegalTurn(this)) {
+    fun evaluateOutcome(nodeBudget: Int = 4_000): Outcome =
+        when (TurnSearch(nodeBudget).findLegalTurn(this)) {
             is TurnSearchResult.Found, TurnSearchResult.Inconclusive -> Outcome.Ongoing
             TurnSearchResult.NoLegalTurn ->
                 if (threats().isNotEmpty()) Outcome.Checkmate(sideToMove.opponent) else Outcome.Stalemate
         }
 
     companion object {
-        fun initial(variant: Variant = Variant.STANDARD, timelineLimit: Int? = null, quantum: Boolean = false): GameState =
-            GameState(mapOf(0 to Timeline(0, 0, listOf(variant.board()))), Side.WHITE, timelineLimit = timelineLimit, quantum = quantum)
+        fun initial(variant: Variant = Variant.STANDARD, timelineLimit: Int? = null, modes: Set<Mode> = emptySet()): GameState =
+            GameState(mapOf(0 to Timeline(0, 0, listOf(variant.board()))), Side.WHITE, timelineLimit = timelineLimit, modes = modes)
     }
 }
+
+/**
+ * What [mover] is once it has moved, taking [taken] if that isn't null: with Possession, a capture
+ * makes it what it took, even where it would promote. Royal pieces never change, and nothing
+ * becomes royal.
+ */
+internal fun GameState.typeAfter(mover: Piece, taken: Piece?, promotion: PieceType?): PieceType =
+    if (Mode.POSSESSION in modes && taken != null && !mover.type.isRoyal && !taken.type.isRoyal) taken.type else promotion ?: mover.type
+
+/** This position with the given parts changed and the game's rules kept. Every copy of a position is made here. */
+internal fun GameState.copy(
+    timelines: Map<Int, Timeline> = this.timelines,
+    sideToMove: Side = this.sideToMove,
+    turnMoves: List<Move> = this.turnMoves,
+    measurements: List<Measurement> = this.measurements,
+): GameState = GameState(timelines, sideToMove, turnMoves, timelineLimit, modes, measurements)

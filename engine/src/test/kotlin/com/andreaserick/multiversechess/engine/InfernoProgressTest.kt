@@ -14,7 +14,7 @@ class InfernoProgressTest {
     }
 
     /** 1. e4 d5 2. exd5: Black's pawn is in the Inferno, and it's Black's turn. */
-    private fun blackPawnTaken(mode: GameMode = GameMode(inferno = true)): GameSession =
+    private fun blackPawnTaken(mode: GameMode = GameMode(modes = setOf(Mode.INFERNO))): GameSession =
         GameSession(mode).move("e2", "e4").submit().move("d7", "d5").submit().move("e4", "d5").submit()
 
     @Test
@@ -23,7 +23,7 @@ class InfernoProgressTest {
         val progress = InfernoProgress()
         assertEquals(listOf(WaitingSoul(0, Soul(PieceType.PAWN, Side.BLACK), 0)), progress.waiting(game))
         // Against the computer playing Black, White's player has nothing in the Inferno.
-        val vsComputer = GameSession(GameMode(computerSide = Side.BLACK, inferno = true), state = game.state, souls = game.souls)
+        val vsComputer = GameSession(GameMode(computerSide = Side.BLACK, modes = setOf(Mode.INFERNO)), state = game.state, souls = game.souls)
         assertEquals(emptyList(), progress.souls(vsComputer))
         assertEquals("None of your pieces are waiting for a trial.", progress.closedReason(vsComputer))
     }
@@ -44,7 +44,7 @@ class InfernoProgressTest {
     @Test
     fun `the trials count for the chosen soul, or the one needing the most`() {
         val souls = listOf(Soul(PieceType.PAWN, Side.WHITE), Soul(PieceType.ROOK, Side.WHITE), Soul(PieceType.KNIGHT, Side.WHITE))
-        val game = GameSession(GameMode(inferno = true), souls = souls)
+        val game = GameSession(GameMode(modes = setOf(Mode.INFERNO)), souls = souls)
         val progress = InfernoProgress()
         assertEquals(1, progress.trialsFor(game, null))
         assertEquals(2, progress.trialsFor(game, 2))
@@ -68,7 +68,7 @@ class InfernoProgressTest {
         assertTrue(progress.follow(game, moved).timeUp)
         assertEquals(InfernoProgress.SECONDS_PER_TURN, progress.follow(moved, moved.submit()).secondsLeft)
 
-        val online = GameSession(GameMode(onlineSide = Side.WHITE, inferno = true), state = game.state, souls = game.souls)
+        val online = GameSession(GameMode(onlineSide = Side.WHITE, modes = setOf(Mode.INFERNO)), state = game.state, souls = game.souls)
         assertFalse(InfernoProgress().clockRuns(online), "it's the friend's turn")
     }
 
@@ -83,6 +83,20 @@ class InfernoProgressTest {
         // Undo of a move within Black's turn keeps it.
         val moved = game.move("d8", "d5")
         assertEquals(progress.solved, progress.follow(moved, moved.undo()).solved)
+    }
+
+    /** Rejoining an online game plays its events again from the first, with the trials read back beforehand. */
+    @Test
+    fun `trials are kept while the game is played again up to their souls`() {
+        val progress = InfernoProgress(mapOf(0 to 1, 1 to 1))
+        val start = GameSession(GameMode(modes = setOf(Mode.INFERNO)))
+        assertEquals(progress.solved, progress.follow(null, start).solved)
+        val moved = start.move("e2", "e4").submit().move("d7", "d5").submit()
+        assertEquals(progress.solved, progress.follow(start, moved).solved)
+        val game = blackPawnTaken()
+        assertEquals(progress.solved, progress.follow(moved, game).solved)
+        // Taking back the only soul so far says nothing about one that's still to come.
+        assertEquals(mapOf(1 to 1), progress.follow(game, game.undo().undo()).solved)
     }
 
     @Test

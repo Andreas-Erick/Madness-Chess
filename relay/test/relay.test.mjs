@@ -11,8 +11,10 @@ import {
   randomCode,
   randomRoll,
   readBoundedJson,
+  rules,
   validCode,
   validEventMessage,
+  validKey,
   validName,
   validSettings,
 } from "../src/protocol.js";
@@ -54,13 +56,15 @@ test("validName trims whitespace, counts Unicode code points, and blocks control
 test("validSettings enforces strict schema and resists prototype/type confusion", () => {
   assert.deepEqual(
     validSettings({ variant: "STANDARD", limit: 4, side: "WHITE", name: " Andreas ", inferno: true }),
-    { variant: "STANDARD", limit: 4, side: "WHITE", name: "Andreas", inferno: true, quantum: false },
+    { variant: "STANDARD", limit: 4, side: "WHITE", name: "Andreas", inferno: true, quantum: false, possession: false },
   );
   assert.equal(validSettings({ variant: "STANDARD", limit: 4, side: "WHITE", name: "A", quantum: true }).quantum, true);
   assert.equal(validSettings({ variant: "STANDARD", limit: 4, side: "WHITE", name: "A", quantum: "yes" }).quantum, false);
+  assert.equal(validSettings({ variant: "STANDARD", limit: 4, side: "WHITE", name: "A", possession: true }).possession, true);
+  assert.equal(validSettings({ variant: "STANDARD", limit: 4, side: "WHITE", name: "A", possession: "yes" }).possession, false);
   assert.deepEqual(
     validSettings({ variant: "ROYAL_QUEENS", limit: null, side: "BLACK", name: "Maria" }),
-    { variant: "ROYAL_QUEENS", limit: null, side: "BLACK", name: "Maria", inferno: false, quantum: false },
+    { variant: "ROYAL_QUEENS", limit: null, side: "BLACK", name: "Maria", inferno: false, quantum: false, possession: false },
   );
 
   for (const bad of [
@@ -80,6 +84,19 @@ test("validSettings enforces strict schema and resists prototype/type confusion"
   ]) {
     assert.equal(validSettings(bad), null);
   }
+});
+
+test("validKey takes 16 to 64 letters, digits or hyphens", () => {
+  for (const key of ["a".repeat(16), "Z9-".repeat(21) + "x", "123e4567-e89b-42d3-a456-426614174000"]) assert.equal(validKey(key), key);
+  for (const bad of [undefined, null, 1234567890123456, ["a".repeat(16)], {}, "", "a".repeat(15), "a".repeat(65), "a".repeat(16) + "\n", "é".repeat(16), "with spaces in it"]) {
+    assert.equal(validKey(bad), null, JSON.stringify(bad));
+  }
+});
+
+test("a room stored before a rule was added is without it", () => {
+  const stored = { variant: "STANDARD", limit: 4, side: "WHITE", hostName: "Ada", guestName: null, hostToken: "t", guestToken: null, count: 0 };
+  assert.deepEqual(rules(stored), { variant: "STANDARD", limit: 4, inferno: false, quantum: false, possession: false });
+  for (const rule of ["inferno", "quantum", "possession"]) assert.equal(rules({ ...stored, [rule]: true })[rule], true);
 });
 
 test("randomRoll is 16 hexadecimal digits, different each time", () => {
@@ -159,6 +176,18 @@ const vectors = JSON.parse(readFileSync(new URL("./vectors.json", import.meta.ur
 test("shared vectors: game codes", () => {
   for (const code of vectors.codes.valid) assert.equal(validCode(code), true, code);
   for (const code of vectors.codes.invalid) assert.equal(validCode(code), false, code);
+});
+
+test("shared vectors: keys to join with", () => {
+  const rule = new RegExp(`^(?:${vectors.keys.rule})$`);
+  for (const key of vectors.keys.valid) {
+    assert.equal(validKey(key), key);
+    assert.match(key, rule);
+  }
+  for (const key of vectors.keys.invalid) {
+    assert.equal(validKey(key), null, JSON.stringify(key));
+    assert.doesNotMatch(key, rule);
+  }
 });
 
 test("shared vectors: player names", () => {

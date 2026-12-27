@@ -12,9 +12,12 @@ sealed interface ReadMove {
 /** Reads the moves that language models and puzzle designers write. */
 object MoveText {
     // Moves as people write them, with or without the piece's letter, "x" for a capture, and check
-    // or promotion marks: "e2e4", "Ra3-a8", "L+1 Nb1xc3+", "L0 T3 Nc3 > L0 T2 xc3".
+    // or promotion marks: "e2e4", "Ra3-a8", "L+1 Nb1xc3+", "L0 T3 Nc3 > L0 T2 xc3". After "=" can
+    // come any piece a capture can make with Possession, as in "Qd1xd7=P"; without it, only Q, R, B or N.
     private const val LETTER = "[KQRBNPSUDWYC]?"
-    private const val MARKS = """(?:=?[QRBN])?[+#!?]*"""
+    private const val MARKS = """(?:=[QRBNPSUDWC]|[QRBN])?[+#!?]*"""
+    /** A mark that only a game with Possession has a use for. */
+    private val POSSESSION_MARK = Regex("=[PSUDWC]")
     private val SPATIAL = Regex("""^(?:L\s*([+-]?\d+)\s+)?(?:T\s*\d+\s+)?$LETTER([a-h][1-8])\s*[-x]?\s*$LETTER([a-h][1-8])$MARKS$""")
     /** Short notation, naming only where the piece goes: "e4", "Qxd5", "L+1 Nc3". */
     private val SHORT = Regex("""^(?:L\s*([+-]?\d+)\s+)?(?:T\s*\d+\s+)?([KQRBNPSUDWYC])?x?([a-h][1-8])$MARKS$""")
@@ -54,8 +57,12 @@ object MoveText {
         }
     }
 
+    private fun notAMove(text: String) =
+        ReadMove.Wrong("'$text' isn't a move in the expected format (\"e2e4\", \"L+1 e2e4\" or \"L0 T3 c3 > L0 T2 c3\").")
+
     /** Plays one move written as [text] in [state], or says what's wrong with it. */
     fun read(state: GameState, text: String): ReadMove {
+        if (Mode.POSSESSION !in state.modes && POSSESSION_MARK.containsMatchIn(text)) return notAMove(text)
         val mover = state.sideToMove
         val (from, to) = SPATIAL.find(text)?.let { m ->
             val l = m.groupValues[1].ifEmpty { "0" }.toIntOrNull()?.takeIf { it in -99..99 }
@@ -74,7 +81,7 @@ object MoveText {
                 ?: return ReadMove.Wrong("'$text': board L${m.groupValues[4]} T${m.groupValues[5]} is out of range.")
             Pos.of(fl, ft, m.groupValues[3].lowercase()) to Pos.of(tl, tt, m.groupValues[6].lowercase())
         } ?: return SHORT.find(text)?.let { short(state, text, it) }
-            ?: ReadMove.Wrong("'$text' isn't a move in the expected format (\"e2e4\", \"L+1 e2e4\" or \"L0 T3 c3 > L0 T2 c3\").")
+            ?: notAMove(text)
 
         val where = "${Notation.boardLabel(from.l, from.t)} ${from.square}"
         val piece = state.pieceAt(from) ?: return ReadMove.Wrong("'$text': there's no piece on $where.")

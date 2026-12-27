@@ -2,6 +2,7 @@ package com.andreaserick.multiversechess.online
 
 import com.andreaserick.multiversechess.await
 import com.andreaserick.multiversechess.engine.GameMode
+import com.andreaserick.multiversechess.engine.Mode
 import com.andreaserick.multiversechess.engine.Side
 import com.andreaserick.multiversechess.engine.Variant
 import java.io.IOException
@@ -36,13 +37,11 @@ data class Ticket(
     val variant: Variant,
     val timelineLimit: Int?,
     val opponentName: String? = null,
-    /** Whether the game is played with the Inferno rule. */
-    val inferno: Boolean = false,
-    /** Whether pieces can split into halves (the Quantum rule). */
-    val quantum: Boolean = false,
+    /** The optional rules the game is played with. */
+    val modes: Set<Mode> = emptySet(),
 ) {
     val mode: GameMode
-        get() = GameMode(variant = variant, timelineLimit = timelineLimit, onlineSide = side, inferno = inferno, quantum = quantum)
+        get() = GameMode(variant = variant, timelineLimit = timelineLimit, onlineSide = side, modes = modes)
 
     /** The code as people read and type it: ABCDE-FGHJK. */
     val displayCode: String get() = displayCode(code)
@@ -54,8 +53,7 @@ data class Ticket(
         .put("variant", variant.name)
         .put("limit", timelineLimit ?: JSONObject.NULL)
         .put("opponent", opponentName ?: JSONObject.NULL)
-        .put("inferno", inferno)
-        .put("quantum", quantum)
+        .apply { for (mode in Mode.entries) put(mode.key, mode in modes) }
         .toString()
 
     companion object {
@@ -106,12 +104,14 @@ data class Ticket(
                 variant = Variant.valueOf(json.getString("variant")),
                 timelineLimit = limit,
                 opponentName = if (json.isNull("opponent")) null else parseName(json.getString("opponent")),
-                inferno = json.optBoolean("inferno", false),
-                quantum = json.optBoolean("quantum", false),
+                modes = json.modes(),
             )
         }.getOrNull()
     }
 }
+
+/** The modes [this] switches on, each by its own true or false key; one it doesn't name is off. */
+private fun JSONObject.modes(): Set<Mode> = Mode.entries.filterTo(mutableSetOf()) { optBoolean(it.key, false) }
 
 /** A game someone was invited to, before they join it: who invites them, and as which side. */
 data class Invitation(
@@ -121,8 +121,7 @@ data class Invitation(
     val variant: Variant,
     val timelineLimit: Int?,
     val full: Boolean,
-    val inferno: Boolean = false,
-    val quantum: Boolean = false,
+    val modes: Set<Mode> = emptySet(),
 )
 
 /**
@@ -160,15 +159,24 @@ class RelayConnection internal constructor(private val socket: WebSocket) {
     }
 }
 
-/** The relay refused: [status] 404 or 403 means the game doesn't exist (any more), 409 that it's full. */
-class RelayException(message: String, val status: Int? = null) : IOException(message) {
+/**
+ * The relay refused: [status] 404 or 403 means the game doesn't exist (any more), 409 that it's full,
+ * and [RULE_UNKNOWN] that it doesn't know the modes in [unknown].
+ */
+class RelayException(message: String, val status: Int? = null, val unknown: Set<Mode> = emptySet()) : IOException(message) {
     /** The game can't be reached by trying again. */
     val isFinal: Boolean get() = status == 403 || status == 404 || status == 409
 
     companion object {
-        /** The relay is an older version, without the rule asked for. */
+        /** The relay is an older version, without a mode asked for. */
         const val RULE_UNKNOWN = 501
     }
+}
+
+/** Refuses a game with the modes [asked] for, unless all of them are among those the relay has [known] by answering with them. */
+internal fun requireModes(asked: Set<Mode>, known: Set<Mode>) {
+    val unknown = asked - known
+    if (unknown.isNotEmpty()) throw RelayException("The relay doesn't know ${unknown.joinToString { it.key }}", RelayException.RULE_UNKNOWN, unknown)
 }
 
 class RelayClient(private val baseUrl: String) {
@@ -187,17 +195,16 @@ class RelayClient(private val baseUrl: String) {
     fun inviteLink(code: String): String = "$baseUrl/join/$code"
 
     /** Opens a new game with this player, called [name], on [side]; the friend gets the other seat by joining. */
-    suspend fun create(variant: Variant, timelineLimit: Int?, side: Side, name: String, inferno: Boolean, quantum: Boolean): Ticket {
+    suspend fun create(variant: Variant, timelineLimit: Int?, side: Side, name: String, modes: Set<Mode>): Ticket {
         val body = JSONObject()
             .put("variant", variant.name)
             .put("limit", timelineLimit ?: JSONObject.NULL)
             .put("side", side.name)
             .put("name", name)
-            .put("inferno", inferno)
-            .put("quantum", quantum)
+        for (mode in Mode.entries) body.put(mode.key, mode in modes)
         val ticket = ticket(request("/api/rooms", body.toString()))
-        // A relay that doesn't know the rule leaves it out, and nobody would roll for the halves.
-        if (quantum && !ticket.quantum) throw RelayException("The relay doesn't know the Quantum rule", RelayException.RULE_UNKNOWN)
+        // A relay that doesn't know a mode leaves it out, and the friend would play without it.
+        requireModes(modes, known = ticket.modes)
         return ticket
     }
 
@@ -212,17 +219,16 @@ class RelayClient(private val baseUrl: String) {
                 variant = Variant.valueOf(json.getString("variant")),
                 timelineLimit = if (json.isNull("limit")) null else json.getInt("limit"),
                 full = json.getBoolean("full"),
-                inferno = json.optBoolean("inferno", false),
-                quantum = json.optBoolean("quantum", false),
+                modes = json.modes(),
             )
         } catch (e: Exception) {
             throw RelayException("Unexpected answer from the relay: ${e.message}")
         }
     }
 
-    /** Takes the free seat in the game [code], as [name]. */
-    suspend fun join(code: String, name: String): Ticket =
-        ticket(request("/api/rooms/$code/join", JSONObject().put("name", name).toString()))
+    /** Takes the free seat in the game [code], as [name]; again with the same [key] it's the same seat (see [JoinKeys]). */
+    suspend fun join(code: String, name: String, key: String): Ticket =
+        ticket(request("/api/rooms/$code/join", JSONObject().put("name", name).put("key", key).toString()))
 
     /**
      * Connects to [ticket]'s game. The flow delivers the relay's messages, starting with
@@ -283,7 +289,11 @@ class RelayClient(private val baseUrl: String) {
 
     /**
      * POSTs [body] to [path], or GETs it without one. Safe GET requests auto-retry transient
-     * failures with exponential backoff + jitter (honoring Retry-After); POSTs are never retried.
+     * failures with exponential backoff + jitter (honoring Retry-After); POSTs aren't. But OkHttp
+     * sends one again by itself if it went out on a connection that then turned out to be gone, so
+     * the relay may get it twice. Joining twice gives the same seat, by its key. Creating twice makes
+     * two games: this player gets the second, and the first, whose code nobody was told, is
+     * forgotten after a month.
      */
     private suspend fun request(path: String, body: String?): JSONObject = withContext(Dispatchers.IO) {
         val maxAttempts = if (body == null) 3 else 1
@@ -339,8 +349,7 @@ class RelayClient(private val baseUrl: String) {
             side = Side.valueOf(json.getString("side")),
             variant = Variant.valueOf(json.getString("variant")),
             timelineLimit = if (json.isNull("limit")) null else json.getInt("limit"),
-            inferno = json.optBoolean("inferno", false),
-            quantum = json.optBoolean("quantum", false),
+            modes = json.modes(),
         )
     } catch (e: Exception) {
         throw RelayException("Unexpected answer from the relay: ${e.message}")

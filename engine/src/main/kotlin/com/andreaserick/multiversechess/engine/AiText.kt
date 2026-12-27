@@ -20,6 +20,11 @@ object AiText {
         "is really there. Halves move, block and give check like whole pieces. When a half is attacked, captures or leaves its board, a coin toss " +
         "decides whether it was the real one: the real one becomes whole and the other vanishes."
 
+    /** Added to the position in a game with Possession. */
+    private const val POSSESSION_RULES = "This game has possession: a piece that captures becomes the kind of piece it took and " +
+        "stays on its own side. A pawn that takes a queen is a queen; a queen that takes a pawn is a pawn. Kings and royal " +
+        "queens never change. A pawn that captures on the last rank becomes what it took instead of promoting."
+
     const val PLAYER_SYSTEM = "You are a chess player with a distinct, friendly personality, playing a game of multiverse chess " +
         "on a phone. $RULES\n\nEach turn you get the position and a numbered list of legal turns that a chess engine found. " +
         "Choose one of them. Answer with the number of your choice on the first line, then one short sentence " +
@@ -37,6 +42,10 @@ object AiText {
         if (state.quantum) {
             appendLine()
             appendLine(QUANTUM_RULES)
+        }
+        if (Mode.POSSESSION in state.modes) {
+            appendLine()
+            appendLine(POSSESSION_RULES)
         }
         appendLine()
         appendLine("Legal turns you can play (the engine lists the ones it likes best first):")
@@ -376,7 +385,7 @@ object PuzzleDrafts {
         if (!s.canSubmit) return "Your solution doesn't move on every board in the present."
         if (s.isInCheck(Side.WHITE)) return "Your solution leaves White's king capturable."
         val after = s.submit()
-        val escape = (TurnSearch(Puzzle.VERIFY_BUDGET, maxOptionalMoves = 2).findLegalTurn(after) as? TurnSearchResult.Found)
+        val escape = (TurnSearch(Puzzle.VERIFY_BUDGET).findLegalTurn(after) as? TurnSearchResult.Found)
             ?.result?.turnMoves?.firstOrNull()
         return if (escape != null) "After your solution, Black escapes with ${Notation.describe(after, escape)}." else ""
     }

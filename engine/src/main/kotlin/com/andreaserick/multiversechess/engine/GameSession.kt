@@ -17,11 +17,13 @@ data class GameMode(
     val timelineLimit: Int? = null,
     val onlineSide: Side? = null,
     val aiOpponent: Boolean = false,
-    /** Taken pieces go to the [Inferno], where their owner can win them back by solving puzzles. */
-    val inferno: Boolean = false,
-    /** Pieces can split into two halves, only one of which is really there (see [GameState.splitsFrom] and [settle]). */
-    val quantum: Boolean = false,
+    /** The optional rules the game is played with. */
+    val modes: Set<Mode> = emptySet(),
 ) {
+    val inferno: Boolean get() = Mode.INFERNO in modes
+
+    val quantum: Boolean get() = Mode.QUANTUM in modes
+
     /** The side played on this device throughout the game, or null when two people share it (pass and play, or a puzzle). */
     val localSide: Side? get() = onlineSide ?: computerSide?.opponent
 
@@ -38,10 +40,10 @@ data class GameMode(
     val savedOnDevice: Boolean get() = puzzle == null && onlineSide == null
 
     /** How mad the game is: 1 as it comes, and 1 more for each mode added to it, up to [MAX_MADNESS]. */
-    val madness: Int get() = 1 + listOf(inferno, quantum).count { it }
+    val madness: Int get() = 1 + modes.size
 
     companion object {
-        const val MAX_MADNESS = 3
+        val MAX_MADNESS = 1 + Mode.entries.size
     }
 }
 
@@ -57,7 +59,7 @@ data class SplitChoice(val from: Pos, val first: Square? = null)
  */
 data class GameSession(
     val mode: GameMode,
-    val state: GameState = mode.puzzle?.start() ?: GameState.initial(mode.variant, mode.timelineLimit, mode.quantum),
+    val state: GameState = mode.puzzle?.start() ?: GameState.initial(mode.variant, mode.timelineLimit, mode.modes),
     val selected: Pos? = null,
     val outcome: Outcome = Outcome.Ongoing,
     /** Explanation of why the last action was refused, if it was. */
@@ -280,7 +282,7 @@ data class GameSession(
             )
         }
         val after = state.submit()
-        val escape = (TurnSearch(Puzzle.VERIFY_BUDGET, maxOptionalMoves = 2).findLegalTurn(after) as? TurnSearchResult.Found)
+        val escape = (TurnSearch(Puzzle.VERIFY_BUDGET).findLegalTurn(after) as? TurnSearchResult.Found)
             ?.result?.turnMoves?.firstOrNull()
         val reason = if (escape != null) {
             "Not checkmate: ${after.sideToMove.displayName} escapes with ${Notation.describe(after, escape)}."
@@ -557,7 +559,7 @@ data class GameSession(
         const val OUTCOME_BUDGET = 2_000_000
         const val OUTCOME_MILLIS = 3_000L
 
-        /** Timelines each player may create, unless a game chooses otherwise: with more, the check above can't always decide in time. */
+        /** Timelines each player may create, unless a game chooses otherwise: the check above ran out in 9 of 60 test games with this many, and in 8 of 20 with 8. */
         const val DEFAULT_TIMELINE_LIMIT = 4
 
         /** Maximum retained undo states across past turns, keeping session memory bounded. */

@@ -31,10 +31,10 @@ import androidx.compose.ui.unit.sp
 /**
  * Colours of the multiverse view and the app chrome: soft greys with a breath of violet, light or
  * [dark] as the player likes ([Appearance]). The game's own colours mean something: red is the
- * Inferno, violet is Quantum, travel through time and the boards that must be played, blue is where
- * the selected piece can go, and green the last move. The app around the boards has no colour of its
- * own, so a game gets more colourful as it gets madder. Nothing is pure black or white, and nothing
- * large has strong contrast, so it's easy on the eyes.
+ * Inferno, violet is Quantum, travel through time and the boards that must be played, teal is
+ * Possession, blue is where the selected piece can go, and green the last move. The app around the
+ * boards has no colour of its own, so a game gets more colourful as it gets madder. Nothing is pure
+ * black or white, and nothing large has strong contrast, so it's easy on the eyes.
  *
  * In the Inferno the light goes out: black rock, and boards, timelines and controls in its red,
  * whatever the appearance outside. [heat] blends from one to the other, so the colours change as
@@ -126,9 +126,10 @@ internal object Palette {
     /** A piece just back from the Inferno. */
     val returned get() = mix(0xB3FF8A66, 0xB3FF8A66, 0xB3FFC7B0)
 
-    /** The colour each mode brings: the Inferno's red and Quantum's violet. */
+    /** The colour each mode brings: the Inferno's red, Quantum's violet and Possession's teal. */
     val inferno = Color(0xFFD9583C)
     val quantum = Color(0xFF7A5CD0)
+    val possession = Color(0xFF3F8F8A)
 
     /** The Inferno's red for text and icons on a card. */
     val infernoText get() = mix(0xFFB8402A, 0xFFF08A6E, 0xFFFF8A5C)

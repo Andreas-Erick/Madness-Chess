@@ -32,9 +32,9 @@ checkmate or stalemate, `confirmsOutcome` searches the position again before acc
 ## Consequences
 
 - One copy of the rules. Both phones replay the same list, so they always agree.
-- The relay stays small (`relay/src/index.js`). Where it does check input, game codes and names,
-  shared test vectors (`relay/test/vectors.json`) keep it in step with the app: the relay's tests
-  and the app's `SharedRelayVectorsTest` both read them.
+- The relay stays small (`relay/src/index.js`). Where it does check input, game codes, names and
+  the keys to join with, shared test vectors (`relay/test/vectors.json`) keep it in step with the
+  app: the relay's tests and the app's `SharedRelayVectorsTest` both read them.
 - The relay can't stop a bad event from being stored; the phones refuse to play it instead. A
   cheating app can spoil a game, but not win it.
 - A claimed ending whose search runs out of time is given the benefit of the doubt, since the

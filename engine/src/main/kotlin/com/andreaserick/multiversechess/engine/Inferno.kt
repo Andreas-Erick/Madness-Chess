@@ -56,7 +56,7 @@ object Inferno {
         // The side's boards as they'd be if it passed, so the opponent's reply can be seen.
         val passed = placed.timelines.toMutableMap()
         for (timeline in placed.playableTimelines(side)) passed[timeline.index] = timeline.appended(timeline.last.with(emptyList()))
-        val after = GameState(passed, side, placed.turnMoves, placed.timelineLimit, placed.quantum)
+        val after = placed.copy(timelines = passed, measurements = emptyList())
         val target = Pos(pos.l, pos.t + 1, pos.x, pos.y)
         return after.captures(side.opponent).none { it.to == target }
     }
@@ -127,9 +127,12 @@ data class InfernoProgress(
     /**
      * The progress once the game moves from [previous] to [next]: each new turn brings a new
      * allowance of time, and trials for souls that undo took back out of the Inferno are dropped.
+     * Trials for souls that aren't there yet are kept: an online game reopened is played again
+     * from its first turn, and they're for souls it's still to reach.
      */
     fun follow(previous: GameSession?, next: GameSession): InfernoProgress {
-        val kept = if (solved.keys.any { it >= next.souls.size }) solved.filterKeys { it < next.souls.size } else solved
+        val takenBack = next.souls.size until (previous?.souls?.size ?: 0)
+        val kept = if (solved.keys.any { it in takenBack }) solved - takenBack else solved
         val newTurn = previous != null && previous.state.sideToMove != next.state.sideToMove
         return if (kept === solved && !newTurn) this else copy(solved = kept, secondsLeft = if (newTurn) SECONDS_PER_TURN else secondsLeft)
     }

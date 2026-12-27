@@ -12,15 +12,17 @@
 // Each player gives a name for the game (1 to 20 characters), shown to the other player.
 //
 // HTTP:
-//   POST /api/rooms           {variant, limit, side, name, inferno, quantum} -> {code, token, side, variant, limit, inferno, quantum}
-//   GET  /api/rooms/CODE      -> {hostName, side, variant, limit, inferno, quantum, full}: the invitation, side being the host's
-//   POST /api/rooms/CODE/join {name}                       -> the same as creating, for the other seat
+//   POST /api/rooms           {variant, limit, side, name, inferno, quantum, possession} -> {code, token, side, variant, limit, inferno, quantum, possession}
+//   GET  /api/rooms/CODE      -> {hostName, side, variant, limit, inferno, quantum, possession, full}: the invitation, side being the host's
+//   POST /api/rooms/CODE/join {name, key}                  -> the same as creating, for the other seat
+//     key: a secret the app makes up for this game (optional). The answer can get lost on its way; asking
+//     again with the same key gives the same seat, and with another, or none, that the game is full.
 //   GET  /api/rooms/CODE/socket (Authorization: Bearer TOKEN) -> WebSocket
 //   GET  /join/CODE                                        -> invitation page (the shared link)
 //   GET  /.well-known/assetlinks.json                      -> lets /join/ links open the app
 //
 // WebSocket, server to client:
-//   {type: "hello", side, variant, limit, inferno, quantum, joined, opponent, names: {WHITE, BLACK}, events: [{side, event, roll}, ...]}
+//   {type: "hello", side, variant, limit, inferno, quantum, possession, joined, opponent, names: {WHITE, BLACK}, events: [{side, event, roll}, ...]}
 //   {type: "event", index, side, event, roll} an event was added (also the sender's own, as its receipt)
 //   roll: only in a game with the Quantum rule, a random number for what the event's turn measures
 //   {type: "joined", name}              the second player took their seat
@@ -38,8 +40,10 @@ import {
   randomCode,
   randomRoll,
   readBoundedJson,
+  rules,
   validCode,
   validEventMessage,
+  validKey,
   validName,
   validSettings,
 } from "./protocol.js";
@@ -109,7 +113,7 @@ export default {
       if (tooLarge) return error(413, "Request too large");
       const name = validName(body?.name);
       if (!name) return error(400, "Bad name");
-      const result = await room(env, code).join(name);
+      const result = await room(env, code).join(name, validKey(body.key));
       if (result.error) return error(result.error, result.message);
       return Response.json({ code, ...result });
     }
@@ -131,7 +135,7 @@ export class Room extends DurableObject {
   async create(settings) {
     if (await this.ctx.storage.get("meta")) return null;
     const { name, ...game } = settings;
-    const meta = { ...game, hostName: name, guestName: null, hostToken: crypto.randomUUID(), guestToken: null, count: 0 };
+    const meta = { ...game, hostName: name, guestName: null, hostToken: crypto.randomUUID(), guestToken: null, guestKey: null, count: 0 };
     await this.ctx.storage.put("meta", meta);
     await this.touch();
     return { token: meta.hostToken, side: meta.side, ...rules(meta) };
@@ -149,16 +153,20 @@ export class Room extends DurableObject {
     };
   }
 
-  /** Gives the second seat to whoever asks first, as [name]. */
-  async join(name) {
+  /** Gives the second seat to whoever asks first, as [name], and again to whoever asks with the [key] it was taken with. */
+  async join(name, key) {
     const meta = await this.ctx.storage.get("meta");
     if (!meta) return { error: 404, message: "No such game" };
-    if (meta.guestToken) return { error: 409, message: "This game already has two players" };
-    meta.guestToken = crypto.randomUUID();
-    meta.guestName = name;
-    await this.ctx.storage.put("meta", meta);
-    await this.touch();
-    this.broadcast({ type: "joined", name });
+    if (!meta.guestToken) {
+      meta.guestToken = crypto.randomUUID();
+      meta.guestKey = key;
+      meta.guestName = name;
+      await this.ctx.storage.put("meta", meta);
+      await this.touch();
+      this.broadcast({ type: "joined", name });
+    } else if (!key || key !== meta.guestKey) {
+      return { error: 409, message: "This game already has two players" };
+    }
     return { token: meta.guestToken, side: opposite(meta.side), ...rules(meta) };
   }
 
@@ -274,11 +282,6 @@ async function allowed(env, request, path) {
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   const { success } = await limiter.limit({ key: ip });
   return success;
-}
-
-/** What a game is played by, for its players and whoever is invited; rules from after a game was made are off in it. */
-function rules(meta) {
-  return { variant: meta.variant, limit: meta.limit, inferno: meta.inferno === true, quantum: meta.quantum === true };
 }
 
 function room(env, code) {

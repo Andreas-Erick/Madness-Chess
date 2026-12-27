@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
 class QuantumTest {
     private fun state(vararg rows: String, past: Int = 0): GameState {
         val board = Board.parse(*rows)
-        return GameState(mapOf(0 to Timeline(0, 0, List(past * 2 + 1) { board })), Side.WHITE, quantum = true)
+        return GameState(mapOf(0 to Timeline(0, 0, List(past * 2 + 1) { board })), Side.WHITE, modes = setOf(Mode.QUANTUM))
     }
 
     /** Pieces of a board by square, with halves marked. */
@@ -57,7 +57,7 @@ class QuantumTest {
 
     @Test
     fun `kings, pawns and halves can't split, nor anything without the rule`() {
-        val start = GameState.initial(quantum = true)
+        val start = GameState.initial(modes = setOf(Mode.QUANTUM))
         assertEquals(emptyList(), start.splitsFrom(Pos.of(0, 0, "e2")))
         assertEquals(emptyList(), start.splitsFrom(Pos.of(0, 0, "e1")))
         assertEquals(2, start.splitsFrom(Pos.of(0, 0, "b1")).size)
@@ -207,7 +207,7 @@ class QuantumTest {
         var measured = 0
         var checks = 0
         repeat(60) { game ->
-            var state = GameState.initial(timelineLimit = 2, quantum = true)
+            var state = GameState.initial(timelineLimit = 2, modes = setOf(Mode.QUANTUM))
             var turns = 0
             while (turns++ < 24) {
                 while (!state.canSubmit) {
@@ -258,7 +258,7 @@ class QuantumTest {
             "......r.",
             "K......r",
         )
-        return GameState(mapOf(0 to Timeline(0, 0, listOf(board))), Side.WHITE, quantum = quantum)
+        return GameState(mapOf(0 to Timeline(0, 0, listOf(board))), Side.WHITE, modes = if (quantum) setOf(Mode.QUANTUM) else emptySet())
     }
 
     @Test
@@ -277,7 +277,7 @@ class QuantumTest {
         var measured = 0
         repeat(2) { game ->
             val computer = ComputerPlayer(Random(game), thinkMillis = 60_000, nodeBudget = 1_000, replies = 40, replyBudget = 500, threads = 2)
-            var session = GameSession(GameMode(timelineLimit = 1, quantum = true), seed = game.toLong())
+            var session = GameSession(GameMode(timelineLimit = 1, modes = setOf(Mode.QUANTUM)), seed = game.toLong())
             var turns = 0
             while (session.outcome == Outcome.Ongoing && turns++ < 36) {
                 val moves = computer.chooseTurn(session.state)

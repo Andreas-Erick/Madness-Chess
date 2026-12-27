@@ -14,20 +14,30 @@ object Notation {
         return "Measured $half: " + if (collapse.found) "it was there" else "not there, so it's on ${collapse.twin}"
     }
 
-    /** Describes [move] as played in [before], e.g. `(L0 T1) Ng1-f3` or `(L0 T3) Nb1 → (L0 T2) c3`. */
+    /**
+     * Describes [move] as played in [before], e.g. `(L0 T1) Ng1-f3` or `(L0 T3) Nb1 → (L0 T2) c3`.
+     * A promotion ends in what it makes, as `=Q`; so does a capture that changes the piece.
+     */
     fun describe(before: GameState, move: Move): String {
         val piece = before.pieceAt(move.from) ?: return "?"
         val origin = boardLabel(move.from.l, move.from.t)
         if (move.castleRook != null) return "$origin " + if (move.to.x == 6) "O-O" else "O-O-O"
         val letter = if (piece.type == PieceType.PAWN) "" else piece.type.letter.toString()
         if (move.split != null) return "$origin $letter${move.from.square} splits to ${move.to.square} and ${move.split}"
-        val captures = before.pieceAt(move.to) != null || move.enPassantCapture != null
-        val promotion = move.promotion?.let { "=${it.letter}" } ?: ""
+        val taken = before.capturedBy(move)
+        val captures = taken != null
+        val becomes = if (Mode.POSSESSION in before.modes && taken != null) {
+            // A half still to be measured may not be there, so what the capture makes isn't known yet.
+            before.typeAfter(piece, taken, move.promotion).takeIf { it != piece.type && !piece.isHalf && !taken.isHalf }
+        } else {
+            move.promotion
+        }
+        val suffix = becomes?.let { "=${it.letter}" } ?: ""
         return if (move.isSpatial) {
-            "$origin $letter${move.from.square}${if (captures) "x" else "-"}${move.to.square}$promotion"
+            "$origin $letter${move.from.square}${if (captures) "x" else "-"}${move.to.square}$suffix"
         } else {
             val target = boardLabel(move.to.l, move.to.t)
-            "$origin $letter${move.from.square} → $target ${if (captures) "x" else ""}${move.to.square}$promotion"
+            "$origin $letter${move.from.square} → $target ${if (captures) "x" else ""}${move.to.square}$suffix"
         }
     }
 }

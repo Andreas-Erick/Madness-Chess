@@ -53,6 +53,14 @@ class SavedGameTest {
     }
 
     @Test
+    fun `a game with both modes is saved with their keys on the mode line`() {
+        val mode = GameMode(modes = setOf(Mode.INFERNO, Mode.QUANTUM))
+        val text = SavedGame.encode(GameSession(mode, seed = 1))
+        assertEquals("mode - STANDARD - inferno quantum", text.lines().single { it.startsWith("mode ") })
+        assertEquals(mode, assertNotNull(SavedGame.decode(text)).mode)
+    }
+
+    @Test
     fun `a finished game keeps its outcome`() {
         val board = Board.parse("......k.", "........", "........", "........", "........", "........", "......PP", "r......K")
         val mated = GameSession(GameMode(), state = GameState(mapOf(0 to Timeline(0, 0, listOf(board))), Side.WHITE)).claimNoLegalTurn()

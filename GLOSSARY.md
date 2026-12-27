@@ -17,8 +17,9 @@ The game's own words, as the code uses them.
 - **Half** (`Piece.isHalf`): one of the two pieces a split leaves, sharing a pair number on their board. Only one is really there; its **twin** is the other.
 - **Measurement** (`Measurement`): finding out whether a half is really there, when it's attacked, captures or leaves its board. It stays open until the turn is submitted (see [ADR 0005](docs/adr/0005-measurements-wait-for-the-end-of-the-turn.md)); a **collapse** (`Collapse`) is what it found.
 - **Roll**: the random number the relay adds to an event of a Quantum game, which decides its measurements. On one device, the game's own seed does.
-- **Mode**: an optional rule that changes the game itself: the Inferno or Quantum. (`GameMode` is wider: everything chosen when starting a game.)
-- **Madness** (`GameMode.madness`): 1 for a game as it comes, and 1 more for each mode: Strange, Unhinged, Raving mad.
+- **Possession**: a rule where a piece that captures becomes the type it took, on its own side. Royal pieces never change.
+- **Mode**: an optional rule that changes the game itself: the Inferno, Quantum or Possession. (`GameMode` is wider: everything chosen when starting a game.)
+- **Madness** (`GameMode.madness`): 1 for a game as it comes, and 1 more for each mode: Strange, Unhinged, Raving mad, Possessed.
 - **Online event** (`OnlineEvent`): one step of an online game: a turn, an ending, or a soul freed. The relay keeps the game's events in order.
 - **Online sync** (`OnlineSync`): where this device stands in the relay's events: how many it has played, and the one it sent that hasn't come back yet.
 - **Platform** (`Platform`): what the shared code asks of the device it runs on: files, settings, encryption, on-device models. Android and the PC each have one (see [ADR 0007](docs/adr/0007-android-and-the-pc-share-their-screens.md)).

@@ -56,6 +56,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -82,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import com.andreaserick.multiversechess.engine.GameMode
 import com.andreaserick.multiversechess.engine.GameKind
 import com.andreaserick.multiversechess.engine.GameSession
+import com.andreaserick.multiversechess.engine.Mode
 import com.andreaserick.multiversechess.engine.Notation
 import com.andreaserick.multiversechess.engine.Side
 import com.andreaserick.multiversechess.engine.Variant
@@ -109,7 +111,7 @@ fun MenuScreen(
     onAiSettings: () -> Unit,
     appearance: Appearance,
     onAppearance: (Appearance) -> Unit,
-    onInvite: (Variant, Int?, Side, String, inferno: Boolean, quantum: Boolean) -> Unit,
+    onInvite: (Variant, Int?, Side, String, modes: Set<Mode>) -> Unit,
     onJoin: (String) -> Unit,
     modifier: Modifier = Modifier,
     /** A newcomer who has never ended a turn: offer a guided first game. */
@@ -128,8 +130,7 @@ fun MenuScreen(
     var showAppearance by remember { mutableStateOf(false) }
     var showInvite by remember { mutableStateOf(false) }
     var showJoin by remember { mutableStateOf(false) }
-    var inferno by rememberSaveable { mutableStateOf(false) }
-    var quantum by rememberSaveable { mutableStateOf(false) }
+    var modes by rememberSaveable(stateSaver = ModesSaver) { mutableStateOf(emptySet<Mode>()) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var confirmDiscardOnline by remember { mutableStateOf(false) }
     var titleSpot by remember { mutableStateOf<Offset?>(null) }
@@ -138,8 +139,8 @@ fun MenuScreen(
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         // The game as it's being set up. The first page is always calm.
-        val chosen = if (page == MenuPage.HOME) GameMode() else GameMode(inferno = inferno, quantum = quantum)
-        Wallpaper(title = { titleSpot }, inferno = chosen.inferno, quantum = chosen.quantum, modifier = Modifier.fillMaxSize())
+        val chosen = if (page == MenuPage.HOME) GameMode() else GameMode(modes = modes)
+        Wallpaper(title = { titleSpot }, modes = chosen.modes, modifier = Modifier.fillMaxSize())
         // On a wide screen held sideways the title stands on the left and the card on the right,
         // so every page of the card fits without scrolling; otherwise one above the other.
         val insets = WindowInsets.safeDrawing.asPaddingValues()
@@ -192,22 +193,17 @@ fun MenuScreen(
                         )
 
                         @Composable
-                        fun modes() {
-                            ToggleRow(
-                                "Inferno",
-                                "Taken pieces go to the Inferno. Solve puzzles there, while the game goes on, to win them back.",
-                                Palette.inferno,
-                                checked = inferno,
-                                onCheckedChange = { inferno = it },
-                            )
-                            ToggleRow(
-                                "Quantum",
-                                "A piece can split and stand in two places at once. Attack one and chance decides which was real.",
-                                Palette.quantum,
-                                checked = quantum,
-                                onCheckedChange = { quantum = it },
-                            )
-                            MadnessLine(GameMode(inferno = inferno, quantum = quantum), Modifier.padding(vertical = 6.dp))
+                        fun modeToggles() {
+                            for (mode in Mode.entries) {
+                                ToggleRow(
+                                    mode.label,
+                                    mode.summary,
+                                    mode.colour,
+                                    checked = mode in modes,
+                                    onCheckedChange = { on -> modes = if (on) modes + mode else modes - mode },
+                                )
+                            }
+                            MadnessLine(GameMode(modes = modes), Modifier.padding(vertical = 6.dp))
                         }
 
                         when (shown) {
@@ -258,15 +254,14 @@ fun MenuScreen(
                             MenuPage.SINGLE -> {
                                 PageHeader("Singleplayer") { page = MenuPage.HOME }
                                 settings(Setting("Opponent", if (againstAi) aiName.orEmpty() else "Computer") { showOpponents = true })
-                                modes()
+                                modeToggles()
                                 fun startAgainst(computerSide: Side) = onStart(
                                     GameMode(
                                         computerSide = computerSide,
                                         variant = variant,
                                         timelineLimit = timelineLimit,
                                         aiOpponent = againstAi,
-                                        inferno = inferno,
-                                        quantum = quantum,
+                                        modes = modes,
                                     ),
                                 )
                                 PrimaryButton(
@@ -282,9 +277,9 @@ fun MenuScreen(
                             MenuPage.MULTI -> {
                                 PageHeader("Multiplayer") { page = MenuPage.HOME }
                                 settings()
-                                modes()
+                                modeToggles()
                                 PrimaryButton(
-                                    onClick = { onStart(GameMode(variant = variant, timelineLimit = timelineLimit, inferno = inferno, quantum = quantum)) },
+                                    onClick = { onStart(GameMode(variant = variant, timelineLimit = timelineLimit, modes = modes)) },
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { Text("Pass and play") }
                                 if (canPlayOnline) {
@@ -356,28 +351,14 @@ fun MenuScreen(
         )
     }
     if (confirmDiscardOnline && resumableOnline != null) {
-        val friend = resumableOnline.opponentName
-        AlertDialog(
-            modifier = MenuDialogWidth,
-            onDismissRequest = { confirmDiscardOnline = false },
-            confirmButton = {
-                DestructiveTextButton("Forget it") {
-                    confirmDiscardOnline = false
-                    onDiscardOnline()
-                }
+        ForgetOnlineDialog(
+            resumableOnline,
+            replaced = false,
+            onForget = {
+                confirmDiscardOnline = false
+                onDiscardOnline()
             },
-            dismissButton = { TextButton(onClick = { confirmDiscardOnline = false }) { Text("Keep it") } },
-            title = { Text("Forget this online game?") },
-            text = {
-                Text(
-                    if (friend == null) {
-                        "Nobody has joined it yet. You won't be able to come back to it, so don't send its link."
-                    } else {
-                        "You won't be able to come back to it, and $friend won't be told. To end it properly, " +
-                            "continue the game and resign from ⋮ instead."
-                    },
-                )
-            },
+            onKeep = { confirmDiscardOnline = false },
         )
     }
     if (showAppearance) {
@@ -403,12 +384,12 @@ fun MenuScreen(
         InviteDialog(
             variant = variant,
             timelineLimit = timelineLimit,
-            inferno = inferno,
-            quantum = quantum,
+            modes = modes,
             playerName = playerName,
+            resumableOnline = resumableOnline,
             onInvite = { side, name ->
                 showInvite = false
-                onInvite(variant, timelineLimit, side, name, inferno, quantum)
+                onInvite(variant, timelineLimit, side, name, modes)
             },
             onDismiss = { showInvite = false },
         )
@@ -448,7 +429,7 @@ fun MenuScreen(
  * The menu's dialogs are no wider than its card: on a tablet they'd otherwise stretch to 560 dp,
  * with lines too long to read comfortably. Phones are narrower than this anyway.
  */
-private val MenuDialogWidth = Modifier.widthIn(max = 440.dp)
+internal val MenuDialogWidth = Modifier.widthIn(max = 440.dp)
 
 /** A game on offer to continue, with a button to throw it away. */
 @Composable
@@ -562,14 +543,24 @@ private fun ToggleRow(title: String, description: String, color: Color, checked:
 private fun InviteDialog(
     variant: Variant,
     timelineLimit: Int?,
-    inferno: Boolean,
-    quantum: Boolean,
+    modes: Set<Mode>,
     playerName: String,
+    /** Another online game, which the new one replaces. */
+    resumableOnline: Ticket?,
     onInvite: (Side, String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf(playerName) }
     val valid = Ticket.parseName(name)
+    // The side chosen, until the player has agreed to forget the other game.
+    var chosen by remember { mutableStateOf<Side?>(null) }
+    val invite = { side: Side -> if (resumableOnline != null) chosen = side else valid?.let { onInvite(side, it) } }
+    val side = chosen
+    if (side != null && resumableOnline != null) {
+        ForgetOnlineDialog(resumableOnline, replaced = true, onForget = { valid?.let { onInvite(side, it) } }, onKeep = { chosen = null })
+        return
+    }
+    val rules = namesInSentence(modes)
     AlertDialog(
         modifier = MenuDialogWidth,
         onDismissRequest = onDismiss,
@@ -580,14 +571,15 @@ private fun InviteDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     "You'll get a link to send to your friend, to play on their own phone, tablet or PC. " +
-                        "${variant.displayName}, ${limitLabel(timelineLimit).lowercase()}${listOfNotNull("the Inferno".takeIf { inferno }, "Quantum".takeIf { quantum }).takeIf { it.isNotEmpty() }?.joinToString(" and ", prefix = ", with ").orEmpty()}, as chosen under Multiplayer.",
+                        "${variant.displayName}, ${limitLabel(timelineLimit).lowercase()}${if (rules.isEmpty()) "" else ", with $rules"}, as chosen under Multiplayer." +
+                        if (Mode.POSSESSION in modes) " For Possession, your friend needs the latest version of the app." else "",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 NameField(name, onChange = { name = it })
-                PrimaryButton(onClick = { valid?.let { onInvite(Side.WHITE, it) } }, enabled = valid != null, modifier = Modifier.fillMaxWidth()) {
+                PrimaryButton(onClick = { invite(Side.WHITE) }, enabled = valid != null, modifier = Modifier.fillMaxWidth()) {
                     Text("I play White")
                 }
-                SecondaryButton(onClick = { valid?.let { onInvite(Side.BLACK, it) } }, enabled = valid != null, modifier = Modifier.fillMaxWidth()) {
+                SecondaryButton(onClick = { invite(Side.BLACK) }, enabled = valid != null, modifier = Modifier.fillMaxWidth()) {
                     Text("I play Black")
                 }
             }
@@ -678,12 +670,14 @@ private fun resumeSummary(game: GameSession): String {
         },
     )
     parts += game.mode.variant.displayName
-    if (game.mode.inferno) parts += "Inferno"
-    if (game.mode.quantum) parts += "Quantum"
+    parts += Mode.entries.filter { it in game.mode.modes }.map { it.label }
     parts += "turn ${Notation.turnNumber(game.state.present)}"
     if (game.state.timelines.size > 1) parts += "${game.state.timelines.size} timelines"
     return parts.joinToString(" · ")
 }
+
+/** Keeps the modes chosen in the menu by their names. */
+private val ModesSaver = listSaver<Set<Mode>, String>(save = { modes -> modes.map { it.name } }, restore = { names -> names.map(Mode::valueOf).toSet() })
 
 private val LIMITS: List<Int?> = (1..8).toList() + null
 

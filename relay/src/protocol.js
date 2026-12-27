@@ -42,7 +42,14 @@ export function validSettings(body) {
   const inferno = body.inferno === true;
   // The Quantum rule (pieces split into halves, and the relay rolls for which is real); likewise.
   const quantum = body.quantum === true;
-  return { variant, limit, side, name, inferno, quantum };
+  // The Possession rule (a capturing piece becomes what it took); likewise.
+  const possession = body.possession === true;
+  return { variant, limit, side, name, inferno, quantum, possession };
+}
+
+/** What a game is played by, for its players and whoever is invited; rules from after a game was made are off in it. */
+export function rules(meta) {
+  return { variant: meta.variant, limit: meta.limit, inferno: meta.inferno === true, quantum: meta.quantum === true, possession: meta.possession === true };
 }
 
 /**
@@ -70,6 +77,11 @@ export function validName(name) {
     return null;
   }
   return trimmed;
+}
+
+/** [key], which a seat is taken with, if it's 16 to 64 letters, digits or hyphens; otherwise null, as if there were none. */
+export function validKey(key) {
+  return typeof key === "string" && /^[A-Za-z0-9-]{16,64}$/.test(key) ? key : null;
 }
 
 /** Validates an incoming client WebSocket event payload; returns {index, event} or null. */

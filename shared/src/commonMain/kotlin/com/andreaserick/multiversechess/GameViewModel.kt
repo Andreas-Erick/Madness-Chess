@@ -13,7 +13,9 @@ import com.andreaserick.multiversechess.ai.Opponent
 import com.andreaserick.multiversechess.engine.GameMode
 import com.andreaserick.multiversechess.engine.GameSession
 import com.andreaserick.multiversechess.ui.Appearance
+import com.andreaserick.multiversechess.ui.unknownToServer
 import com.andreaserick.multiversechess.engine.InfernoProgress
+import com.andreaserick.multiversechess.engine.Mode
 import com.andreaserick.multiversechess.engine.Notation
 import com.andreaserick.multiversechess.engine.OnlineEvent
 import com.andreaserick.multiversechess.engine.OnlineSync
@@ -30,6 +32,7 @@ import com.andreaserick.multiversechess.engine.Variant
 import com.andreaserick.multiversechess.engine.WaitingSoul
 import com.andreaserick.multiversechess.online.Connecting
 import com.andreaserick.multiversechess.online.Invitation
+import com.andreaserick.multiversechess.online.JoinKeys
 import com.andreaserick.multiversechess.online.OnlineStatus
 import com.andreaserick.multiversechess.online.RelayClient
 import com.andreaserick.multiversechess.online.RelayConnection
@@ -44,6 +47,8 @@ import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -90,6 +95,9 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
     /** An unfinished game that can be continued from the menu. */
     var resumable by mutableStateOf<GameSession?>(null)
         private set
+
+    /** Whether the saved game was replaced or thrown away since the app opened: what was read from the device then is out of date. */
+    private var saveReplaced = false
 
     /** Light, dark, or whichever the device is. */
     var appearance by mutableStateOf(
@@ -155,7 +163,7 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
                 tipTurnsLeft = 0
                 firstSteps = false
             }
-            if (session == null && saved != null && saved.game.isResumable) {
+            if (!saveReplaced && saved != null && saved.game.isResumable) {
                 resumable = saved.game
                 resumableTrials = saved.trials
             }
@@ -223,6 +231,7 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
 
     /** Throws away the game on offer under Continue game. */
     fun discardGame() {
+        saveReplaced = true
         resumable = null
         resumableTrials = InfernoProgress()
         viewModelScope.launch(saving) { runCatching { saveFile.delete() } }
@@ -251,46 +260,39 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
     /**
      * Leaves the game, back to the puzzle list if it was a puzzle; from the puzzle list, to the
      * menu. Stops creating or joining an online game. A turn on its way to a friend gets there
-     * first, unless the player goes back again.
+     * first, unless the player goes back again. What covers the game, such as an invitation, only
+     * closes: the game goes on, and so does whatever it's thinking about.
      */
     fun back() {
-        if (turnOnItsWay && !showingAiSettings && leaving?.isActive != true) {
-            leaving = viewModelScope.launch {
-                awaitLastTurn()
-                goBack()
+        when {
+            showingAiSettings -> closeAiSettings()
+            connecting != null -> {
+                connectJob?.cancel()
+                connecting = null
             }
-        } else {
-            leaving?.cancel()
-            goBack()
+            invitation != null -> invitation = null
+            turnOnItsWay && leaving?.isActive != true -> leaving = viewModelScope.launch {
+                awaitLastTurn()
+                leaveGame()
+            }
+            else -> {
+                if (session == null) {
+                    showingPuzzles = false
+                    stopMakingPuzzles()
+                }
+                leaveGame()
+            }
         }
     }
 
-    /** Going back, once the turn just ended has reached the friend. */
+    /** Leaving the game, once the turn just ended has reached the friend. */
     private var leaving: Job? = null
 
-    private fun goBack() {
-        stopJob()
-        if (showingAiSettings) {
-            showingAiSettings = false
-            return
-        }
-        if (connecting != null) {
-            connectJob?.cancel()
-            connecting = null
-            return
-        }
-        if (invitation != null) {
-            invitation = null
-            return
-        }
-        if (session == null) {
-            showingPuzzles = false
-            generateJob?.cancel()
-            generating = false
-            designJob?.cancel()
-            designing = null
-        }
-        leaveGame()
+    /** Stops generating or designing a puzzle, which would open once it's made. */
+    private fun stopMakingPuzzles() {
+        generateJob?.cancel()
+        generating = false
+        cancelDesign()
     }
 
     /** Closes the game; an unfinished one stays on offer in the menu. */
@@ -316,16 +318,19 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         viewModelScope.launch { platform.deviceModels?.release() }
     }
 
+    /** Selects a piece or moves it. While [thinking], neither this nor the other ways to change the selection do anything: the result would be lost. */
     fun tap(pos: Pos) {
         infernoNotice = null
-        update { it.tap(pos) }
+        if (!thinking) update { it.tap(pos) }
     }
 
     /** Starts choosing where the selected piece splits (the Quantum rule), or goes back to moving it. */
-    fun toggleSplit() = update { it.toggleSplit() }
+    fun toggleSplit() {
+        if (!thinking) update { it.toggleSplit() }
+    }
 
     fun deselect() {
-        if (!sync.sending) session = session?.clearSelection()
+        if (!sync.sending && !thinking) session = session?.clearSelection()
     }
 
     /** Checking whether the opponent has a legal reply (or a puzzle answer is mate) can take a moment. */
@@ -350,7 +355,10 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         update { it.restartPuzzle() }
     }
 
-    fun resign() = update { it.resign() }
+    fun resign() {
+        stopJob()
+        update { it.resign() }
+    }
 
     fun undo() {
         stopJob()
@@ -388,9 +396,11 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         thinking = true
         job = viewModelScope.launch {
             val turn = opponent.play(from)
-            // Ignore the result if the player undid or left the game meanwhile.
+            // Cancelled by an undo or leaving the game: `thinking` may be another search's by now.
+            ensureActive()
+            thinking = false
+            // Ignore the result if the game changed meanwhile.
             if (session === from) {
-                thinking = false
                 aiRemark = turn.remark
                 advance(from, turn.next)
             }
@@ -400,6 +410,7 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
     /** Keeps [game] on disk, with the trials passed in it, while it's unfinished; a puzzle or an online game isn't kept. */
     private fun save(game: GameSession) {
         if (!game.mode.savedOnDevice) return
+        saveReplaced = true
         resumable = null
         val trials = progress
         viewModelScope.launch(saving) {
@@ -442,11 +453,11 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
                 val job = coroutineContext.job
                 action(from) { !job.isActive }
             }
-            // Ignore the result if the player undid or left the game meanwhile.
-            if (session === from) {
-                thinking = false
-                advance(from, next)
-            }
+            // Cancelled by an undo or leaving the game: `thinking` may be another search's by now.
+            ensureActive()
+            thinking = false
+            // Ignore the result if the game changed meanwhile.
+            if (session === from) advance(from, next)
         }
     }
 
@@ -654,13 +665,17 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
             // Finding a safe square checks the opponent's replies across the multiverse.
             val next = withContext(Dispatchers.Default) { current.free(ready) }
             freeing = false
-            if (next == null || session !== current) return@launch
+            // The game moved on meanwhile, such as while the turns before a rejoin are played again: look at it as it is now.
+            if (session !== current) return@launch freeSouls()
+            if (next == null) return@launch
             val pos = next.returned!!
             infernoNotice = "Your ${current.souls[ready].type.displayName.lowercase()} has returned from the Inferno: " +
                 "${Notation.boardLabel(pos.l, pos.t)} ${pos.square}."
             if (current.mode.onlineSide != null) {
                 if (!sync.sending) send(OnlineEvent.Free(ready, pos))
             } else {
+                // A search still running (Stuck? Check for a legal turn) is about the position without the piece.
+                stopJob()
                 show(next)
             }
             saveProgress(next)
@@ -697,11 +712,14 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         progress = InfernoProgress()
     }
 
-    /** Keeps the trials passed: with the saved game, or online, with the seat in the game, so they're there when it's continued. */
+    /**
+     * Keeps the trials passed: with the saved game, or online, with the seat in the game, so they're
+     * there when it's continued. The seat is given up once the game is over, which a trial's check can outlast.
+     */
     private fun saveProgress(game: GameSession) {
         if (!game.mode.inferno || game.mode.puzzle != null) return
         if (game.mode.onlineSide == null) return save(game)
-        val code = online?.ticket?.code ?: return
+        val code = online?.ticket?.code?.takeIf { it == resumableOnline?.code } ?: return
         onlinePrefs.edit { put(KEY_TRIALS + code, progress.encode()) }
     }
 
@@ -711,7 +729,7 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
     // AI: a language model to play against, and to design puzzles.
 
     /** The language model set up to play and design puzzles, and its settings screen's state. */
-    val ai = AiSetup(platform, viewModelScope)
+    val ai = AiSetup(platform, viewModelScope, onTestEnded = ::releaseIdleDeviceModel)
 
     /** What the AI said with its last turn, shown under the status. */
     var aiRemark by mutableStateOf<String?>(null)
@@ -724,6 +742,12 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         showingAiSettings = true
     }
 
+    private fun closeAiSettings() {
+        showingAiSettings = false
+        // As with a design that's left, a test still waiting is given up, and unloads the model once it ends.
+        if (ai.testing) ai.clearTest() else releaseIdleDeviceModel()
+    }
+
     /** What designing an AI puzzle is doing now; null when not designing. */
     var designing by mutableStateOf<String?>(null)
         private set
@@ -732,6 +756,14 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
     var designFailed by mutableStateOf<String?>(null)
         private set
     private var designJob: Job? = null
+
+    /** Whether a design, the open game or a test message needs the language model. */
+    private val modelInUse: Boolean get() = designJob?.isActive == true || session?.mode?.aiOpponent == true || ai.testing
+
+    /** Unloads the model on this phone once the AI settings, where it's tested, are closed and nothing else needs it. */
+    private fun releaseIdleDeviceModel() {
+        if (!showingAiSettings && !modelInUse) releaseDeviceModel()
+    }
 
     /** Stops designing an AI puzzle. */
     fun cancelDesign() {
@@ -748,15 +780,23 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         designJob = viewModelScope.launch {
             try {
                 val puzzle = AiGames.designPuzzle(model, generatedPuzzles.size + 1, theme) { designing = it }
+                ensureActive()
                 generatedPuzzles = generatedPuzzles + puzzle
                 val all = generatedPuzzles
                 launch(saving) { runCatching { replace(puzzleFile, PuzzleCodec.encodeAll(all)) } }
                 designing = null
                 startPuzzle(puzzle)
             } catch (e: AiException) {
+                // A model can still fail after its design was cancelled, which is no news.
+                ensureActive()
                 designFailed = e.message
+                // This design is over, so only something else can still need the model on this phone.
+                designJob = null
+                if (!modelInUse) releaseDeviceModel()
             } finally {
-                designing = null
+                // Once cancelled, `designing` may be another design's. The model on this phone was
+                // busy until now, and stays loaded only if something else has a use for it.
+                if (isActive) designing = null else if (!modelInUse) releaseDeviceModel()
             }
         }
     }
@@ -766,8 +806,10 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
 
     private val relay = RelayClient(platform.relayUrl)
 
-    /** The seat in an unfinished online game. Kept apart from progress, so backups leave it out (see backup_rules.xml). */
+    /** The seat in an unfinished online game, and the keys to join with. Kept apart from progress, so backups leave it out (see backup_rules.xml). */
     private val onlinePrefs = platform.values("online")
+
+    private val joinKeys = JoinKeys(onlinePrefs)
 
     /** Whether this build knows a relay to play online through. */
     val canPlayOnline: Boolean get() = relay.isConfigured
@@ -807,18 +849,21 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         private set
 
     /** Opens a game online, with this player, called [name], on [side], and a link to invite a friend to it. */
-    fun inviteFriend(variant: Variant, timelineLimit: Int?, side: Side, name: String, inferno: Boolean, quantum: Boolean) {
+    fun inviteFriend(variant: Variant, timelineLimit: Int?, side: Side, name: String, modes: Set<Mode>) {
         rememberName(name)
-        openOnline("Creating the game…") { startOnline(relay.create(variant, timelineLimit, side, name, inferno, quantum)) }
+        openOnline("Creating the game…") { startOnline(relay.create(variant, timelineLimit, side, name, modes)) }
     }
 
     /**
      * Looks up the game [code], from an invitation link or typed in, to show who invites this
      * player before they give their name ([acceptInvitation]). A game this player is already in
-     * just opens.
+     * just opens. One that's full may be so because the relay gave this player the seat and they
+     * never heard of it, so with a key kept for it they can still ask.
      */
     fun joinFriend(code: String) {
         val wanted = Ticket.parseCode(code) ?: return
+        // They would cover whatever opens now.
+        if (showingAiSettings) closeAiSettings()
         if (online?.ticket?.code == wanted) return
         val saved = resumableOnline
         if (saved?.code == wanted) {
@@ -827,8 +872,8 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
             return startOnline(saved)
         }
         openOnline("Looking up game ${Ticket.displayCode(wanted)}…") {
-            val found = relay.invitation(wanted)
-            if (found.full) throw RelayException("Full", 409)
+            val found = askAbout(wanted) { relay.invitation(wanted) }
+            if (found.full && wanted !in joinKeys) throw RelayException("Full", 409)
             invitation = found
         }
     }
@@ -838,7 +883,19 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         val accepted = invitation ?: return
         invitation = null
         rememberName(name)
-        openOnline("Joining ${accepted.hostName}'s game…") { startOnline(relay.join(accepted.code, name)) }
+        openOnline("Joining ${accepted.hostName}'s game…") {
+            startOnline(askAbout(accepted.code) { relay.join(accepted.code, name, joinKeys.of(accepted.code)) })
+            // Only now that the ticket is stored.
+            joinKeys.drop(accepted.code)
+        }
+    }
+
+    /** Runs [request] about the game [code]. If the game is gone or someone else has the seat, the key kept to join it is of no more use. */
+    private suspend fun <T> askAbout(code: String, request: suspend () -> T): T = try {
+        request()
+    } catch (e: RelayException) {
+        if (e.status == 404 || e.status == 409) joinKeys.drop(code)
+        throw e
     }
 
     private fun rememberName(name: String) {
@@ -880,18 +937,23 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
     private fun describe(e: IOException): String = when ((e as? RelayException)?.status) {
         404 -> "There's no game with this code. Check it, or ask for a new invitation: games are forgotten after a month."
         409 -> "This game already has two players."
-        RelayException.RULE_UNKNOWN -> "The game server doesn't know the Quantum rule yet. Switch Quantum off to play a friend."
+        RelayException.RULE_UNKNOWN -> unknownToServer(e.unknown)
         null -> "Couldn't reach the server. Check your internet connection."
         else -> "The game server had a problem. Try again in a minute."
     }
 
     /** Enters the online game [ticket] has a seat in, and stays connected while it's open. */
     private fun startOnline(ticket: Ticket) {
+        stopMakingPuzzles()
         leaveGame()
         showingPuzzles = false
         invitation = null
+        val replaced = resumableOnline?.code?.takeIf { it != ticket.code }
         resumableOnline = ticket
-        onlinePrefs.edit { put(KEY_ONLINE, ticket.encode()) }
+        onlinePrefs.edit {
+            put(KEY_ONLINE, ticket.encode())
+            if (replaced != null) put(KEY_TRIALS + replaced, null)
+        }
         online = OnlineStatus(ticket, relay.inviteLink(ticket.code))
         session = GameSession(ticket.mode)
         progress = onlinePrefs.getString(KEY_TRIALS + ticket.code)?.let(InfernoProgress::decode) ?: InfernoProgress()
