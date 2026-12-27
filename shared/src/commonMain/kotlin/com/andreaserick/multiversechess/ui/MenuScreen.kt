@@ -571,7 +571,8 @@ private fun InviteDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     "You'll get a link to send to your friend, to play on their own phone, tablet or PC. " +
-                        "${variant.displayName}, ${limitLabel(timelineLimit).lowercase()}${if (rules.isEmpty()) "" else ", with $rules"}, as chosen under Multiplayer.",
+                        "${variant.displayName}, ${limitLabel(timelineLimit).lowercase()}${if (rules.isEmpty()) "" else ", with $rules"}, as chosen under Multiplayer." +
+                        if (Mode.POSSESSION in modes) " For Possession, your friend needs the latest version of the app." else "",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 NameField(name, onChange = { name = it })

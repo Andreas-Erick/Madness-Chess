@@ -206,6 +206,7 @@ fun GameScreen(
         if (!covered && !dialogOpen) runCatching { keys.requestFocus() }
     }
 
+    val messages = remember { CardMessages() }
     var topBarHeight by remember { mutableIntStateOf(0) }
     BoxWithConstraints(
         modifier
@@ -233,6 +234,7 @@ fun GameScreen(
                 if (event.type != KeyEventType.KeyDown || covered) return@onKeyEvent false
                 when {
                     (event.key == Key.Enter || event.key == Key.NumPadEnter) && canEndTurn -> {
+                        messages.ask()
                         onSubmit()
                         true
                     }
@@ -391,7 +393,7 @@ fun GameScreen(
                         DropdownMenuItem(
                             text = { Text("Stuck? Check for a legal turn") },
                             enabled = session.isPlayersTurn && !thinking && !sending,
-                            onClick = { showMenu = false; onClaimNoLegalTurn() },
+                            onClick = { showMenu = false; messages.ask(); onClaimNoLegalTurn() },
                         )
                         DropdownMenuItem(
                             text = { Text("Resign") },
@@ -456,7 +458,8 @@ fun GameScreen(
                 TurnCard(
                     wraps = besideRail,
                     maxHeight = cardMaxHeight,
-                    news = { messages ->
+                    messages = messages,
+                    news = {
                         StatusLine(session, thinking || sending, online, aiName)
                         if (tips && !thinking && !sending) tip(session)?.let { TipLine(it, onHideTips) }
                         online?.let { OnlineNote(it, session, messages) }
@@ -474,21 +477,22 @@ fun GameScreen(
                             Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Palette.travelArrow)
                         }
                         if (session.mode.quantum && session.isPlayersTurn && !thinking && !sending) QuantumBar(session, onToggleSplit)
-                        LingeringText(aiRemark, messages.announce(aiRemark)) {
+                        // Said again after another turn, it's news again.
+                        LingeringText(aiRemark, messages.announce(aiRemark, session.log.size - state.turnMoves.size, awaited = state.sideToMove == session.mode.computerSide)) {
                             Text(it, style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic, color = Palette.ink)
                         }
                         val message = session.message?.let(::forDevice)
-                        LingeringText(message, messages.announce(message)) {
+                        LingeringText(message, messages.announce(message, messages.asked, awaited = thinking || sending)) {
                             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                         }
                     },
-                ) { onEndTurn ->
+                ) {
                     TurnButtons(wraps = besideRail, spacing = 8.dp) {
                         SecondaryButton(onClick = onUndo, enabled = session.previous != null && !sending) { Text("Undo") }
                         SecondaryButton(onClick = ::showPresent) { Text("Present") }
                         PrimaryButton(
                             onClick = {
-                                onEndTurn()
+                                messages.ask()
                                 onSubmit()
                             },
                             // After the game, End turn explains why the moves tried can't be played.

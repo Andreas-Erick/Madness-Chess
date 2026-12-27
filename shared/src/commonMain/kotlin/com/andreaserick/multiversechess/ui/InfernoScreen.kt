@@ -73,7 +73,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.andreaserick.multiversechess.engine.GameSession
 import com.andreaserick.multiversechess.engine.Outcome
@@ -118,6 +120,7 @@ fun InfernoScreen(
     camera: CameraState = remember { CameraState() },
 ) {
     var showHint by remember { mutableStateOf(false) }
+    val messages = remember { CardMessages() }
     val haptics = LocalHapticFeedback.current
     val reducedMotion = LocalReducedMotion.current
     val windowFocused = LocalWindowInfo.current.isWindowFocused
@@ -185,8 +188,10 @@ fun InfernoScreen(
             val card = LEAST_CARD + LEAST_CARD_TEXT * fontScale
             maxHeight - (WindowInsets.safeDrawing.getTop(this) + WindowInsets.safeDrawing.getBottom(this)).toDp() >= rows + card
         }
-        // Too narrow there for the clock and a whole soul beside it, both scroll.
-        val scrollsClock = maxWidth - rowInsets - TITLE_ROW_BUTTONS < leastSoulsRoom
+        // A friend's long name widens the clock while they play. Where it and a whole soul beside
+        // it can then be too wide, both scroll, whoever's turn it is.
+        val besideButtons = maxWidth - rowInsets - TITLE_ROW_BUTTONS
+        val clockAndSoul = clockWidth(opponent) + SOUL + SOUL_TEXT * density.fontScale
         // With large text a phone held sideways needs all the height under the title's row: a
         // docked card covers no board.
         var titleHeight by remember { mutableIntStateOf(0) }
@@ -258,7 +263,8 @@ fun InfernoScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             @Composable
-            fun clockAndSouls(modifier: Modifier, together: Boolean = false) {
+            fun clockAndSouls(modifier: Modifier, room: Dp) {
+                val together = room < clockAndSoul
                 val scroll = Modifier.horizontalScroll(rememberScrollState())
                 Row(if (together) modifier.then(scroll) else modifier, verticalAlignment = Alignment.CenterVertically) {
                     HellClock(seconds, clockRunning, opponent, active)
@@ -290,11 +296,11 @@ fun InfernoScreen(
                         )
                     }
                 } else {
-                    clockAndSouls(Modifier.weight(1f), together = scrollsClock)
+                    clockAndSouls(Modifier.weight(1f), room = besideButtons)
                 }
                 if (wide) {
                     Spacer(Modifier.width(16.dp))
-                    clockAndSouls(Modifier.widthIn(max = minOf(560.dp, soulsRoom)))
+                    clockAndSouls(Modifier.widthIn(max = minOf(560.dp, soulsRoom)), room = soulsRoom)
                 }
                 if (trial != null) {
                     Spacer(Modifier.width(8.dp))
@@ -309,7 +315,7 @@ fun InfernoScreen(
                 }
             }
             // Where the card reaches up past this row, the souls keep to the left of it.
-            if (titled && !wide) clockAndSouls(if (pastSouls) Modifier.widthIn(max = besideCard) else Modifier.fillMaxWidth())
+            if (titled && !wide) clockAndSouls(if (pastSouls) Modifier.widthIn(max = besideCard) else Modifier.fillMaxWidth(), room = if (pastSouls) besideCard else Dp.Infinity)
         }
 
         // Bottom: the trial's status and controls.
@@ -336,7 +342,8 @@ fun InfernoScreen(
                 TurnCard(
                     wraps = compact,
                     maxHeight = cardMaxHeight,
-                    news = { messages ->
+                    messages = messages,
+                    news = {
                         LingeringText(notice, messages.announce(notice)) {
                             Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Palette.flame)
                         }
@@ -366,11 +373,11 @@ fun InfernoScreen(
                             }
                         }
                         val message = trial?.message?.takeIf { !passed }?.let(::forDevice)
-                        LingeringText(message, messages.announce(message)) {
+                        LingeringText(message, messages.announce(message, messages.asked, awaited = checking)) {
                             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                         }
                     },
-                ) { onEndTurn ->
+                ) {
                     TurnButtons(wraps = compact, spacing = if (compact) 8.dp else 12.dp) {
                         if (passed) {
                             if (souls.any { !it.free }) {
@@ -391,7 +398,7 @@ fun InfernoScreen(
                             }
                             PrimaryButton(
                                 onClick = {
-                                    onEndTurn()
+                                    messages.ask()
                                     onSubmit()
                                 },
                                 enabled = trial != null && trial.state.canSubmit && !checking,
@@ -464,6 +471,10 @@ private val CARD_COLUMN = 384.dp
 private val CLOCK_AND_SOUL = 60.dp
 private val CLOCK_AND_SOUL_TEXT = 74.dp
 
+/** The same for one soul and the gap before it. */
+private val SOUL = 44.dp
+private val SOUL_TEXT = 19.dp
+
 /** What the top row takes beside the clock and the souls, where they have the title's place. */
 private val TITLE_ROW_BUTTONS = 196.dp
 
@@ -477,6 +488,23 @@ private val LEAST_CARD_TEXT = 60.dp
 
 /** Never narrower than its words where the buttons can take another row ([wraps]). */
 private fun Modifier.wordsWide(wraps: Boolean) = if (wraps) width(IntrinsicSize.Max) else this
+
+/** How narrow and how wide the clock can be, and the space beside its words. */
+private val CLOCK_WIDTHS = 76.dp..140.dp
+private val CLOCK_PADDING = 12.dp
+
+/** The clock's width at its widest in this game, whoever's turn it is. */
+@Composable
+private fun clockWidth(opponent: String): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val (time, turn) = MaterialTheme.typography.titleMedium to MaterialTheme.typography.labelSmall
+    return remember(opponent, density, measurer, time, turn) {
+        val words = listOf("Paused" to time, "your turn" to turn, "$opponent's turn" to turn)
+        val widest = words.maxOf { (text, style) -> measurer.measure(text, style, maxLines = 1).size.width }
+        with(density) { widest.toDp() + CLOCK_PADDING * 2 }.coerceIn(CLOCK_WIDTHS)
+    }
+}
 
 /**
  * Time left in the Inferno; paused, with whose turn it is, while the opponent plays. Low on time,
@@ -500,12 +528,12 @@ private fun HellClock(seconds: Int, running: Boolean, opponent: String, active: 
         border = BorderStroke(1.dp, if (low) Palette.threat else Palette.presentEdge),
         // The pulse is read while drawing, so it doesn't recompose the clock on every frame.
         modifier = Modifier
-            .widthIn(min = 76.dp, max = 140.dp)
+            .widthIn(min = CLOCK_WIDTHS.start, max = CLOCK_WIDTHS.endInclusive)
             .drawBehind {
                 drawRect(if (low) fill.copy(alpha = 0.25f + 0.25f * (pulse?.value ?: 1f)) else fill)
             },
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.padding(horizontal = CLOCK_PADDING, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 if (running) String.format(java.util.Locale.US, "%d:%02d", seconds / 60, seconds % 60) else "Paused",
                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TABULAR_NUMS),

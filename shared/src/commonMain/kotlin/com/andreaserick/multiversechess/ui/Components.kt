@@ -424,15 +424,16 @@ internal fun TurnButtons(wraps: Boolean, spacing: Dp, content: @Composable RowSc
  *
  * It rests at the top of the news, or at the buttons if they scroll too, and stays there as the
  * news changes; a new message is brought into view. Once the player has scrolled elsewhere it's
- * theirs, and nothing moves it until they come back or end their turn.
+ * theirs, and nothing moves it until they come back, end their turn or ask something else
+ * ([CardMessages.ask]).
  */
 @Composable
 internal fun TurnCard(
     wraps: Boolean,
     maxHeight: Dp,
-    news: @Composable ColumnScope.(CardMessages) -> Unit,
-    /** Given what to call as the player ends their turn: they're done reading then. */
-    buttons: @Composable (onEndTurn: () -> Unit) -> Unit,
+    messages: CardMessages,
+    news: @Composable ColumnScope.() -> Unit,
+    buttons: @Composable () -> Unit,
 ) {
     var buttonsHeight by remember { mutableIntStateOf(0) }
     val pinned = !wraps || with(LocalDensity.current) {
@@ -442,17 +443,22 @@ internal fun TurnCard(
     val whole = rememberScrollState(Int.MAX_VALUE)
     val above = rememberScrollState()
     val scroll = if (pinned) above else whole
-    val messages = remember { CardMessages() }
     // Where the card was last put, rather than scrolled to by the player.
     var placed by remember(scroll) { mutableIntStateOf(scroll.value) }
     val grace = with(LocalDensity.current) { 24.dp.roundToPx() }
     LaunchedEffect(scroll, grace) {
         var before: CardContent? = null
+        var asked = messages.asked
         snapshotFlow {
-            CardContent(scroll.maxValue, scroll.viewportSize, messages.latest, messages.latest?.top, messages.latest?.bottom, messages.arrivals) to scroll.isScrollInProgress
-        }.collect { (now, scrolling) ->
+            CardContent(scroll.maxValue, scroll.viewportSize, messages.latest, messages.latest?.top, messages.latest?.bottom, messages.arrivals) to
+                (messages.asked to scroll.isScrollInProgress)
+        }.collect { (now, player) ->
+            val (asks, scrolling) = player
             // Under the player's finger, or not measured yet.
             if (scrolling || now.end == Int.MAX_VALUE) return@collect
+            // They're done reading: this is as good a place as the card's own.
+            if (asks != asked) placed = scroll.value
+            asked = asks
             fun isAt(place: Int) = abs(scroll.value - place.coerceAtMost(now.end)) <= grace
             val old = before
             before = now
@@ -486,8 +492,8 @@ internal fun TurnCard(
         Column(
             if (pinned) Modifier.weight(1f, fill = false).verticalScroll(above) else Modifier,
             verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) { news(messages) }
-        Box(Modifier.onSizeChanged { buttonsHeight = it.height }) { buttons { placed = scroll.value } }
+        ) { news() }
+        Box(Modifier.onSizeChanged { buttonsHeight = it.height }) { buttons() }
     }
 }
 
@@ -508,16 +514,34 @@ internal class CardMessages {
     var latest by mutableStateOf<Message?>(null)
     var arrivals by mutableIntStateOf(0)
 
-    /** Announces [text] whenever it changes. The modifier given goes on what shows it. */
+    /** How often the player has asked for something that a message may answer. */
+    var asked by mutableIntStateOf(0)
+        private set
+
+    /** The player ends their turn, or asks for a check: they're done reading, and see the answer. */
+    fun ask() {
+        asked++
+    }
+
+    /**
+     * Announces [text] whenever it changes. The same text again is announced too, if it's an answer:
+     * [question] says which one it is the answer to, once it's no longer [awaited]. The modifier
+     * given goes on what shows it.
+     */
     @Composable
-    fun announce(text: String?): Modifier {
+    fun announce(text: String?, question: Int = 0, awaited: Boolean = false): Modifier {
         val message = remember { Message() }
-        LaunchedEffect(text) {
+        // What was announced last, and the question it answered.
+        var announced by remember { mutableStateOf<Pair<String, Int>?>(null) }
+        LaunchedEffect(text, question, awaited) {
             if (text != null) {
+                if (announced?.first == text && (awaited || announced?.second == question)) return@LaunchedEffect
+                announced = text to question
                 latest = message
                 arrivals++
-            } else if (latest === message) {
-                latest = null
+            } else {
+                announced = null
+                if (latest === message) latest = null
             }
         }
         return Modifier.onPlaced {
