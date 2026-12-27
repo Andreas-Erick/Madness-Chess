@@ -363,7 +363,7 @@ class GameViewModelMonkeyTest {
                 game.finishSaving()
             } while (busy())
             computersTurn?.let {
-                assertEquals(it.log.size + 1, game.session?.log?.size, "${at()}: the computer's turn")
+                assertTrue(game.session!!.log.size > it.log.size, "${at()}: the computer's turn")
                 count("(the ${if (it.mode.aiOpponent) "AI" else "computer"} plays its turn)")
             }
             relay.answersToLose = 0

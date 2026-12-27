@@ -55,6 +55,8 @@ class OnlineRejoinTest {
             }
         }
         assertTrue(seen.getValue("trials") > 80 && seen.getValue("returned") > 50 && seen.getValue("dropped") > 10, "$seen")
+        val needed = mapOf("left" to 50, "closed" to 80, "lost EVENT" to 15, "lost ECHO" to 15)
+        assertTrue(needed.all { (what, times) -> (seen[what] ?: 0) > times }, "$seen")
     }
 
     /** One game, between a player on this device and a friend whose turns are made up here. */
@@ -91,7 +93,7 @@ class OnlineRejoinTest {
                 2 -> if (random.nextInt(3) == 0) relay.disconnect(CODE).also { count("dropped") }
             }
             friendPlays()
-            if (game.online == null) game.rejoin()
+            if (game.online == null) rejoin()
             caughtUp()
         }
 
@@ -105,8 +107,9 @@ class OnlineRejoinTest {
                 step = "turn $turn, the player's, leaving after ${moves.first()}"
                 game.tapTurn(moves.take(1))
                 if (random.nextBoolean()) leave() else reopenApp()
-                game.rejoin()
+                rejoin()
                 caughtUp()
+                if (stayed.outcome != Outcome.Ongoing) return
             }
             val loss = if (random.nextInt(4) == 0) InvitingRelay.Loss.entries.random(random) else null
             step = "turn $turn, the player's, playing $moves, losing $loss"
@@ -120,7 +123,7 @@ class OnlineRejoinTest {
                 // Without closing the app, it connects again by itself, and sends its turn again if it has to.
                 if (random.nextInt(3) > 0) {
                     reopenApp()
-                    game.rejoin()
+                    rejoin()
                 }
             } else {
                 until { relay.events(CODE).size > watched }
@@ -163,10 +166,23 @@ class OnlineRejoinTest {
             count("closed")
         }
 
-        private fun GameViewModel.rejoin() = if (random.nextBoolean()) continueOnline() else joinFriend(CODE)
+        /** Goes back to the game, unless it ended before the player left: then the app has forgotten it, and there's nothing to go back to. */
+        private fun rejoin() {
+            val fromMenu = random.nextBoolean()
+            if (forgotten()) return
+            if (fromMenu) game.continueOnline() else game.joinFriend(CODE)
+        }
+
+        /** Whether the game is over, by the relay's events, and the player has left it knowing that. */
+        private fun forgotten(): Boolean {
+            watch()
+            return stayed.outcome != Outcome.Ongoing && game.online == null && game.resumableOnline == null
+        }
 
         /** The friend plays a turn, after bringing back a piece of theirs if they've won one back. */
         private fun friendPlays() {
+            watch()
+            if (stayed.outcome != Outcome.Ongoing) return
             val friend = stayed.copy(mode = stayed.mode.copy(onlineSide = ticket.side.opponent))
             val soul = friend.souls.indices.filter(friend::canFree).randomOrNull(random)?.takeIf { random.nextInt(3) == 0 }
             soul?.let { friend.free(it)?.returned }?.let { send(OnlineEvent.Free(soul, it)) }
@@ -190,6 +206,7 @@ class OnlineRejoinTest {
 
         /** Waits until the player's game is where it should be, and compares it with the one who stayed. */
         private suspend fun caughtUp() {
+            if (forgotten()) return
             until {
                 val before = watched
                 watch()

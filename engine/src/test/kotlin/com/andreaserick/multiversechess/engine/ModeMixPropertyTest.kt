@@ -19,17 +19,17 @@ class ModeMixPropertyTest {
     private var freed = 0
     private var branched = 0
     private var ended = 0
+    private var unmeasured = 0
 
     @Test
     fun `in every mix, a save in the middle of a turn is the same game, and both devices play the same`() {
         for ((seed, setup) in List(GAMES_EACH) { setups() }.flatten().withIndex()) play(seed, setup)
-        val seen = "$saves saves, $measured measurements, $changed changed pieces, $freed freed, $branched new timelines, $ended ended"
-        assertTrue(saves > 8_000 && measured > 400 && changed > 400 && freed > 150 && branched > 1_500 && ended > 0, seen)
+        val seen = "$saves saves, $measured measurements, $changed changed pieces, $freed freed, $branched new timelines, $ended ended, $unmeasured turns without a measurement"
+        assertTrue(saves > 8_000 && measured > 400 && changed > 400 && freed > 150 && branched > 1_500 && ended > 0 && unmeasured > 2_000, seen)
     }
 
     private fun setups(): List<GameMode> {
-        val mixes = Mode.entries.fold(listOf(emptySet<Mode>())) { sets, mode -> sets + sets.map { it + mode } }
-        return mixes.flatMap { modes ->
+        return MIXES.flatMap { modes ->
             Variant.entries.flatMap { variant ->
                 listOf(null, 1, 4, 99).map { GameMode(variant = variant, timelineLimit = it, modes = modes) }
             }
@@ -84,7 +84,107 @@ class ModeMixPropertyTest {
             measured += game.state.measurements.size
             // How a turn ended is left open: that search stops after a time, so it may differ from run to run.
             send(assertNotNull(OnlineEvent.between(game, game.copy(state = game.state.settle(game.seed).state)), at))
+            // With nothing left to chance, what the mover saw while tapping is what the event made of it.
+            if (game.state.measurements.isEmpty()) {
+                assertEquals(game.souls, mover().souls, "$at: the souls tapped and sent")
+                assertEquals(game.log, mover().log, "$at: the log tapped and sent")
+                unmeasured++
+            }
         }
+    }
+
+    /**
+     * Compares what each search says of a position with brute force, in games of few pieces of any
+     * kind, whose taken pieces come back from the Inferno. [CheckmateTest] does it for longer, but
+     * without the Inferno, fairy pieces, royal queens or a computer playing.
+     */
+    @Test
+    fun `in every mix, a game ends only where no turn is left, and every turn found is legal`() {
+        val games = Parallel.map(List(ENDING_GAMES) { it }, Parallel.threads) { seed -> judgeEndings(seed, MIXES[seed % MIXES.size]) }
+        for ((modes, played) in games.groupBy { it.modes }) {
+            val seen = "$modes: ${played.sumOf { it.settled }} settled, ${played.sumOf { it.ended }} over, ${played.sumOf { it.freed }} freed"
+            assertTrue(played.sumOf { it.settled } >= 300 && played.sumOf { it.ended } >= 10, seen)
+            if (Mode.INFERNO in modes) assertTrue(played.sumOf { it.freed } >= 40, seen)
+        }
+        assertEquals(MIXES.toSet(), games.map { it.modes }.toSet())
+    }
+
+    /** How many positions of a game with [modes] brute force could settle, in how many of them the search found no turn either, and how many pieces came back. */
+    private class Judged(val modes: Set<Mode>, val settled: Int, val ended: Int, val freed: Int)
+
+    private fun judgeEndings(seed: Int, modes: Set<Mode>): Judged {
+        val random = Random(seed)
+        var state = fewPieces(random, modes)
+        val taken = ArrayList<Piece>()
+        var settled = 0
+        var ended = 0
+        var freed = 0
+        for (step in 0 until ENDING_TURNS) {
+            val at = "seed $seed step $step, $modes, limit ${state.timelineLimit}"
+            if (Mode.INFERNO in modes) {
+                val piece = taken.filter { it.side == state.sideToMove }.randomOrNull(random)?.takeIf { random.nextBoolean() }
+                piece?.let { Inferno.returnSquare(state, it) }?.let {
+                    state = state.withPiece(it, piece)
+                    taken -= piece
+                    freed++
+                }
+            }
+            val expected = try {
+                BruteForce(BRUTE_FORCE_CAP).hasLegalTurn(state)
+            } catch (_: BudgetExceeded) {
+                null
+            }
+            if (expected != null) settled++
+            val whole = TurnSearch(ENDING_BUDGET).findLegalTurn(state)
+            if (whole == TurnSearchResult.NoLegalTurn && expected == false) ended++
+            for ((name, result) in listOf("whole search" to whole, "exact stage" to TurnSearch(ENDING_BUDGET).exact(state, state.quantum))) {
+                if (result is TurnSearchResult.Found) {
+                    assertLegal(state, result.result.turnMoves, "$at: $name")
+                    assertTrue(expected != false, "$at: $name finds ${result.result.turnMoves}, brute force nothing")
+                }
+                if (result == TurnSearchResult.NoLegalTurn) assertTrue(expected != true, "$at: $name calls it over, and it isn't")
+            }
+            // Mostly a random turn, and sometimes the computer's, which looks at a few positions and has all the time it needs.
+            val moves = (if (random.nextInt(6) == 0) thinker(seed).chooseTurn(state) else quantumTurn(state, random)) ?: break
+            assertLegal(state, moves, "$at: played")
+            val after = moves.fold(state) { position, move ->
+                position.apply(move).also { if (it.measurements.size == position.measurements.size) position.capturedBy(move)?.let(taken::add) }
+            }
+            val settledTurn = after.settle(random.nextLong())
+            taken += settledTurn.taken
+            taken.replaceAll { it.copy(moved = true, pair = 0) }
+            state = settledTurn.state
+        }
+        return Judged(modes, settled, ended, freed)
+    }
+
+    private fun thinker(seed: Int) = ComputerPlayer(Random(seed), thinkMillis = 600_000, candidates = 12, nodeBudget = 300, deepened = 2, replies = 12, replyBudget = 300, threads = 1)
+
+    /** Whether [moves] are a whole legal turn from [start], each of them allowed when it's played. */
+    private fun assertLegal(start: GameState, moves: List<Move>, at: String) {
+        val end = moves.fold(start) { state, move ->
+            assertEquals(move, state.moveTo(move.from, move.to, move.split), "$at $moves")
+            state.apply(move)
+        }
+        assertTrue(end.canSubmit && !end.isInCheck(start.sideToMove), "$at $moves")
+    }
+
+    /** One board with a king, or for Black at times a royal queen, and two to four other pieces a side, of any kind. */
+    private fun fewPieces(random: Random, modes: Set<Mode>): GameState {
+        val free = (0 until 64).map { Square(it % 8, it / 8) }.shuffled(random).toMutableList()
+        val pieces = ArrayList<Pair<Square, Piece>>()
+        for (side in Side.entries) {
+            val royal = if (side == Side.BLACK && random.nextInt(4) == 0) PieceType.ROYAL_QUEEN else PieceType.KING
+            pieces += free.removeAt(0) to Piece(royal, side, moved = true)
+            repeat(2 + random.nextInt(3)) {
+                val type = PieceType.entries.filter { !it.isRoyal }.random(random)
+                val square = free.first { !type.isPawnLike || it.y in 1..6 }
+                free -= square
+                pieces += square to Piece(type, side, moved = !(type.isPawnLike && square.y == if (side == Side.WHITE) 1 else 6))
+            }
+        }
+        val board = Board.parse(*Array(8) { "........" }).with(pieces)
+        return GameState(mapOf(0 to Timeline(0, 0, listOf(board))), Side.WHITE, timelineLimit = listOf(null, 0, 1, 2, 3).random(random), modes = modes)
     }
 
     private fun turnFrom(state: GameState, random: Random): List<Move>? =
@@ -152,11 +252,19 @@ class ModeMixPropertyTest {
     }
 
     private companion object {
+        val MIXES = Mode.entries.fold(listOf(emptySet<Mode>())) { sets, mode -> sets + sets.map { it + mode } }
+
         /** Games in each mix of modes, position and limit. */
         const val GAMES_EACH = 2
         const val TURNS = 14
 
         /** Positions looked at for a legal turn when no random one was found. */
         const val SEARCH_BUDGET = 2_000
+
+        /** Games whose endings are judged, how long they get, and how many positions each search may look at. */
+        const val ENDING_GAMES = 480
+        const val ENDING_TURNS = 16
+        const val ENDING_BUDGET = 10_000
+        const val BRUTE_FORCE_CAP = 4_000
     }
 }
