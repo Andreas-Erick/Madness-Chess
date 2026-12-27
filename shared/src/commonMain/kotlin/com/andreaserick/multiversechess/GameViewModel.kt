@@ -725,11 +725,14 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
         progress = InfernoProgress()
     }
 
-    /** Keeps the trials passed: with the saved game, or online, with the seat in the game, so they're there when it's continued. */
+    /**
+     * Keeps the trials passed: with the saved game, or online, with the seat in the game, so they're
+     * there when it's continued. The seat is given up once the game is over, which a trial's check can outlast.
+     */
     private fun saveProgress(game: GameSession) {
         if (!game.mode.inferno || game.mode.puzzle != null) return
         if (game.mode.onlineSide == null) return save(game)
-        val code = online?.ticket?.code ?: return
+        val code = online?.ticket?.code?.takeIf { it == resumableOnline?.code } ?: return
         onlinePrefs.edit { put(KEY_TRIALS + code, progress.encode()) }
     }
 

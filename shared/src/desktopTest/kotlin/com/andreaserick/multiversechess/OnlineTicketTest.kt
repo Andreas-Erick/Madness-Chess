@@ -202,6 +202,29 @@ class OnlineTicketTest {
         }
     }
 
+    /** They'd be kept for good: the game was forgotten with the trials for it, and no other game has its code. */
+    @Test
+    fun `a trial checked only after the game is over isn't kept`() = onMain {
+        val played = knightTaken { }
+        Relay(setOf(Mode.INFERNO), played.events).use { relay ->
+            val game = games.open(relay.platform)
+            game.continueOnline()
+            until { game.online?.connected == true && game.session!!.souls.isNotEmpty() }
+            game.enterHell()
+            for ((from, to) in game.trial!!.mode.puzzle!!.solution) {
+                game.trialTap(from)
+                game.trialTap(to)
+            }
+            val over = OnlineEvent.End(Outcome.Resignation(Side.WHITE))
+            relay.pass(played.events.size, JSONObject().put("side", "BLACK").put("event", OnlineEvent.encode(over)))
+            until { game.session!!.outcome != Outcome.Ongoing }
+            game.submitTrial()
+            until { !game.trialChecking }
+            assertTrue(game.trial!!.outcome is Outcome.Checkmate)
+            assertEquals(emptyMap(), relay.platform.stored["online"].orEmpty().toMap())
+        }
+    }
+
     @Test
     fun `a puzzle still being designed doesn't take the place of an online game`() = onMain {
         val played = Played(emptySet()).turn("e2", "e4")
