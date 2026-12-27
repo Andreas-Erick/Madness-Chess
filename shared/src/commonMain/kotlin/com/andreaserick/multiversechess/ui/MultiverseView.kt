@@ -472,7 +472,7 @@ private fun DrawScope.drawTimelineRail(
         if (slice == SliceView.HISTORY && l != anchor.l) continue
         // Branches are named above their first board, the first timeline to the left of it.
         val labelLeft = columns.x(timeline.start) - if (timeline.parent == null) Layout.SQ * 3 else 0f
-        if (labelReadable && camera.toScreen(Offset(labelLeft, 0f)).x >= 0f) continue
+        if (labelReadable && camera.toScreen(Offset(labelLeft, 0f)).x >= camera.coveredLeft) continue
         val active = state.isActive(l)
         val inCheck = l in checked
         // A timeline in check says so in words as well as with its red ring.
@@ -483,7 +483,8 @@ private fun DrawScope.drawTimelineRail(
         if (top < camera.coveredTop - 40f || top + chipSize.height > size.height - camera.coveredBottom + 40f) continue
         if (top < lastBottom + 8.dp.toPx()) continue
         lastBottom = top + chipSize.height
-        val chip = Rect(Offset(margin, top), chipSize)
+        val left = camera.coveredLeft + margin
+        val chip = Rect(Offset(left, top), chipSize)
         val radius = CornerRadius(4.dp.toPx())
         val ring = when (l) {
             in checked -> Palette.threat
@@ -499,7 +500,7 @@ private fun DrawScope.drawTimelineRail(
             radius,
             style = Stroke(width = (if (ring != null) 2.5f else 1f).dp.toPx()),
         )
-        drawText(text, topLeft = Offset(margin + padX, top + padY))
+        drawText(text, topLeft = Offset(left + padX, top + padY))
         rail.chips += l to chip
     }
 }

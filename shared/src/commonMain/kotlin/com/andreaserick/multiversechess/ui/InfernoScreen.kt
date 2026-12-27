@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -154,7 +155,8 @@ fun InfernoScreen(
             // reaching the board behind.
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
     ) {
-        val cardMaxHeight = maxHeight * 0.45f
+        // A phone held sideways is short: with large text its buttons take two rows.
+        val cardMaxHeight = maxHeight * if (compactDock(maxWidth, maxHeight)) 0.55f else 0.45f
         // A little room between the card and what the camera frames above it.
         val coveredGap = with(LocalDensity.current) { 16.dp.toPx() }
         // Held sideways, the trial's card sits in the bottom corner, as the board's does.
@@ -162,9 +164,16 @@ fun InfernoScreen(
         val compact = compactDock(maxWidth, maxHeight)
         // A navigation bar or cutout at the side pushes a docked phone's card further in.
         val sideInset = if (compact) WindowInsets.safeDrawing.getRight(LocalDensity.current, LocalLayoutDirection.current) else 0
+        val leftInset = if (compact) WindowInsets.safeDrawing.getLeft(LocalDensity.current, LocalLayoutDirection.current) else 0
         // Wide enough (a tablet, or a phone held sideways) for the clock and the souls to share the
-        // title's row, leaving more of the height for the trial.
-        val wide = maxWidth >= 840.dp || (docked && maxWidth >= 600.dp)
+        // title's row, leaving more of the height for the trial. They have what that row's buttons
+        // and title leave, and take a row of their own if that's too little, as with large text.
+        val density = LocalDensity.current
+        val rowInsets = with(density) {
+            (WindowInsets.safeDrawing.getLeft(this, LocalLayoutDirection.current) + WindowInsets.safeDrawing.getRight(this, LocalLayoutDirection.current)).toDp()
+        }
+        val soulsRoom = maxWidth - rowInsets - TITLE_ROW_REST - TITLE_ROOM * density.fontScale
+        val wide = (maxWidth >= 840.dp || docked) && soulsRoom >= SOULS_ROOM * density.fontScale
         // What the card covers, for the camera: the whole bottom, or when docked only its corner
         // (the card and the 12 dp around it), so boards can use the full height beside it.
         val cardMargin = with(LocalDensity.current) { 24.dp.toPx() }
@@ -173,11 +182,12 @@ fun InfernoScreen(
         // Told as the card is measured, so the camera knows before it first frames the boards,
         // and again when the screen turns (docking can change without the card's height changing).
         fun reportCovered() {
+            camera.coveredLeft = leftInset.toFloat()
             camera.coveredBottom = if (docked) 0f else bottomBand + coveredGap
             camera.coveredCornerHeight = if (docked) bottomBand + coveredGap else 0f
             camera.coveredCornerWidth = if (docked) cardWidth + cardMargin + coveredGap + sideInset else 0f
         }
-        LaunchedEffect(docked, sideInset) { reportCovered() }
+        LaunchedEffect(docked, sideInset, leftInset) { reportCovered() }
         InfernoDepths({ time.floatValue }, { camera.offset }, Modifier.fillMaxSize())
         if (trial != null) {
             // On a layer of its own, so the fire moving behind and in front doesn't redraw the boards.
@@ -236,7 +246,7 @@ fun InfernoScreen(
                 }
                 if (wide) {
                     Spacer(Modifier.width(16.dp))
-                    clockAndSouls(Modifier.widthIn(max = 560.dp))
+                    clockAndSouls(Modifier.widthIn(max = minOf(560.dp, soulsRoom)))
                 }
                 if (trial != null) {
                     Spacer(Modifier.width(8.dp))
@@ -311,7 +321,7 @@ fun InfernoScreen(
                             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TurnButtons(wraps = compact, spacing = if (compact) 8.dp else 12.dp) {
                         if (passed) {
                             if (souls.any { !it.free }) {
                                 SecondaryButton(onClick = onLeave, modifier = Modifier.weight(1f)) { Text("To the board", maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -332,8 +342,9 @@ fun InfernoScreen(
                             PrimaryButton(
                                 onClick = onSubmit,
                                 enabled = trial != null && trial.state.canSubmit && !checking,
-                                modifier = Modifier.weight(1.4f),
-                            ) { Text("End turn", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                // Never narrower than its words where the buttons can take another row.
+                                modifier = Modifier.weight(1.4f).then(if (compact) Modifier.width(IntrinsicSize.Max) else Modifier),
+                            ) { Text("End turn", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                         }
                     }
                 }
@@ -383,6 +394,13 @@ fun InfernoScreen(
         )
     }
 }
+
+/** What the top row of the Inferno takes beside the souls and the title: padding, gaps and three buttons. */
+private val TITLE_ROW_REST = 212.dp
+
+/** The least the title is left, and the least the clock and souls make do with, at ordinary text size. */
+private val TITLE_ROOM = 160.dp
+private val SOULS_ROOM = 180.dp
 
 /**
  * Time left in the Inferno; paused, with whose turn it is, while the opponent plays. Low on time,

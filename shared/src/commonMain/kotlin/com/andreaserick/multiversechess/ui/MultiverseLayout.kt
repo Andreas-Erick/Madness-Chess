@@ -122,6 +122,9 @@ class CameraState {
     var coveredTop by mutableFloatStateOf(0f)
     var coveredBottom by mutableFloatStateOf(0f)
 
+    /** The same at the left edge: the camera cutout of a phone turned that way. */
+    var coveredLeft by mutableFloatStateOf(0f)
+
     /**
      * A control covering only the bottom-right corner (a card docked there on a tablet held
      * sideways), in pixels: focusing uses the space above it or beside it, whichever shows more.
@@ -144,8 +147,8 @@ class CameraState {
     private val mutex = MutatorMutex()
 
     /**
-     * Where an area can be shown, in pixels: between the covered top and bottom, and with a covered
-     * corner, either above it across the full width or beside it down to the bottom. A sliver too
+     * Where an area can be shown, in pixels: right of the covered left edge, between the covered top
+     * and bottom, and with a covered corner, either above it across the full width or beside it down to the bottom. A sliver too
      * thin to play in is left out: in a view wider than high, one under a fifth of its height. With
      * no area left (bars taller than the screen), the whole view is used, and the board shows partly
      * behind them.
@@ -155,11 +158,11 @@ class CameraState {
             val width = viewSize.width.toFloat()
             val bottom = viewSize.height - coveredBottom
             val candidates = if (coveredCornerWidth <= 0f || coveredCornerHeight <= 0f) {
-                listOf(Rect(0f, coveredTop, width, bottom))
+                listOf(Rect(coveredLeft, coveredTop, width, bottom))
             } else {
                 listOf(
-                    Rect(0f, coveredTop, width, bottom - coveredCornerHeight),
-                    Rect(0f, coveredTop, width - coveredCornerWidth, bottom),
+                    Rect(coveredLeft, coveredTop, width, bottom - coveredCornerHeight),
+                    Rect(coveredLeft, coveredTop, width - coveredCornerWidth, bottom),
                 )
             }
             // A small phone held upright has little above its card, and keeps the board there.

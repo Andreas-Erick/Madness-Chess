@@ -94,6 +94,20 @@ class CameraStatePropertyTest {
         assertTrue(camera.toScreen(board.bottomRight).y <= 568f - 388f, "board under the card")
     }
 
+    /** A phone turned to the left, with its camera's cutout down that edge. */
+    @Test
+    fun `a covered left edge stays clear`() = runBlocking {
+        val camera = camera().apply {
+            viewSize = IntSize(640, 360)
+            coveredLeft = 48f
+            coveredTop = 104f
+            coveredCornerWidth = 440f
+            coveredCornerHeight = 230f
+        }
+        camera.focus(board)
+        assertTrue(camera.toScreen(board.topLeft).x >= 48f, "the board starts at ${camera.toScreen(board.topLeft).x}")
+    }
+
     @Test
     fun `framing without a new zoom gets back a lost one`() = runBlocking {
         for (lost in listOf(0f, Float.NaN, Float.POSITIVE_INFINITY)) {
@@ -147,6 +161,7 @@ class CameraStatePropertyTest {
                     0 -> {
                         camera.viewSize = IntSize(random.nextInt(0, 1_600), random.nextInt(0, 1_200))
                         camera.coveredTop = random.nextInt(0, 400).toFloat()
+                        camera.coveredLeft = random.nextInt(0, 200).toFloat()
                         camera.coveredBottom = random.nextInt(0, 1_300).toFloat()
                         val corner = random.nextBoolean()
                         camera.coveredCornerWidth = if (corner) random.nextInt(0, 1_700).toFloat() else 0f

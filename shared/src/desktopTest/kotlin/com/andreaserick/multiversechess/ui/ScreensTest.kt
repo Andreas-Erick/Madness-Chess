@@ -32,9 +32,12 @@ import com.andreaserick.multiversechess.MadnessChess
 import com.andreaserick.multiversechess.engine.GameMode
 import com.andreaserick.multiversechess.engine.GameSession
 import com.andreaserick.multiversechess.engine.Mode
+import com.andreaserick.multiversechess.engine.PieceType
 import com.andreaserick.multiversechess.engine.Pos
 import com.andreaserick.multiversechess.engine.Side
+import com.andreaserick.multiversechess.engine.Soul
 import com.andreaserick.multiversechess.engine.Variant
+import com.andreaserick.multiversechess.engine.WaitingSoul
 import com.andreaserick.multiversechess.online.OnlineStatus
 import com.andreaserick.multiversechess.online.Ticket
 import java.io.File
@@ -242,12 +245,13 @@ class ScreensTest {
     @Test
     fun `a phone held sideways keeps the board and the slice buttons in view`() = onMain {
         for ((width, height) in SIDEWAYS_PHONES) {
-            for ((bars, right, bottom) in BARS) {
+            for ((bars, left, right, bottom) in BARS) {
                 for (dark in listOf(false, true)) {
-                    Phone("sideways-$width-$height-$bars-${if (dark) "dark" else "light"}", width, height, right, bottom, dark).use { phone ->
+                    Phone("sideways-$width-$height-$bars-${if (dark) "dark" else "light"}", width, height, right, bottom, dark, left = left).use { phone ->
                         phone.settle()
                         phone.assertPlayable("tips")
                         phone.drag()
+                        phone.assertInReach("dragged")
                         phone.press("Hide tips")
                         phone.press("Present")
                         phone.assertPlayable("no-tips")
@@ -264,14 +268,49 @@ class ScreensTest {
     @Test
     fun `a trial on a phone held sideways keeps its board and buttons in view`() = onMain {
         for ((width, height) in listOf(640 to 360, 780 to 360, 830 to 393, 915 to 412)) {
-            for ((bars, right, bottom) in BARS) {
+            for ((bars, left, right, bottom) in BARS) {
                 for (dark in listOf(false, true)) {
                     for (boards in listOf("one", "many")) {
-                        Phone("trial-$boards-$width-$height-$bars-${if (dark) "dark" else "light"}", width, height, right, bottom, dark, inferno = true, camera = CameraState()).use { phone ->
+                        Phone("trial-$boards-$width-$height-$bars-${if (dark) "dark" else "light"}", width, height, right, bottom, dark, inferno = true, camera = CameraState(), left = left).use { phone ->
                             phone.descend(boards == "many")
                             phone.settle()
                             phone.assertTrialPlayable()
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    /** With the system's text enlarged, the turn's buttons take another row rather than be cut. */
+    @Test
+    fun `large text leaves the turn's buttons whole`() = onMain {
+        for ((width, height) in listOf(640 to 360, 780 to 360, 915 to 412)) {
+            for (fontScale in listOf(1f, 1.3f, 1.5f, 2f)) {
+                for (inferno in listOf(false, true)) {
+                    val name = "text-${if (inferno) "trial" else "game"}-$width-$height-$fontScale"
+                    val camera = if (inferno) CameraState() else null
+                    Phone(name, width, height, right = 0, bottom = 24, dark = false, inferno = inferno, camera = camera, fontScale = fontScale).use { phone ->
+                        if (inferno) phone.descend(manyBoards = false)
+                        phone.settle()
+                        phone.assertButtonsWhole()
+                    }
+                }
+            }
+        }
+    }
+
+    /** Many pieces waiting in the Inferno scroll; the buttons beside them keep their size. */
+    @Test
+    fun `the souls never crowd out the trial's buttons`() = onMain {
+        for ((width, height) in listOf(640 to 360, 780 to 360, 915 to 412, 700 to 600)) {
+            for ((bars, left, right, bottom) in BARS) {
+                for (souls in listOf(1, 7, 16)) {
+                    val name = "souls-$souls-$width-$height-$bars"
+                    Phone(name, width, height, right, bottom, dark = false, inferno = true, camera = CameraState(), left = left, souls = souls).use { phone ->
+                        phone.descend(manyBoards = false)
+                        phone.settle()
+                        phone.assertSoulsFit()
                     }
                 }
             }
@@ -325,6 +364,11 @@ class ScreensTest {
         private val inferno: Boolean = false,
         /** Draws the game's screen alone, or the Inferno's, with this camera to look into. */
         private val camera: CameraState? = null,
+        private val left: Int = 0,
+        /** The system's text size. */
+        fontScale: Float = 1f,
+        /** How many pieces wait in the Inferno, if not the game's own. */
+        private val souls: Int? = null,
     ) : AutoCloseable {
         private val owners = mutableListOf<SemanticsOwner>()
         private val viewModel = games.open(FakePlatform(File(dir, name).apply { mkdirs() })).apply {
@@ -334,7 +378,7 @@ class ScreensTest {
         private var size = IntSize(width, height)
         private val surface = SkiaSurface.makeRasterN32Premul(1000, 900)
         private val scene = CanvasLayersComposeScene(
-            density = Density(1f),
+            density = Density(1f, fontScale),
             size = size,
             coroutineContext = Dispatchers.Main,
             platformContext = object : PlatformContext by PlatformContext.Empty() {
@@ -347,12 +391,12 @@ class ScreensTest {
                 override val windowInsets = object : PlatformWindowInsets {
                     override val systemBars get() = insets()
                     override val statusBars get() = PlatformInsets(top = STATUS_BAR)
-                    override val navigationBars get() = PlatformInsets(right = right, bottom = bottom)
+                    override val navigationBars get() = PlatformInsets(left = left, right = right, bottom = bottom)
                 }
             },
         )
 
-        private fun insets() = PlatformInsets(top = STATUS_BAR, right = right, bottom = bottom)
+        private fun insets() = PlatformInsets(left = left, top = STATUS_BAR, right = right, bottom = bottom)
 
         init {
             scene.setContent {
@@ -374,7 +418,8 @@ class ScreensTest {
         private fun Trial(camera: CameraState) {
             val side = viewModel.session!!.playerSide
             InfernoScreen(
-                side = side, opponent = side.opponent.displayName, souls = viewModel.hellSouls(), chosen = viewModel.trialSoul,
+                side = side, opponent = side.opponent.displayName, souls = souls?.let { n -> List(n) { WaitingSoul(it, Soul(PieceType.PAWN, side), solved = 0) } } ?: viewModel.hellSouls(),
+                chosen = viewModel.trialSoul,
                 trial = trial, checking = false, seconds = 90, clockRunning = true,
                 notice = null, ended = null, onChoose = {}, onTap = {}, onSubmit = {}, onUndo = {}, onRestart = {},
                 onSkip = {}, onNext = {}, onLeave = {}, active = true, camera = camera,
@@ -503,7 +548,7 @@ class ScreensTest {
          */
         private fun assertPlayable(stage: String, title: String, turnButtons: List<String>, others: List<String>) {
             shot("$name-$stage")
-            val screen = Rect(0f, STATUS_BAR.toFloat(), size.width - right.toFloat(), size.height - bottom.toFloat())
+            val screen = Rect(left.toFloat(), STATUS_BAR.toFloat(), size.width - right.toFloat(), size.height - bottom.toFloat())
             fun onScreen(part: Rect) = part.left >= screen.left && part.top >= screen.top && part.right <= screen.right && part.bottom <= screen.bottom
             val turn = turnButtons.map { label ->
                 assertWhole(label)
@@ -529,12 +574,54 @@ class ScreensTest {
             }
         }
 
-        fun assertPlayable(stage: String) = assertPlayable(
-            stage,
-            "White to move",
-            listOf("Undo", "Present", "End turn"),
-            listOf("Show the whole multiverse", "History view: this timeline through time", "Parallel view: this moment across timelines"),
-        )
+        /** The board still shows, and the card's column leaves the slice buttons clear: true even after a drag. */
+        fun assertInReach(stage: String) {
+            shot("$name-$stage")
+            // The narrowest phones have the room for less of a board.
+            assertTrue(boardPixels() > if (size.width < 740) 4_000 else 6_000, "$name $stage: ${boardPixels()} pixels of board")
+            val card = Rect(button("Undo").boundsInRoot.left - 18, 0f, button("End turn").boundsInRoot.right + 18, size.height.toFloat())
+            for (label in SLICE_BUTTONS) {
+                val rail = button(label).boundsInRoot
+                assertTrue(!rail.overlaps(card), "$name $stage: the card at $card covers $label at $rail")
+                assertTrue(rail.bottom <= size.height - bottom && rail.right <= size.width - right, "$name $stage: $label at $rail")
+            }
+        }
+
+        fun assertPlayable(stage: String) {
+            assertInReach(stage)
+            assertPlayable(stage, "White to move", listOf("Undo", "Present", "End turn"), SLICE_BUTTONS)
+        }
+
+        /** The card's buttons read in full, and none is cut by the card or the screen's edge. */
+        fun assertButtonsWhole() {
+            shot(name)
+            for (label in listOf(if (inferno) "New trial" else "Present", "Undo", "End turn")) {
+                assertWhole(label)
+                val node = button(label)
+                val shown = node.boundsInRoot
+                assertTrue(shown.width == node.size.width.toFloat() && shown.height == node.size.height.toFloat() && shown.height >= 40f, "$name: $label shows as $shown of ${node.size}")
+                assertTrue(shown.bottom <= size.height - bottom && shown.right <= size.width - right, "$name: $label at $shown")
+            }
+        }
+
+        /** The way back, Restart and Hint keep their size, the title shows, and every soul can be scrolled to. */
+        suspend fun assertSoulsFit() {
+            shot(name)
+            for (label in listOf("Back to the board", "Start the trial over", "Hint")) {
+                val shown = button(label).boundsInRoot
+                assertTrue(shown.width == 48f && shown.height == 48f && shown.left >= left && shown.right <= size.width - right, "$name: $label at $shown")
+            }
+            val title = assertNotNull(nodes().firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "The Inferno" } }, "$name: no title")
+            assertTrue(title.boundsInRoot.width >= 100f, "$name: the title at ${title.boundsInRoot}")
+            fun chips() = nodes().filter { node -> node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith("Your pawn") } }
+            assertTrue(chips().size == souls, "$name: ${chips().size} souls")
+            fun assertSeen(chip: SemanticsNode, which: String) = assertTrue(chip.boundsInRoot.width == chip.size.width.toFloat() && chip.size.width > 0, "$name: the $which soul shows as ${chip.boundsInRoot} of ${chip.size}")
+            assertSeen(chips().first(), "first")
+            val row = assertNotNull(nodes().firstOrNull { SemanticsProperties.HorizontalScrollAxisRange in it.config }, "$name: the souls don't scroll")
+            assertNotNull(row.config[SemanticsActions.ScrollBy].action)(10_000f, 0f)
+            settle()
+            assertSeen(chips().last(), "last")
+        }
 
         fun assertTrialPlayable() {
             assertPlayable(
@@ -582,9 +669,13 @@ class ScreensTest {
         assertTrue(blue < 20, "$blue blue pixels")
     }
 
+    private data class Bars(val name: String, val left: Int, val right: Int, val bottom: Int)
+
     private companion object {
         const val STATUS_BAR = 24
+        val SLICE_BUTTONS = listOf("Show the whole multiverse", "History view: this timeline through time", "Parallel view: this moment across timelines")
         val SIDEWAYS_PHONES = listOf(640 to 360, 667 to 375, 740 to 360, 780 to 360, 830 to 393, 915 to 412)
-        val BARS = listOf(Triple("below", 0, 24), Triple("side", 48, 0))
+        /** The bars' name and the insets left, right and below; "left" is a phone turned that way, with its camera there. */
+        val BARS = listOf(Bars("below", 0, 0, 24), Bars("side", 0, 48, 0), Bars("left", 48, 0, 24))
     }
 }

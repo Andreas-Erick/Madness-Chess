@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -275,6 +276,8 @@ fun GameScreen(
         // A navigation bar or cutout at the side pushes the card further in.
         val sideInset = if (besideRail) WindowInsets.safeDrawing.getRight(LocalDensity.current, LocalLayoutDirection.current) else 0
         val besideCard = with(LocalDensity.current) { railSpace.toPx() } + sideInset
+        // Turned the other way, the cutout is on the left, where the boards are.
+        val leftInset = if (besideRail) WindowInsets.safeDrawing.getLeft(LocalDensity.current, LocalLayoutDirection.current) else 0
         // A little room between the card and what the camera frames above it.
         val coveredGap = with(LocalDensity.current) { 16.dp.toPx() }
         // What the card covers, for the camera: the whole bottom, or when docked only its corner
@@ -285,11 +288,12 @@ fun GameScreen(
         // Told as the card is measured, so the camera knows before it first frames the boards,
         // and again when the screen turns (docking can change without the card's height changing).
         fun reportCovered() {
+            camera.coveredLeft = leftInset.toFloat()
             camera.coveredBottom = if (docked) 0f else bottomBand + coveredGap
             camera.coveredCornerHeight = if (docked) bottomBand + coveredGap else 0f
             camera.coveredCornerWidth = if (docked) cardWidth + cardMargin + coveredGap + besideCard else 0f
         }
-        LaunchedEffect(docked, besideCard) { reportCovered() }
+        LaunchedEffect(docked, besideCard, leftInset) { reportCovered() }
         val floor = remember(session.mode) { FloorPattern(session.mode.modes) }
         MultiverseView(session, camera, onTap, Modifier.fillMaxSize(), slice, backdrop = { floor.draw(this) })
 
@@ -462,15 +466,16 @@ fun GameScreen(
                             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TurnButtons(wraps = besideRail, spacing = 8.dp) {
                         SecondaryButton(onClick = onUndo, enabled = session.previous != null && !sending) { Text("Undo") }
                         SecondaryButton(onClick = ::showPresent) { Text("Present") }
                         PrimaryButton(
                             onClick = onSubmit,
                             // After the game, End turn explains why the moves tried can't be played.
                             enabled = canEndTurn,
-                            modifier = Modifier.weight(1f),
-                        ) { Text("End turn", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            // Never narrower than its words where the buttons can take another row.
+                            modifier = Modifier.weight(1f).then(if (besideRail) Modifier.width(IntrinsicSize.Max) else Modifier),
+                        ) { Text("End turn", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                     }
                 }
             }

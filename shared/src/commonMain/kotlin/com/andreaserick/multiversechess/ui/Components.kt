@@ -20,7 +20,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -384,3 +387,17 @@ internal fun compactDock(width: Dp, height: Dp) = cardDocks(width, height) && (w
 
 /** A docked card's width there: as on a phone held upright, and no narrower than its buttons' words need. */
 internal fun compactCardWidth(width: Dp) = (width * 0.46f).coerceIn(320.dp, 360.dp)
+
+/**
+ * The row of a card's turn buttons. With [wraps] (a phone's narrow docked card), one that doesn't
+ * fit, as with large text, takes another row instead of being cut.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun TurnButtons(wraps: Boolean, spacing: Dp, content: @Composable RowScope.() -> Unit) {
+    if (wraps) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing), verticalArrangement = Arrangement.spacedBy(spacing), itemVerticalAlignment = Alignment.CenterVertically) { content() }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(spacing), verticalAlignment = Alignment.CenterVertically, content = content)
+    }
+}
