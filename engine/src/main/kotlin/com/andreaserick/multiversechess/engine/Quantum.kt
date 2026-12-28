@@ -131,11 +131,11 @@ class Measurement(val mover: Tested?, val target: Tested?, val results: List<Res
     /** What tells this measurement apart from others: the boards of each result, with their timelines. */
     internal fun fingerprints(): List<Long> = results.flatMap { result -> result.boards.flatMap { (id, board) -> listOf(id.l.toLong(), board.fingerprint()) } }
 
-    /** This measurement with each board it can make finished as the rules of [state] say. */
-    internal fun finished(state: GameState): Measurement = Measurement(
+    /** This measurement with each board it can make finished as the rules of [state] say, [before] giving the one it's made from. */
+    internal fun finished(state: GameState, before: (BoardId) -> Board): Measurement = Measurement(
         mover, target,
         results.map { result ->
-            val boards = result.boards.mapValues { (id, board) -> state.finished(board, id.t) }
+            val boards = result.boards.mapValues { (id, board) -> state.finished(before(id), board, id.t) }
             Result(result.moverReal, result.targetReal, boards, result.collapses, result.taken)
         },
     )
@@ -279,7 +279,7 @@ internal fun GameState.blockingSplits(): List<Move> {
                 val from = Pos(l, timeline.end, x, y)
                 val squares = splitsFrom(from)
                 if (squares.isEmpty()) return@forEachPiece
-                val without = passed + (l to timeline.appended(finished(timeline.last.with(listOf(from.square to null)), timeline.end + 1)))
+                val without = passed + (l to timeline.appended(finished(timeline.last, timeline.last.with(listOf(from.square to null)), timeline.end + 1)))
                 val blocks = copy(timelines = without)
                     .kingCaptures(sideToMove.opponent)
                     .flatMapTo(HashSet()) { it.squaresBetween(l, timeline.end + 1) }

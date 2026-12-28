@@ -47,6 +47,9 @@ class GameState(
     /** Whether boards lose squares as turns go by (see [Crumbling]). Kept, as every step of every move asks. */
     internal val crumbling: Boolean = Mode.CRUMBLING in modes
 
+    /** Whether pieces left hanging change sides (see [waverers]). */
+    internal val treachery: Boolean = Mode.TREACHERY in modes
+
     val timelineIndices: List<Int> by lazy { timelines.keys.sorted() }
 
     /** Number of timelines White has created (they are numbered 1..n). */
@@ -148,6 +151,8 @@ class GameState(
         )
         val updated = timelines.toMutableMap()
         val left = BoardId(move.from.l, move.from.t + 1)
+        // The board the move lands on.
+        val landed = if (move.isSpatial) board else timelines.getValue(move.to.l).boardAt(move.to.t)!!
         val measured: Measurement?
 
         if (move.isSpatial) {
@@ -161,18 +166,17 @@ class GameState(
                 changes += rookTo to board[rookFrom]!!.copy(moved = true)
             }
             val enPassant = if (move.doubleStep) Square(move.from.x, (move.from.y + move.to.y) / 2) else null
-            updated[source.index] = source.appended(finished(board.with(changes, enPassant), left.t))
+            updated[source.index] = source.appended(finished(board, board.with(changes, enPassant), left.t))
         } else {
             val destination = timelines.getValue(move.to.l)
-            val reached = destination.boardAt(move.to.t)!!
             val continues = move.to.l != move.from.l && destination.end == move.to.t
             val index = if (continues) destination.index else newTimelineIndex(piece.side)
-            measured = if (quantum) Quantum.measure(move, board, reached, left, BoardId(index, move.to.t + 1), arrived, changed) else null
-            val made = finished(reached.with(listOf(move.to.square to if (measured == null) changed else arrived)), move.to.t + 1)
-            updated[source.index] = source.appended(finished(board.with(listOf(move.from.square to null)), left.t))
+            measured = if (quantum) Quantum.measure(move, board, landed, left, BoardId(index, move.to.t + 1), arrived, changed) else null
+            val made = finished(landed, landed.with(listOf(move.to.square to if (measured == null) changed else arrived)), move.to.t + 1)
+            updated[source.index] = source.appended(finished(board, board.with(listOf(move.from.square to null)), left.t))
             updated[index] = if (continues) destination.appended(made) else Timeline(index, move.to.t + 1, listOf(made), parent = destination.index)
         }
-        return copy(timelines = updated, turnMoves = turnMoves + move, measurements = if (measured == null) measurements else measurements + measured.finished(this))
+        return copy(timelines = updated, turnMoves = turnMoves + move, measurements = if (measured == null) measurements else measurements + measured.finished(this) { id -> if (id == left) board else landed })
     }
 
     /** Passes the turn. One that measures something needs [settle] instead, to say how that falls. */

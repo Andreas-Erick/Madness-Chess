@@ -18,8 +18,8 @@ present *and* the past. Play the computer, a friend on the same device, or a fri
 anywhere. And
 if that's too sane, make it madder: the Inferno, where taken pieces can be won back, Quantum,
 where a piece can be in two places at once, Possession, where a piece becomes what it takes,
-Looking Glass, where a piece comes out of another world as its reflection, and The Crumbling, where
-the boards fall away from under you.
+Looking Glass, where a piece comes out of another world as its reflection, The Crumbling, where the
+boards fall away from under you, and Treachery, where a piece you neglect changes sides.
 
 When the queen got her modern move around 1500, Italians called the new game *scacchi alla rabiosa*,
 chess of the maddened queen. She has since discovered time travel.
@@ -51,6 +51,7 @@ game's code or assets.
 * [Possession](#possession)
 * [Looking Glass](#looking-glass)
 * [The Crumbling](#the-crumbling)
+* [Treachery](#treachery)
 * [Variants](#variants)
 * [Puzzles](#puzzles)
 * [Benchmark for AI models](#benchmark-for-ai-models)
@@ -89,6 +90,7 @@ game's code or assets.
 * **Possession**, a third mode: a piece that captures becomes what it took.
 * **Looking Glass**, a fourth mode: a piece that moves to another board comes out as its reflection.
 * **The Crumbling**, a fifth mode: boards lose their outer squares as turns go by.
+* **Treachery**, a sixth mode: a piece left attacked and undefended goes over to the other side.
 * **Light or dark,** in soft colours that are easy on the eyes, or the same as your device: choose
   under **Appearance** in the menu.
 * **Phones and tablets, held either way.** On a tablet held sideways the menu sits beside its
@@ -268,17 +270,19 @@ Chess with time travel is mad enough to start with. Each mode you switch on unde
 | Madness | Modes |
 | --- | --- |
 | 1: Strange | None: time travel and parallel timelines only |
-| 2: Unhinged | One of [the Inferno](#the-inferno), [Quantum](#quantum), [Possession](#possession), [Looking Glass](#looking-glass) and [The Crumbling](#the-crumbling) |
+| 2: Unhinged | One of [the Inferno](#the-inferno), [Quantum](#quantum), [Possession](#possession), [Looking Glass](#looking-glass), [The Crumbling](#the-crumbling) and [Treachery](#treachery) |
 | 3: Raving mad | Two of them |
 | 4: Possessed | Three of them |
 | 5: Crumbling | Four of them |
-| 6: Paradoxical | All five |
+| 6: Paradoxical | Five of them |
+| 7: Beside yourself | All six |
 
 The menu shows it as you choose, as pages from the notebook of a scientist who is losing his mind. At
 level 1 the board behind the menu is ruled straight, with one neat formula on it. With each mode it winds
 further into a whirlpool, with red squares for the Inferno, violet ones for Quantum, teal ones for
-Possession, blue ones for Looking Glass and clay ones for The Crumbling, the title comes apart, and the notes make less sense, until somebody else starts answering
-them and the proofs break off unfinished, and at last he answers what nobody has asked yet. In a game, the top of the screen shows the level, and **How to play** lists the modes that are on.
+Possession, blue ones for Looking Glass, clay ones for The Crumbling and magenta ones for Treachery, the title comes apart, and the notes make less sense, until somebody else starts answering
+them and the proofs break off unfinished, and at last he answers what nobody has asked yet, and then the somebody else has the notebook and he
+writes between the lines. In a game, the top of the screen shows the level, and **How to play** lists the modes that are on.
 
 ## Playing a friend online
 
@@ -484,6 +488,27 @@ without the other modes. Boards lose squares as turns go by, and what stands on 
 The computer brings its pieces toward the middle in time. Online, both of you need a version newer than
 2.2.0 for a game with The Crumbling.
 
+## Treachery
+
+Switch on **Treachery** under **Singleplayer** or **Multiplayer** before starting a game, with or without
+the other modes. A piece you neglect goes over to the other side:
+
+* **A piece wavers** while an enemy piece attacks it and none of its own side defends it, both counted
+  on its own board only. A broken magenta ring marks it.
+* **It turns** if it wavers when its player plays that board, and still does afterwards. So there's
+  always a move to save it: move it, defend it, or stop the attack.
+* **All are judged at once,** before any of them turns, and each board by itself. Moving into the past counts too: pieces of
+  yours that wavered on that board turn on the new timeline.
+* **Kings and royal queens never turn.** But a piece that turns can attack its old king at once. If
+  one would, that's check.
+* **With Quantum,** halves never turn.
+* **With The Crumbling,** pieces fall first, and those left are judged. A pawn that turns on its new
+  side's last rank becomes a queen.
+* **With the Inferno,** a piece taken goes there on the side it was on.
+
+The move list says who turned: `h2-h4, rook on c2 turns`. The computer looks after its pieces, and likes to
+attack two at once. Online, both of you need a version newer than 2.2.0 for a game with Treachery.
+
 ## Variants
 
 Pick a variant under **Singleplayer** or **Multiplayer** in the menu before starting a game. Fairy pieces are drawn as discs with their
@@ -632,7 +657,7 @@ flowchart TD
 
 * **`:engine`** is plain Kotlin on the JVM, with no Android dependencies. Every rule is there:
   boards and timelines, move generation, the turn search, check and checkmate, the computer
-  player, puzzles, sessions and undo, Inferno progress, quantum halves, possession, looking glass, the crumbling, and online events. Its states are
+  player, puzzles, sessions and undo, Inferno progress, quantum halves, possession, looking glass, the crumbling, treachery, and online events. Its states are
   immutable, so undo, replays and parallel search share them safely.
 * **`:shared`** draws the multiverse, keeps games on the device, runs searches off the main thread,
   and connects the engine to the relay and to language models. It depends on `:engine`, never the

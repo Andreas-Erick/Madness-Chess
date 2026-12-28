@@ -200,6 +200,7 @@ class ComputerPlayer(
         for (timeline in state.timelines.values) {
             val weight = if (state.isActive(timeline.index)) 1.0 else 0.3
             weights += weight
+            total -= weight * wavering(state, timeline) * if (state.sideToMove == me) 1 else -1
             timeline.last.forEachPiece { x, y, piece ->
                 val value = ((piece.type.value + positional(piece, x, y)) * footing(state, piece, x, y, timeline.end) - stranded(state, piece, x, y, timeline.end)) * piece.presence
                 total += weight * if (piece.side == me) value else -value
@@ -224,6 +225,13 @@ class ComputerPlayer(
         if (!state.crumbling || !piece.type.isRoyal) return 0.0
         val left = Crumbling.halfMovesLeft(x, y, t) ?: return 0.0
         return if (left < FORESIGHT) STRANDED else 0.0
+    }
+
+    /** What the side to move stands to lose on [timeline] to Treachery: it can save one waverer with a move, but hardly two. */
+    private fun wavering(state: GameState, timeline: Timeline): Double {
+        if (!state.treachery || Side.toMoveAt(timeline.end) != state.sideToMove) return 0.0
+        // A piece that turns counts twice, once for each side; not every other one will.
+        return state.waverers(timeline.last, timeline.end).map { timeline.last[it]!!.type.value }.sortedDescending().drop(1).sum().toDouble()
     }
 
     /** A small bonus for pieces near the centre and pawns that have advanced. */

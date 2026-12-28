@@ -11,6 +11,7 @@ internal val Mode.label: String
         Mode.POSSESSION -> "Possession"
         Mode.LOOKING_GLASS -> "Looking Glass"
         Mode.CRUMBLING -> "The Crumbling"
+        Mode.TREACHERY -> "Treachery"
     }
 
 /** What the menu says a mode does. */
@@ -21,6 +22,7 @@ internal val Mode.summary: String
         Mode.POSSESSION -> "A piece that captures becomes what it took. A pawn that takes a queen is a queen, and a queen that takes a pawn is a pawn."
         Mode.LOOKING_GLASS -> "A piece that moves to another board comes out as its reflection: knights and unicorns swap, and so do rooks and dragons."
         Mode.CRUMBLING -> "Boards lose their outer squares at turns 11 and 21, and what stands there falls. The past stays whole, and the ground holds under a king."
+        Mode.TREACHERY -> "A piece you leave attacked and undefended goes over to the other side. Kings are loyal."
     }
 
 internal val Mode.colour: Color
@@ -30,6 +32,7 @@ internal val Mode.colour: Color
         Mode.POSSESSION -> Palette.possession
         Mode.LOOKING_GLASS -> Palette.lookingGlass
         Mode.CRUMBLING -> Palette.crumbling
+        Mode.TREACHERY -> Palette.treachery
     }
 
 /** The modes of a game as they follow its other settings in a line, such as " · Inferno · Quantum". */
@@ -49,7 +52,7 @@ internal fun namesInSentence(modes: Set<Mode>): String {
 
 /** What a friend needs to play with [modes] that not every version of the app knows, or null if any will do. */
 internal fun friendNeeds(modes: Set<Mode>): String? =
-    (modes intersect setOf(Mode.POSSESSION, Mode.LOOKING_GLASS, Mode.CRUMBLING)).ifEmpty { null }?.let { "For ${namesInSentence(it)}, your friend needs the latest version of the app." }
+    (modes intersect setOf(Mode.POSSESSION, Mode.LOOKING_GLASS, Mode.CRUMBLING, Mode.TREACHERY)).ifEmpty { null }?.let { "For ${namesInSentence(it)}, your friend needs the latest version of the app." }
 
 /** Why a game with a friend can't start when the relay doesn't know [modes]. */
 internal fun unknownToServer(modes: Set<Mode>): String =

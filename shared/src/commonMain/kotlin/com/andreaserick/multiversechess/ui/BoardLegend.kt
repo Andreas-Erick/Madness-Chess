@@ -110,6 +110,14 @@ fun BoardLegend() {
                 drawRect(Palette.presentEdge, Offset(size.width / 2, 0f), Size(size.width / 2, size.height), style = Stroke(size.width * 0.015f))
             }
         }
+        LegendRow("About to turn", "With Treachery: a broken magenta ring around a piece that's attacked and undefended on its board. It goes over to the other side if its player leaves it so.") {
+            Squares {
+                square(0, Palette.lightSquare, null)
+                drawWavering(center(0), size.width / 2)
+                square(1, Palette.darkSquare, null)
+                drawWavering(center(1), size.width / 2)
+            }
+        }
         LegendRow("Timeline labels", "On the left edge: a violet outline where you still have to move, a red one where a king is in danger.") {
             Box(
                 Modifier

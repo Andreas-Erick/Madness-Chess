@@ -188,7 +188,7 @@ internal fun GameState.changesIn(turn: GameState): Int {
 /** The same position with every board [by] half-moves later, finished as its rules say then: for The Crumbling, whose squares go with time. */
 internal fun GameState.later(by: Int): GameState = copy(
     timelines = timelines.mapValues { (l, timeline) ->
-        Timeline(l, timeline.start + by, timeline.boards.mapIndexed { i, board -> finished(board, timeline.start + by + i) }, timeline.parent)
+        Timeline(l, timeline.start + by, timeline.boards.mapIndexed { i, board -> crumbled(board, timeline.start + by + i) }, timeline.parent)
     },
 )
 

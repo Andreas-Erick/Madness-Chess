@@ -83,7 +83,7 @@ internal fun DrawScope.notes(level: Int, room: Rect, middle: Float, eye: Offset,
                 pen.write("room for you", right - 8 * unit, top + 217 * unit, 27f, Align.RIGHT, Hand.OTHER, lean = -3f)
             }
         }
-        else -> {
+        6 -> {
             // He has the answers, and nobody has asked yet.
             pen.write("Tomorrow", right, top + 26 * unit, 16f, Align.RIGHT, underlines = 1)
             pen.write(ANSWER, left, top + 58 * unit, 16f, Align.LEFT, lean = -1f)
@@ -94,6 +94,18 @@ internal fun DrawScope.notes(level: Int, room: Rect, middle: Float, eye: Offset,
             if (room.height >= 236 * unit) {
                 pen.write("I will remember writing this", left, top + 184 * unit, 17f, Align.LEFT, lean = 2f)
                 pen.write("you didn't", right - 8 * unit, top + 217 * unit, 27f, Align.RIGHT, Hand.OTHER, lean = -3f)
+            }
+        }
+        else -> {
+            // They have changed places: the other one keeps the notes, and he writes between the lines.
+            pen.write(KNIGHT, middle, top + 24 * unit, 25f, Align.MIDDLE, Hand.OTHER)
+            if (room.height >= 160 * unit) {
+                pen.write("I work alone.", left, top + 100 * unit, 26f, Align.LEFT, Hand.OTHER, lean = 1f)
+                pen.write("then who am I", right - 8 * unit, top + 134 * unit, 18f, Align.RIGHT, lean = -4f)
+            }
+            if (room.height >= 236 * unit) {
+                pen.write("Who wrote that?", left, top + 180 * unit, 26f, Align.LEFT, Hand.OTHER, lean = 2f)
+                pen.write("I did, before you", right - 8 * unit, top + 215 * unit, 18f, Align.RIGHT, lean = -3f)
             }
         }
     }

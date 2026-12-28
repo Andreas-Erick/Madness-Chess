@@ -15,7 +15,10 @@ enum class Mode {
     LOOKING_GLASS,
 
     /** Boards lose their outer squares as turns go by, and what stands on them falls (see [Crumbling]). */
-    CRUMBLING;
+    CRUMBLING,
+
+    /** A piece left attacked and undefended goes over to the other side (see [waverers]). */
+    TREACHERY;
 
     val key: String get() = name.lowercase()
 }

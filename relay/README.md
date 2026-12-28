@@ -44,7 +44,7 @@ npx wrangler login
 npx wrangler deploy
 ```
 
-A relay keeps only the rules it knows, so deploy again after one is added (The Crumbling is the latest).
+A relay keeps only the rules it knows, so deploy again after one is added (Treachery is the latest).
 
 Wrangler prints the address, e.g. `https://multiverse-chess.<your-subdomain>.workers.dev`. Put it
 in `gradle.properties` at the repository root:

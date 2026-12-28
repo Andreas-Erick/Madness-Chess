@@ -204,8 +204,8 @@ private val RULES = listOf(
         "waits: Continue game with a friend picks it up again.",
     "Madness" to
         "Chess with time travel is madness 1: Strange. Each mode you switch on, the Inferno, Quantum, " +
-        "Possession, Looking Glass or The Crumbling, adds one: with one the game is Unhinged, with two it's Raving mad, " +
-        "with three it's Possessed, with four it's Crumbling, and with all five it's Paradoxical.",
+        "Possession, Looking Glass, The Crumbling or Treachery, adds one: with one the game is Unhinged, with two it's Raving mad, " +
+        "with three it's Possessed, with four it's Crumbling, with five it's Paradoxical, and with all six you're Beside yourself.",
     "The Inferno" to
         "If you start a game with the Inferno switched on, a piece that's taken goes to the Inferno. " +
         "Tap Descend to go after it (with several taken, a scroll asks which one you seek): there you " +
@@ -257,6 +257,15 @@ private val RULES = listOf(
         "time it arrives, half a move later. Pawns become queens on the last rank that's still there, also when the rank beyond theirs " +
         "falls. There's no castling once the back rank is going. With Quantum, if one half falls, the other becomes whole. With " +
         "Possession, a piece that takes a pawn on the last rank becomes a queen.",
+    "Treachery" to
+        "If you start a game with Treachery switched on, a piece you neglect goes over to the other side. It wavers, with a broken ring " +
+        "around it, while an enemy piece attacks it and none of yours defends it, both counted on its own board only. If it wavers " +
+        "when you play that board and still does afterwards, it turns, and is your opponent's from then on. So you always have a move to save it: move " +
+        "it, defend it, or stop the attack. All pieces are judged at once, before any turns. The same goes for a board in the past when " +
+        "you move there: pieces of yours that wavered on it turn on the new timeline. Kings and royal queens never turn. A piece that turns can attack your " +
+        "king straight away: if it would, you're in check, and have to do something about it. A piece that turned counts as having moved, " +
+        "and if it's captured with the Inferno switched on, it goes there as a piece of the side it was on. With Quantum, halves never turn. With The Crumbling, " +
+        "pieces fall first, and then the rest are judged.",
     "Fairy pieces" to
         "Some variants, and Looking Glass, add pieces drawn as lettered discs. S, princess: a rook or bishop move. " +
         "U, unicorn: equal distance along exactly three dimensions. D, dragon: equal distance " +

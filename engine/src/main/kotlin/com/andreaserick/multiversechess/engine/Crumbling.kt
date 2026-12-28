@@ -42,13 +42,12 @@ fun GameState.lastRank(side: Side, t: Int): Int =
     if (crumbling) side.promotionRank - side.rankForward * Crumbling.ringsGone(t) else side.promotionRank
 
 /**
- * [made], a board just made at half-move [t], as it's added to the game: every new board goes
- * through here, also those made to see what would happen. With The Crumbling, what stands on a
- * square that's gone falls, all but royal pieces, and a pawn that now stands on the last rank
- * becomes a queen. If one half of a split piece falls, the other was the real one. (While a
- * measurement is open, a board can show a half without its twin.)
+ * [made], a board just made at half-move [t], once it has crumbled: what stands on a square that's
+ * gone falls, all but royal pieces, and a pawn that now stands on the last rank becomes a queen. If
+ * one half of a split piece falls, the other was the real one. (While a measurement is open, a board
+ * can show a half without its twin.)
  */
-internal fun GameState.finished(made: Board, t: Int): Board {
+internal fun GameState.crumbled(made: Board, t: Int): Board {
     if (!crumbling || Crumbling.ringsGone(t) == 0) return made
     fun falls(square: Square, piece: Piece) = !piece.type.isRoyal && !Crumbling.isThere(square.x, square.y, t)
     val changes = ArrayList<Pair<Square, Piece?>>()
@@ -62,6 +61,3 @@ internal fun GameState.finished(made: Board, t: Int): Board {
     }
     return if (changes.isEmpty()) made else made.with(changes, made.enPassant)
 }
-
-/** [timeline] with one more board, as if the player to move there passed. */
-internal fun GameState.passed(timeline: Timeline): Timeline = timeline.appended(finished(timeline.last.with(emptyList()), timeline.end + 1))

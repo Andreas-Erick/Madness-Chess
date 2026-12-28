@@ -38,6 +38,11 @@ object AiText {
         "square that goes is lost, so bring yours toward the middle in time. The ground holds under a king or royal queen until " +
         "it moves away. Pawns promote on the last rank that is still there."
 
+    /** Added to the position in a game with Treachery. */
+    private const val TREACHERY_RULES = "This game has treachery: a piece that is attacked and not defended by its own side, both counted on its " +
+        "own board only, wavers. If it wavers when you play its board and still does afterwards, it goes over to your opponent. Save it by moving it, " +
+        "defending it, or stopping the attack. Kings and royal queens never turn. A piece that turns can attack your king at once."
+
     const val PLAYER_SYSTEM = "You are a chess player with a distinct, friendly personality, playing a game of multiverse chess " +
         "on a phone. $RULES\n\nEach turn you get the position and a numbered list of legal turns that a chess engine found. " +
         "Choose one of them. Answer with the number of your choice on the first line, then one short sentence " +
@@ -68,6 +73,10 @@ object AiText {
         if (Mode.CRUMBLING in state.modes) {
             appendLine()
             appendLine(CRUMBLING_RULES)
+        }
+        if (Mode.TREACHERY in state.modes) {
+            appendLine()
+            appendLine(TREACHERY_RULES)
         }
         appendLine()
         appendLine("Legal turns you can play (the engine lists the ones it likes best first):")
@@ -161,6 +170,8 @@ object AiText {
             appendLine()
             appendLine("Board $label (latest of timeline L${Notation.timelineLabel(timeline.index)}; $status$inactive):")
             append(boardText(timeline.last) { x, y -> state.isThere(x, y, t) })
+            val wavering = if (Side.toMoveAt(t) == side) state.waverers(timeline.last, t) else emptyList()
+            if (wavering.isNotEmpty()) appendLine("  Wavering: ${wavering.joinToString { "${timeline.last[it]!!.type.letter}$it" }}")
         }
     }
 

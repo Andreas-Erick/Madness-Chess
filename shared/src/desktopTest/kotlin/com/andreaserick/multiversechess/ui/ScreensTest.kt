@@ -49,6 +49,7 @@ import com.andreaserick.multiversechess.engine.Pos
 import com.andreaserick.multiversechess.engine.SavedGame
 import com.andreaserick.multiversechess.engine.Side
 import com.andreaserick.multiversechess.engine.Soul
+import com.andreaserick.multiversechess.engine.Square
 import com.andreaserick.multiversechess.engine.Timeline
 import com.andreaserick.multiversechess.engine.Variant
 import com.andreaserick.multiversechess.engine.WaitingSoul
@@ -259,14 +260,33 @@ class ScreensTest {
                 game = game.tap(Pos.of(0, t, from)).tap(Pos.of(0, t, to)).submit()
             }
             assertTrue(game.state.present == start + 4, "${game.message}")
-            for (dark in listOf(false, true)) for ((size, width, height) in listOf(Triple("wide", 1280, 800), Triple("narrow", 480, 800))) {
-                val folder = File(dir, "$name$dark$size").apply { mkdirs() }
-                folder.resolve("game.txt").writeText(SavedGame.encode(game))
-                val viewModel = games.open(FakePlatform(folder))
-                withTimeout(10_000) { while (viewModel.resumable == null) delay(5) }
-                viewModel.continueGame()
-                draw("crumbling-$name-$size-${if (dark) "dark" else "light"}", width, height) { MadnessChess(viewModel, systemDark = dark, onDark = {}) }
-            }
+            drawSaved("crumbling-$name", game)
+        }
+    }
+
+    /** White has a rook and a pawn about to turn, and a knight the rook defends. */
+    @Test
+    fun treachery() = onMain {
+        val board = Board.parse("r...k..r", "ppp..ppp", "..n.....", "b..p.b..", "...P.B..", "..N...P.", "PPR..P.P", "....K..R")
+        val modes = setOf(Mode.TREACHERY)
+        val start = GameState(mapOf(0 to Timeline(0, 8, listOf(board.with(listOf(Square.parse("b2") to null))))), Side.WHITE, modes = modes)
+        val game = GameSession(GameMode(modes = modes), start)
+        drawSaved("treachery-before", game)
+        val after = game.tap(Pos.of(0, 8, "h2")).tap(Pos.of(0, 8, "h4")).submit()
+        assertTrue(after.state.present == 9, "${after.message}")
+        assertEquals("White: (L0 T5) h2-h4, rook on c2 turns, pawn on d4 turns", after.log.single())
+        drawSaved("treachery-after", after)
+    }
+
+    /** Draws [game] as it's continued from the menu, on a phone and a PC, in light and dark. */
+    private suspend fun drawSaved(name: String, game: GameSession) {
+        for (dark in listOf(false, true)) for ((size, width, height) in listOf(Triple("wide", 1280, 800), Triple("narrow", 480, 800))) {
+            val folder = File(dir, "$name$dark$size").apply { mkdirs() }
+            folder.resolve("game.txt").writeText(SavedGame.encode(game))
+            val viewModel = games.open(FakePlatform(folder))
+            withTimeout(10_000) { while (viewModel.resumable == null) delay(5) }
+            viewModel.continueGame()
+            draw("$name-$size-${if (dark) "dark" else "light"}", width, height) { MadnessChess(viewModel, systemDark = dark, onDark = {}) }
         }
     }
 
@@ -350,7 +370,7 @@ class ScreensTest {
                 read = { texts ->
                     val needs = when (modes) {
                         possession -> "For Possession, your friend needs the latest version"
-                        every -> "For Possession, Looking Glass and the Crumbling, your friend needs the latest version"
+                        every -> "For Possession, Looking Glass, the Crumbling and Treachery, your friend needs the latest version"
                         else -> null
                     }
                     assertEquals(needs != null, texts.any { "needs the latest version" in it }, "$modes: $texts")

@@ -21,12 +21,25 @@ class ModeMixPropertyTest {
     private var ended = 0
     private var unmeasured = 0
     private var fallen = 0
+    private var turned = 0
 
     @Test
     fun `in every mix, a save in the middle of a turn is the same game, and both devices play the same`() {
-        for ((seed, setup) in List(GAMES_EACH) { setups() }.flatten().withIndex()) play(seed, setup)
-        val seen = "$saves saves, $measured measurements, $changed changed pieces, $freed freed, $branched new timelines, $ended ended, $unmeasured turns without a measurement, $fallen fallen"
-        assertTrue(saves > 8_000 && measured > 400 && changed > 400 && freed > 150 && branched > 1_500 && ended > 0 && unmeasured > 2_000 && fallen > 2_000, seen)
+        // Each game counts for itself, so they can be played at once.
+        for (game in Parallel.map(List(GAMES_EACH) { setups() }.flatten().withIndex().toList(), Parallel.threads) { (seed, setup) -> ModeMixPropertyTest().also { it.play(seed, setup) } }) {
+            saves += game.saves
+            measured += game.measured
+            changed += game.changed
+            freed += game.freed
+            branched += game.branched
+            ended += game.ended
+            unmeasured += game.unmeasured
+            fallen += game.fallen
+            turned += game.turned
+        }
+        val seen = "$saves saves, $measured measurements, $changed changed pieces, $freed freed, $branched new timelines, $ended ended, $unmeasured turns without a measurement, $fallen fallen, $turned turned"
+        println(seen)
+        assertTrue(saves > 8_000 && measured > 400 && changed > 400 && freed > 150 && branched > 1_500 && ended > 0 && unmeasured > 2_000 && fallen > 2_000 && turned > 500, seen)
     }
 
     private fun setups(): List<GameMode> {
@@ -83,6 +96,7 @@ class ModeMixPropertyTest {
                 branched += game.state.timelines.size - before.timelines.size
                 if (before.changesPiece(move)) changed++
                 if (Mode.CRUMBLING in setup.modes) fallen += before.fallsWith(move)
+                turned += before.betrayedBy(move).size
             }
             measured += game.state.measurements.size
             // How a turn ended is left open: that search stops after a time, so it may differ from run to run.
@@ -266,7 +280,7 @@ class ModeMixPropertyTest {
         const val SEARCH_BUDGET = 2_000
 
         /** Games whose endings are judged, how long they get, and how many positions each search may look at. */
-        const val ENDING_GAMES = 1_920
+        const val ENDING_GAMES = 3_840
         const val ENDING_TURNS = 16
         const val ENDING_BUDGET = 10_000
         const val BRUTE_FORCE_CAP = 4_000

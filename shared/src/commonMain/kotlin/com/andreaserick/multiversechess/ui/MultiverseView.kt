@@ -71,10 +71,13 @@ import com.andreaserick.multiversechess.engine.Piece
 import com.andreaserick.multiversechess.engine.PieceType
 import com.andreaserick.multiversechess.engine.Pos
 import com.andreaserick.multiversechess.engine.Side
+import com.andreaserick.multiversechess.engine.Square
 import com.andreaserick.multiversechess.engine.Timeline
 import com.andreaserick.multiversechess.engine.isThere
+import com.andreaserick.multiversechess.engine.waverers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -95,6 +98,8 @@ private class HighlightSets(
     val marks: Map<BoardId, IntArray>,
     val mandatory: Set<Int>,
     val timelinesInOrder: List<Timeline>,
+    /** With Treachery, the pieces about to turn on the latest boards. */
+    val wavering: Map<BoardId, List<Square>>,
 )
 
 /** What a square is highlighted for, most important first. */
@@ -137,6 +142,7 @@ private fun highlightSets(session: GameSession, targets: List<Move>, threats: Li
         marks = marks,
         mandatory = session.state.mandatoryTimelines.toSet(),
         timelinesInOrder = session.state.timelines.values.sortedBy { it.index },
+        wavering = session.state.timelines.values.associate { BoardId(it.index, it.end) to session.state.waverers(it.last, it.end) },
     )
 }
 
@@ -307,6 +313,8 @@ private fun describeForScreenReaders(session: GameSession): Spoken {
         session.selected?.let { pos -> state.pieceAt(pos)?.let { append(" Selected: ${it.spokenName} on ${at(pos)}.") } }
         session.splitting?.let { append(if (it.first == null) " Splitting it: pick a square for the first half." else " The first half goes to ${it.first}: pick a square for the second.") }
         if (state.threats().isNotEmpty() && session.outcome == Outcome.Ongoing) append(" Check.")
+        val wavering = state.playableTimelines(side).flatMap { timeline -> state.waverers(timeline.last, timeline.end).map { Pos(timeline.index, timeline.end, it.x, it.y) } }
+        if (wavering.isNotEmpty() && session.outcome == Outcome.Ongoing) append(" About to turn: ${wavering.joinToString { "${state.pieceAt(it)!!.spokenName} on ${at(it)}" }}.")
     }
     if ((session.outcome != Outcome.Ongoing && !session.isExploring) || session.isOpponentsTurn) return Spoken(description, emptyList())
     val actions = ArrayList<Pair<String, Pos>>()
@@ -698,6 +706,7 @@ private fun DrawScope.drawMultiverse(
                 drawCircle(Palette.slab, Layout.SQ * 0.14f, corner)
                 drawCircle(Palette.inferno, Layout.SQ * 0.1f, corner)
             }
+            if (detailed) highlights.wavering[BoardId(timeline.index, t)]?.forEach { drawWavering(Layout.squareCenter(Pos(timeline.index, t, it.x, it.y), columns)) }
             for (pos in targetSquares) {
                 if (pos.l != timeline.index || pos.t != t) continue
                 val center = Layout.squareCenter(pos, columns)
@@ -933,6 +942,14 @@ internal fun DrawScope.drawBoard(
             drawCircle((if (piece.side == Side.WHITE) Color.White else Palette.pieceDark).copy(alpha = alpha), Layout.SQ * 0.32f, center)
         }
     }
+}
+
+/** The broken ring around a piece that's about to change sides, with its middle at [center]. */
+internal fun DrawScope.drawWavering(center: Offset, square: Float = Layout.SQ) {
+    val radius = square * 0.44f
+    // Eight dashes that meet where they began.
+    val dash = (2 * PI * radius / 16).toFloat()
+    drawCircle(Palette.treachery, radius, center, style = Stroke(square * 0.07f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash))))
 }
 
 /** Whether a square is there: with The Crumbling it can be about to go, or gone. */

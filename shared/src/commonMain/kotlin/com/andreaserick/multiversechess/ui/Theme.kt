@@ -128,12 +128,13 @@ internal object Palette {
     /** A piece just back from the Inferno. */
     val returned get() = mix(0xB3FF8A66, 0xB3FF8A66, 0xB3FFC7B0)
 
-    /** The colour each mode brings: the Inferno's red, Quantum's violet, Possession's teal, Looking Glass's blue and The Crumbling's clay. */
+    /** The colour each mode brings: the Inferno's red, Quantum's violet, Possession's teal, Looking Glass's blue, The Crumbling's clay and Treachery's magenta. */
     val inferno = Color(0xFFD9583C)
     val quantum = Color(0xFF7A5CD0)
     val possession = Color(0xFF3F8F8A)
     val lookingGlass = Color(0xFF4F86C0)
     val crumbling = Color(0xFFA8674F)
+    val treachery = Color(0xFFB3487E)
 
     /** The notes on the menu's wallpaper: the scientist's, and those of the other hand. */
     val note get() = mix(0xFF5B5570, 0xFFA8A2B6, 0xFFE0A493)
