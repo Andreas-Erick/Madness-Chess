@@ -203,8 +203,9 @@ private val RULES = listOf(
         "Undo only takes back moves you haven't submitted. If either of you leaves, the game " +
         "waits: Continue game with a friend picks it up again.",
     "Madness" to
-        "Chess with time travel is madness 1: Strange. Each mode you switch on, the Inferno, Quantum or " +
-        "Possession, adds one: with one the game is Unhinged, with two it's Raving mad, and with all three it's Possessed.",
+        "Chess with time travel is madness 1: Strange. Each mode you switch on, the Inferno, Quantum, " +
+        "Possession or Looking Glass, adds one: with one the game is Unhinged, with two it's Raving mad, with three " +
+        "it's Possessed, and with all four it's Crumbling.",
     "The Inferno" to
         "If you start a game with the Inferno switched on, a piece that's taken goes to the Inferno. " +
         "Tap Descend to go after it (with several taken, a scroll asks which one you seek): there you " +
@@ -237,8 +238,17 @@ private val RULES = listOf(
         "measured first, at the end of the turn. If the square was empty after all, the piece stays what it was, " +
         "but a pawn on the last rank becomes a queen. If the half that captured wasn't really there, it vanishes, " +
         "and the other half becomes whole and stays what it was.",
+    "Looking Glass" to
+        "If you start a game with Looking Glass switched on, a piece that moves to another board, in the past or on " +
+        "another timeline, comes out as its reflection. A knight becomes a unicorn, and a unicorn a knight; a rook " +
+        "becomes a dragon, and a dragon a rook. It happens at every crossing, there and back alike. All other pieces stay what " +
+        "they are, and moves on a piece's own board change nothing. Unicorns and dragons can only move by leaving their " +
+        "board, so they always come out as knights and rooks; how they move is under Fairy pieces. A swapped piece counts as " +
+        "having moved, so a new rook can't castle. With Possession, a piece that captures as it crosses becomes what it took " +
+        "instead. With Quantum, a half that crosses is measured, and swapped only if it was really there: if not, the " +
+        "other half stays what it was.",
     "Fairy pieces" to
-        "Some variants add pieces drawn as lettered discs. S, princess: a rook or bishop move. " +
+        "Some variants, and Looking Glass, add pieces drawn as lettered discs. S, princess: a rook or bishop move. " +
         "U, unicorn: equal distance along exactly three dimensions. D, dragon: equal distance " +
         "along all four. W, brawn: a pawn that can capture one step along any diagonal that " +
         "includes a forward step (rank or timeline) and no backward one. Y, royal queen: moves " +

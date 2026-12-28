@@ -16,7 +16,7 @@ object Notation {
 
     /**
      * Describes [move] as played in [before], e.g. `(L0 T1) Ng1-f3` or `(L0 T3) Nb1 → (L0 T2) c3`.
-     * A promotion ends in what it makes, as `=Q`; so does a capture that changes the piece.
+     * A promotion ends in what it makes, as `=Q`; so does a capture or a crossing that changes the piece.
      */
     fun describe(before: GameState, move: Move): String {
         val piece = before.pieceAt(move.from) ?: return "?"
@@ -26,12 +26,9 @@ object Notation {
         if (move.split != null) return "$origin $letter${move.from.square} splits to ${move.to.square} and ${move.split}"
         val taken = before.capturedBy(move)
         val captures = taken != null
-        val becomes = if (Mode.POSSESSION in before.modes && taken != null) {
-            // A half still to be measured may not be there, so what the capture makes isn't known yet.
-            before.typeAfter(piece, taken, move.promotion).takeIf { it != piece.type && !piece.isHalf && !taken.isHalf }
-        } else {
-            move.promotion
-        }
+        // A half still to be measured may not be there, so what becomes of the piece isn't known yet.
+        val open = piece.isHalf || (Mode.POSSESSION in before.modes && taken != null && taken.isHalf)
+        val becomes = before.typeAfter(piece, taken, move.promotion, crosses = !move.isSpatial).takeIf { it != piece.type && !open }
         val suffix = becomes?.let { "=${it.letter}" } ?: ""
         return if (move.isSpatial) {
             "$origin $letter${move.from.square}${if (captures) "x" else "-"}${move.to.square}$suffix"

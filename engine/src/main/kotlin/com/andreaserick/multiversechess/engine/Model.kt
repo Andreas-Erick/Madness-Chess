@@ -69,6 +69,16 @@ enum class PieceType(val letter: Char, val value: Int, val displayName: String) 
     /** Moves forward, double-steps, captures en passant and promotes like a pawn. */
     val isPawnLike: Boolean get() = this == PAWN || this == BRAWN
 
+    /** What the Looking Glass makes of it: knight and unicorn swap, and so do rook and dragon. Any other piece stays what it is. */
+    val reflection: PieceType
+        get() = when (this) {
+            KNIGHT -> UNICORN
+            UNICORN -> KNIGHT
+            ROOK -> DRAGON
+            DRAGON -> ROOK
+            else -> this
+        }
+
     /** Can split into two halves with the Quantum rule: all but royal pieces and pawns. */
     val canSplit: Boolean get() = !isRoyal && !isPawnLike
 

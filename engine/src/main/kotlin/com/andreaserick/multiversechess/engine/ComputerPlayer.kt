@@ -228,7 +228,7 @@ class ComputerPlayer(
      */
     private fun ordered(state: GameState, moves: List<Move>, random: Random): List<Move> {
         val shuffled = moves.shuffled(random)
-        return if (Mode.POSSESSION in state.modes) {
+        return if (Mode.POSSESSION in state.modes || Mode.LOOKING_GLASS in state.modes) {
             shuffled.sortedWith(compareByDescending<Move> { state.capturedBy(it) != null }.thenByDescending { state.captureWorth(it) })
         } else {
             shuffled.sortedByDescending { state.pieceAt(it.to)?.type?.value ?: 0 }
@@ -269,18 +269,21 @@ class ComputerPlayer(
 
 /**
  * What the capture [move] wins for its side, or 0 if it takes nothing: the piece taken, and with
- * Possession also what the capturer gains or loses by becoming it. A half counts for half.
+ * Possession or Looking Glass also what the capturer gains or loses by changing. A half counts for half.
  */
 internal fun GameState.captureWorth(move: Move): Double {
     val mover = pieceAt(move.from) ?: return 0.0
     val taken = capturedBy(move) ?: return 0.0
+    val crosses = !move.isSpatial
+    // What the Looking Glass makes of the capturer, whether or not the piece it takes is really there.
+    val swap = typeAfter(mover, taken = null, promotion = null, crosses).value - mover.type.value
     if (Mode.POSSESSION !in modes) {
         // En passant, which lands on an empty square, counts as a pawn's worth.
-        return mover.presence * (pieceAt(move.to)?.let { it.type.value * it.presence } ?: 1.0)
+        return mover.presence * ((pieceAt(move.to)?.let { it.type.value * it.presence } ?: 1.0) + swap)
     }
-    // The capturer only changes if both pieces are really there.
-    val change = typeAfter(mover, taken, move.promotion).value - mover.type.value
-    return mover.presence * taken.presence * (taken.type.value + change)
+    // It only becomes what it takes if both pieces are really there.
+    val change = typeAfter(mover, taken, move.promotion, crosses).value - mover.type.value
+    return mover.presence * (taken.presence * (taken.type.value + change) + (1 - taken.presence) * swap)
 }
 
 /** How likely the piece is to really be there. */

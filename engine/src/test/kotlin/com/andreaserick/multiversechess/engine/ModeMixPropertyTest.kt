@@ -262,7 +262,7 @@ class ModeMixPropertyTest {
         const val SEARCH_BUDGET = 2_000
 
         /** Games whose endings are judged, how long they get, and how many positions each search may look at. */
-        const val ENDING_GAMES = 480
+        const val ENDING_GAMES = 960
         const val ENDING_TURNS = 16
         const val ENDING_BUDGET = 10_000
         const val BRUTE_FORCE_CAP = 4_000

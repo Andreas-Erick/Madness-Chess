@@ -52,7 +52,7 @@ internal fun DrawScope.notes(level: Int, room: Rect, middle: Float, eye: Offset,
             pen.write("before I wrote it", right, top + 216 * unit, 16f, Align.RIGHT, lean = 1f)
         }
         3 -> pen.wind(ENDLESS, eye, radius = 138 * unit, from = -PI.toFloat() * 0.92f, inwards = 11.5f * unit, size = 17f)
-        else -> if (room.height < 155 * unit) {
+        4 -> if (room.height < 155 * unit) {
             // On a small phone there's no room for the whirlpool, only for the first word against him.
             pen.write(KNIGHT, middle, top + 20 * unit, 17f, Align.MIDDLE, strike = "= 5")
             pen.write("not any more", right, top + 52 * unit, 25f, Align.RIGHT, Hand.OTHER, lean = -3f)
@@ -66,6 +66,18 @@ internal fun DrawScope.notes(level: Int, room: Rect, middle: Float, eye: Offset,
                 pen.write("with me", left + 56 * unit, line + 28 * unit, 27f, Align.LEFT, Hand.OTHER, lean = -4f)
                 pen.write("Who wrote that?", right, line, 17f, Align.RIGHT)
                 pen.write("you did", right - 12 * unit, line + 28 * unit, 27f, Align.RIGHT, Hand.OTHER)
+            }
+        }
+        else -> {
+            pen.breakOff(KNIGHT, left, top + 24 * unit, 18f, falls = "+ Δl² = 5")
+            // Again lines and their answers. He doesn't finish his own any more.
+            if (room.height >= 160 * unit) {
+                pen.write("Suppose the ground holds. Then", left, top + 104 * unit, 17f, Align.LEFT, lean = 1f)
+                pen.write("it doesn't", right - 8 * unit, top + 136 * unit, 27f, Align.RIGHT, Hand.OTHER, lean = -4f)
+            }
+            if (room.height >= 236 * unit) {
+                pen.write("Below the last rank there is", left, top + 184 * unit, 17f, Align.LEFT, lean = 2.5f)
+                pen.write("room for you", right - 8 * unit, top + 217 * unit, 27f, Align.RIGHT, Hand.OTHER, lean = -3f)
             }
         }
     }
@@ -113,6 +125,27 @@ private class Pen(private val scope: DrawScope, private val room: Rect, private 
                     val to = start + layout.getHorizontalPosition(at + strike.length, usePrimaryDirection = true)
                     drawLine(Hand.OTHER.colour(), Offset(from, y + 2 * unit), Offset(to + 3 * unit, y - unit), 1.8f * unit, StrokeCap.Round, alpha = alpha)
                 }
+            }
+        }
+    }
+
+    /** [text] from [x] on, as far as what [falls] off its end: that's on its way down, each letter further than the one before. */
+    fun breakOff(text: String, x: Float, y: Float, size: Float, falls: String) {
+        class Letter(val layout: TextLayoutResult, val at: Offset, val turn: Float)
+        val stays = measure(text.removeSuffix(falls), size * unit, Hand.SCIENTIST)
+        var along = x + stays.size.width
+        val letters = falls.mapIndexed { i, character ->
+            val layout = measure(character.toString(), size * unit, Hand.SCIENTIST)
+            // Further apart as they turn, so they stay readable.
+            along += layout.size.width + 2.5f * unit
+            Letter(layout, Offset(along - layout.size.width / 2f, y + (2 + 0.62f * i * i) * unit), turn = i * (if (i % 3 == 1) -7f else 9f))
+        }
+        val whole = Rect(x, y - stays.size.height / 2f, x + stays.size.width, y + stays.size.height / 2f)
+        if (!room.holds(whole) || letters.any { !room.holds(Rect(it.at, maxOf(it.layout.size.width, it.layout.size.height) / 2f)) }) return
+        with(scope) {
+            drawText(stays, Hand.SCIENTIST.colour(), whole.topLeft, alpha)
+            for (letter in letters) rotate(letter.turn, letter.at) {
+                drawText(letter.layout, Hand.SCIENTIST.colour(), letter.at - Offset(letter.layout.size.width / 2f, letter.layout.size.height / 2f), alpha)
             }
         }
     }

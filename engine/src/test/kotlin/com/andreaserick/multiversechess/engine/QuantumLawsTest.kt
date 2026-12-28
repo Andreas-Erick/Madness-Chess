@@ -22,14 +22,22 @@ class QuantumLawsTest {
         return GameState(mapOf(0 to Timeline(0, 0, listOf(board))), Side.WHITE, timelineLimit = 0, modes = setOf(Mode.QUANTUM))
     }
 
-    /** The rules the random games are played with, each of them with and without Possession. */
-    private fun withAndWithoutPossession(vararg modes: Mode) = listOf(modes.toSet(), modes.toSet() + Mode.POSSESSION)
+    /** The rules the random games are played with: each with neither, one or both of the modes that change pieces. */
+    private fun mixes(vararg modes: Mode) =
+        listOf(emptySet(), setOf(Mode.POSSESSION), setOf(Mode.LOOKING_GLASS), setOf(Mode.POSSESSION, Mode.LOOKING_GLASS)).map { modes.toSet() + it }
+
+    private fun changesPieces(modes: Set<Mode>) = Mode.POSSESSION in modes || Mode.LOOKING_GLASS in modes
 
     /** Checks what every result of [move], measured by [measured], takes and puts on the board of a game with [state]'s modes. */
     private fun assertTypes(state: GameState, move: Move, measured: Measurement, message: String) {
         val mover = assertNotNull(state.pieceAt(move.from))
         val taken = state.pieceAt(move.to)
         val unchanged = Piece(move.promotion ?: mover.type, mover.side, moved = true)
+        val crossed = if (Mode.LOOKING_GLASS in state.modes && !move.isSpatial) {
+            unchanged.copy(type = REFLECTIONS[mover.type] ?: unchanged.type)
+        } else {
+            unchanged
+        }
         val changes = Mode.POSSESSION in state.modes && taken != null && !mover.type.isRoyal
         val at = state.reached(move)
         for (result in measured.results) {
@@ -41,20 +49,20 @@ class QuantumLawsTest {
                 val twin = Quantum.twin(assertNotNull(state.boardAt(move.from.l, move.from.t)), move.from.square)
                 assertEquals(unchanged, result.boards.getValue(BoardId(move.from.l, move.from.t + 1))[twin], message)
             } else {
-                assertEquals(if (changes && result.targetReal) unchanged.copy(type = taken.type) else unchanged, landed, message)
+                assertEquals(if (changes && result.targetReal) unchanged.copy(type = taken.type) else crossed, landed, message)
             }
         }
-        assertEquals(unchanged, assertNotNull(state.apply(move).boardAt(at.l, at.t))[move.to.square]?.copy(pair = 0), "$message, still open")
+        assertEquals(crossed, assertNotNull(state.apply(move).boardAt(at.l, at.t))[move.to.square]?.copy(pair = 0), "$message, still open")
     }
 
     @Test
     fun `in every variant, check with open measurements is what trying every result finds`() {
-        for (modes in withAndWithoutPossession(Mode.QUANTUM)) {
+        for (modes in mixes(Mode.QUANTUM)) {
             var checks = 0
             var measured = 0
             var changed = 0
-            // With Possession fewer moves are checks, so it takes more games to see enough of them.
-            for (variant in Variant.entries) for (game in 0 until if (Mode.POSSESSION in modes) 60 else 30) {
+            // Where pieces change, fewer moves are checks, and fewest where rooks become dragons, so it takes more games to see enough of them.
+            for (variant in Variant.entries) for (game in 0 until if (Mode.LOOKING_GLASS in modes) 150 else if (Mode.POSSESSION in modes) 60 else 30) {
                 val random = Random(variant.ordinal * 100 + game)
                 var state = GameState.initial(variant, timelineLimit = 1 + game % 3, modes = modes)
                 for (turn in 0 until 20) {
@@ -74,7 +82,7 @@ class QuantumLawsTest {
                 }
             }
             assertTrue(measured > 500 && checks > 50, "$checks checks among $measured with $modes")
-            assertTrue(if (Mode.POSSESSION in modes) changed > 100 else changed == 0, "$changed captures could change a piece with $modes")
+            assertTrue(if (changesPieces(modes)) changed > 100 else changed == 0, "$changed moves could change a piece with $modes")
         }
     }
 
@@ -107,7 +115,7 @@ class QuantumLawsTest {
 
     @Test
     fun `random games come out the same on both devices, and on one that joins late`() {
-        for (modes in withAndWithoutPossession(Mode.INFERNO, Mode.QUANTUM)) {
+        for (modes in mixes(Mode.INFERNO, Mode.QUANTUM)) {
             var collapses = 0
             var freed = 0
             var travelled = 0
@@ -150,7 +158,7 @@ class QuantumLawsTest {
                 assertSame(white, late, "game $game joined late")
             }
             assertTrue(collapses > 50 && freed > 10 && travelled > 5, "$collapses collapses, $freed freed, $travelled travelled with $modes")
-            assertTrue(if (Mode.POSSESSION in modes) changed > 20 else changed == 0, "$changed captures could change a piece with $modes")
+            assertTrue(if (changesPieces(modes)) changed > 20 else changed == 0, "$changed moves could change a piece with $modes")
         }
     }
 
@@ -166,7 +174,7 @@ class QuantumLawsTest {
 
     @Test
     fun `a game saved in the middle of any turn goes on as if it hadn't been`() {
-        for (modes in withAndWithoutPossession(Mode.INFERNO, Mode.QUANTUM)) {
+        for (modes in mixes(Mode.INFERNO, Mode.QUANTUM)) {
             var collapses = 0
             for (game in 0 until 30) {
                 val random = Random(1_000 + game)

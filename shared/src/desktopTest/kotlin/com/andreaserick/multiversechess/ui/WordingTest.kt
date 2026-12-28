@@ -23,13 +23,21 @@ class WordingTest {
         assertEquals("", namesInSentence(emptySet()))
         assertEquals("the Inferno", namesInSentence(setOf(Mode.INFERNO)))
         assertEquals("Quantum and Possession", namesInSentence(setOf(Mode.POSSESSION, Mode.QUANTUM)))
-        assertEquals("the Inferno, Quantum and Possession", namesInSentence(Mode.entries.toSet()))
+        assertEquals("the Inferno, Quantum and Possession", namesInSentence(setOf(Mode.INFERNO, Mode.QUANTUM, Mode.POSSESSION)))
+        assertEquals("the Inferno, Quantum, Possession and Looking Glass", namesInSentence(Mode.entries.toSet()))
     }
 
     @Test
     fun `the player is told which modes the game server doesn't know`() {
         assertEquals("The game server doesn't know Quantum yet. Switch it off to play a friend.", unknownToServer(setOf(Mode.QUANTUM)))
         assertEquals("The game server doesn't know Quantum and Possession yet. Switch them off to play a friend.", unknownToServer(setOf(Mode.QUANTUM, Mode.POSSESSION)))
+    }
+
+    @Test
+    fun `a friend is only asked for the latest version if a mode needs it`() {
+        assertEquals(null, friendNeeds(setOf(Mode.INFERNO, Mode.QUANTUM)))
+        assertEquals("For Looking Glass, your friend needs the latest version of the app.", friendNeeds(setOf(Mode.QUANTUM, Mode.LOOKING_GLASS)))
+        assertEquals("For Possession and Looking Glass, your friend needs the latest version of the app.", friendNeeds(Mode.entries.toSet()))
     }
 
     @Test
@@ -60,6 +68,6 @@ class WordingTest {
 
     @Test
     fun `every level of madness has a name of its own`() {
-        assertEquals(listOf("Strange", "Unhinged", "Raving mad", "Possessed"), (1..GameMode.MAX_MADNESS).map(::madnessName))
+        assertEquals(listOf("Strange", "Unhinged", "Raving mad", "Possessed", "Crumbling"), (1..GameMode.MAX_MADNESS).map(::madnessName))
     }
 }

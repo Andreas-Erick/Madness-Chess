@@ -33,16 +33,17 @@ class WallpaperTest {
     }
 
     @Test
-    fun `Possession colours only squares that were plain, and the other modes keep theirs`() {
-        var teal = 0
+    fun `later modes colour only squares that were plain, and the first two keep theirs`() {
+        val later = Mode.entries.drop(2)
+        val squares = later.associateWith { 0 }.toMutableMap()
         // The pattern repeats after 99 squares, and the board starts at column -1.
         for (row in 0 until 99) for (column in -1 until 98) {
             if ((column + row) % 2 == 0) continue
             val mode = modeAt(column, row)
-            if (mode == Mode.POSSESSION) teal++
-            assertEquals(before(column, row), mode.takeIf { it != Mode.POSSESSION }, "column $column, row $row")
+            if (mode in later) squares.merge(checkNotNull(mode), 1, Int::plus)
+            assertEquals(before(column, row), mode.takeIf { it !in later }, "column $column, row $row")
         }
-        assertTrue(teal > 0)
+        assertTrue(squares.values.all { it > 0 }, "$squares")
     }
 
     /** On Windows only, like the other tests that draw. One mode winds the board as far as another, so its squares are in the same places. */

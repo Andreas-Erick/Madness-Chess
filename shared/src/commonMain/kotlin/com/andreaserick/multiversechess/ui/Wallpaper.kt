@@ -108,6 +108,7 @@ internal fun modeAt(column: Int, row: Int): Mode? = when {
     Math.floorMod(column * 3 + row * 5, 9) == 0 -> Mode.INFERNO
     Math.floorMod(column * 7 + row * 3, 11) == 0 -> Mode.QUANTUM
     Math.floorMod(column * 3 + row * 5, 9) == 4 -> Mode.POSSESSION
+    Math.floorMod(column * 3 + row * 5, 9) == 7 -> Mode.LOOKING_GLASS
     else -> null
 }
 

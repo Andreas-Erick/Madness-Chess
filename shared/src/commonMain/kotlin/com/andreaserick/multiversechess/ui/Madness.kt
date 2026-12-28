@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,7 +45,8 @@ internal fun madnessName(level: Int): String = when (level) {
     1 -> "Strange"
     2 -> "Unhinged"
     3 -> "Raving mad"
-    else -> "Possessed"
+    4 -> "Possessed"
+    else -> "Crumbling"
 }
 
 /** The line under the title. From level 4, the queen isn't alone in there. */
@@ -60,6 +62,8 @@ private val LETTERING = listOf(
     Lettering(intArrayOf(140, 110, 80, 60, 80, 110, 140), IntArray(7), IntArray(7)),
     Lettering(intArrayOf(150, 65, 130, 50, 145, 60, 125), intArrayOf(-3, 4, -5, 0, 6, -4, 5), intArrayOf(0, 8, -7, 9, -9, 7, -3)),
     Lettering(intArrayOf(150, 60, 135, 50, 150, 55, 130), intArrayOf(-4, 5, -6, 0, 7, -5, 6), intArrayOf(0, 9, -8, 10, -10, 8, -4)),
+    // The last letters have come off, and are on their way down.
+    Lettering(intArrayOf(150, 55, 135, 50, 150, 55, 120), intArrayOf(-4, 6, -7, 3, 9, 17, 27), intArrayOf(0, 9, -8, 12, -4, 22, 42)),
 )
 
 /** The level from which somebody else has gone over the title in their own hand. */
@@ -143,10 +147,15 @@ fun MadnessSquares(mode: GameMode, square: Dp, modifier: Modifier = Modifier) {
     }
 }
 
-/** The madness of the game being set up, in squares and in words, read out by screen readers as it changes. */
+/** The madness of the game being set up, in squares and in words (below them where they don't fit beside), read out by screen readers as it changes. */
 @Composable
 fun MadnessLine(mode: GameMode, modifier: Modifier = Modifier) {
-    Row(modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    FlowRow(
+        modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
         MadnessSquares(mode, square = 14.dp)
         Text("Madness ${mode.madness}: ${madnessName(mode.madness)}", style = MaterialTheme.typography.titleSmall.copy(fontFamily = DisplayFamily, fontSize = 14.5.sp))
     }

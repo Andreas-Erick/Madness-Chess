@@ -175,11 +175,11 @@ internal fun GameState.arrived(move: Move): Piece {
     return checkNotNull(checkNotNull(board)[move.to.square])
 }
 
-/** Whether [move] captures, and its piece is then of another type than it would be without the capture. */
+/** Whether [move] makes its piece another type than it would be in a game without modes. */
 internal fun GameState.changesPiece(move: Move): Boolean =
-    capturedBy(move) != null && arrived(move).type != (move.promotion ?: pieceAt(move.from)?.type)
+    arrived(move).type != (move.promotion ?: pieceAt(move.from)?.type)
 
-/** How many of the moves of [turn], begun from this position, are captures that change a piece. */
+/** How many of the moves of [turn], begun from this position, change a piece by a rule of a mode. */
 internal fun GameState.changesIn(turn: GameState): Int {
     var at = this
     return turn.turnMoves.count { move -> at.changesPiece(move).also { at = at.apply(move) } }

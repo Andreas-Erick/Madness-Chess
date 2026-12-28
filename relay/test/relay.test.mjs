@@ -56,15 +56,17 @@ test("validName trims whitespace, counts Unicode code points, and blocks control
 test("validSettings enforces strict schema and resists prototype/type confusion", () => {
   assert.deepEqual(
     validSettings({ variant: "STANDARD", limit: 4, side: "WHITE", name: " Andreas ", inferno: true }),
-    { variant: "STANDARD", limit: 4, side: "WHITE", name: "Andreas", inferno: true, quantum: false, possession: false },
+    { variant: "STANDARD", limit: 4, side: "WHITE", name: "Andreas", inferno: true, quantum: false, possession: false, looking_glass: false },
   );
   assert.equal(validSettings({ variant: "STANDARD", limit: 4, side: "WHITE", name: "A", quantum: true }).quantum, true);
   assert.equal(validSettings({ variant: "STANDARD", limit: 4, side: "WHITE", name: "A", quantum: "yes" }).quantum, false);
   assert.equal(validSettings({ variant: "STANDARD", limit: 4, side: "WHITE", name: "A", possession: true }).possession, true);
   assert.equal(validSettings({ variant: "STANDARD", limit: 4, side: "WHITE", name: "A", possession: "yes" }).possession, false);
+  assert.equal(validSettings({ variant: "STANDARD", limit: 4, side: "WHITE", name: "A", looking_glass: true }).looking_glass, true);
+  assert.equal(validSettings({ variant: "STANDARD", limit: 4, side: "WHITE", name: "A", looking_glass: "yes" }).looking_glass, false);
   assert.deepEqual(
     validSettings({ variant: "ROYAL_QUEENS", limit: null, side: "BLACK", name: "Maria" }),
-    { variant: "ROYAL_QUEENS", limit: null, side: "BLACK", name: "Maria", inferno: false, quantum: false, possession: false },
+    { variant: "ROYAL_QUEENS", limit: null, side: "BLACK", name: "Maria", inferno: false, quantum: false, possession: false, looking_glass: false },
   );
 
   for (const bad of [
@@ -95,8 +97,8 @@ test("validKey takes 16 to 64 letters, digits or hyphens", () => {
 
 test("a room stored before a rule was added is without it", () => {
   const stored = { variant: "STANDARD", limit: 4, side: "WHITE", hostName: "Ada", guestName: null, hostToken: "t", guestToken: null, count: 0 };
-  assert.deepEqual(rules(stored), { variant: "STANDARD", limit: 4, inferno: false, quantum: false, possession: false });
-  for (const rule of ["inferno", "quantum", "possession"]) assert.equal(rules({ ...stored, [rule]: true })[rule], true);
+  assert.deepEqual(rules(stored), { variant: "STANDARD", limit: 4, inferno: false, quantum: false, possession: false, looking_glass: false });
+  for (const rule of ["inferno", "quantum", "possession", "looking_glass"]) assert.equal(rules({ ...stored, [rule]: true })[rule], true);
 });
 
 test("randomRoll is 16 hexadecimal digits, different each time", () => {

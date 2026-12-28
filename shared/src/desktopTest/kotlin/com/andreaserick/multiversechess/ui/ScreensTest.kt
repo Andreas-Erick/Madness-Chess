@@ -309,16 +309,25 @@ class ScreensTest {
     fun `inviting a friend to a game with Possession says what app they need`() = onMain {
         val viewModel = games.open(FakePlatform(dir, "https://relay.invalid"))
         val possession = listOf("Possession")
+        val first = listOf("Inferno", "Quantum")
         val every = Mode.entries.map { it.label }
         for ((view, dark, modes) in listOf(
             Triple(320 to 568, false, possession), Triple(320 to 568, true, every),
             Triple(1280 to 800, false, every), Triple(1280 to 800, true, possession),
-            Triple(480 to 800, false, every - possession),
+            Triple(480 to 800, false, first),
         )) {
             val (width, height) = view
             draw(
                 "invite-${modes.joinToString("-").lowercase()}-$width-$height", width, height, listOf("Multiplayer") + modes + "Invite a friend",
-                read = { texts -> assertEquals("Possession" in modes, texts.any { "For Possession, your friend needs the latest version" in it }, "$modes: $texts") },
+                read = { texts ->
+                    val needs = when (modes) {
+                        possession -> "For Possession, your friend needs the latest version"
+                        every -> "For Possession and Looking Glass, your friend needs the latest version"
+                        else -> null
+                    }
+                    assertEquals(needs != null, texts.any { "needs the latest version" in it }, "$modes: $texts")
+                    if (needs != null) assertTrue(texts.any { needs in it }, "$modes: $texts")
+                },
             ) { MadnessChess(viewModel, systemDark = dark, onDark = {}) }
         }
     }

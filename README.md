@@ -17,7 +17,8 @@ turns into the past and the timeline splits; play both futures at once; protect 
 present *and* the past. Play the computer, a friend on the same device, or a friend on their own,
 anywhere. And
 if that's too sane, make it madder: the Inferno, where taken pieces can be won back, Quantum,
-where a piece can be in two places at once, and Possession, where a piece becomes what it takes.
+where a piece can be in two places at once, Possession, where a piece becomes what it takes, and
+Looking Glass, where a piece comes out of another world as its reflection.
 
 When the queen got her modern move around 1500, Italians called the new game *scacchi alla rabiosa*,
 chess of the maddened queen. She has since discovered time travel.
@@ -47,6 +48,7 @@ game's code or assets.
 * [The Inferno](#the-inferno)
 * [Quantum](#quantum)
 * [Possession](#possession)
+* [Looking Glass](#looking-glass)
 * [Variants](#variants)
 * [Puzzles](#puzzles)
 * [Benchmark for AI models](#benchmark-for-ai-models)
@@ -76,13 +78,14 @@ game's code or assets.
 * **Six puzzles** that teach the core ideas, each checked by an exhaustive solver, **new puzzles
   generated on your device** once you've solved them all, and **puzzles designed by your AI**, checked
   the same way.
-* **Four levels of madness:** each mode you switch on makes the game, and the way it looks, one
+* **Five levels of madness:** each mode you switch on makes the game, and the way it looks, one
   level madder.
 * **The Inferno**, a mode: taken pieces go to the Inferno, and you win them back by
   solving puzzles there while the game goes on.
 * **Quantum**, another mode: a piece can split and stand in two places at once, until
   someone finds out where it really is.
 * **Possession**, a third mode: a piece that captures becomes what it took.
+* **Looking Glass**, a fourth mode: a piece that moves to another board comes out as its reflection.
 * **Light or dark,** in soft colours that are easy on the eyes, or the same as your device: choose
   under **Appearance** in the menu.
 * **Phones and tablets, held either way.** On a tablet held sideways the menu sits beside its
@@ -262,15 +265,16 @@ Chess with time travel is mad enough to start with. Each mode you switch on unde
 | Madness | Modes |
 | --- | --- |
 | 1: Strange | None: time travel and parallel timelines only |
-| 2: Unhinged | One of [the Inferno](#the-inferno), [Quantum](#quantum) and [Possession](#possession) |
+| 2: Unhinged | One of [the Inferno](#the-inferno), [Quantum](#quantum), [Possession](#possession) and [Looking Glass](#looking-glass) |
 | 3: Raving mad | Two of them |
-| 4: Possessed | All three |
+| 4: Possessed | Three of them |
+| 5: Crumbling | All four |
 
 The menu shows it as you choose, as pages from the notebook of a scientist who is losing his mind. At
 level 1 the board behind the menu is ruled straight, with one neat formula on it. With each mode it winds
-further into a whirlpool, with red squares for the Inferno, violet ones for Quantum and teal ones for
-Possession, the title comes apart, and the notes make less sense, until somebody else starts answering
-them. In a game, the top of the screen shows the level, and **How to play** lists the modes that are on.
+further into a whirlpool, with red squares for the Inferno, violet ones for Quantum, teal ones for
+Possession and blue ones for Looking Glass, the title comes apart, and the notes make less sense, until somebody else starts answering
+them and the proofs break off unfinished. In a game, the top of the screen shows the level, and **How to play** lists the modes that are on.
 
 ## Playing a friend online
 
@@ -426,6 +430,31 @@ captures again.
 The move list shows what a piece became: `Qd1xd7=P`. The computer weighs what it would gain or lose by
 changing. Online, both of you need a version newer than 2.1.0 for a game with Possession.
 
+## Looking Glass
+
+Switch on **Looking Glass** under **Singleplayer** or **Multiplayer** before starting a game, with or
+without the other modes. A piece that moves to another board, in the past or on another timeline, comes
+out as its reflection:
+
+| Goes in | Comes out |
+| --- | --- |
+| Knight | Unicorn |
+| Unicorn | Knight |
+| Rook | Dragon |
+| Dragon | Rook |
+
+* **Every crossing** swaps it, there and back alike. Moves on its own board change nothing, and all
+  other pieces stay what they are.
+* **Unicorns and dragons** can only move by leaving their board, so they always come out as knights and
+  rooks.
+* **A swapped piece counts as having moved:** a new rook can't castle.
+* **With Possession,** a piece that captures as it crosses becomes what it took instead.
+* **With Quantum,** a half that crosses is measured, and swapped only if it was really there. If it
+  wasn't, the other half stays what it was.
+
+The move list shows what came out: `Na1 → (L0 T1) a3=U`. The computer weighs what a swap gains or loses.
+Online, both of you need a version newer than 2.2.0 for a game with Looking Glass.
+
 ## Variants
 
 Pick a variant under **Singleplayer** or **Multiplayer** in the menu before starting a game. Fairy pieces are drawn as discs with their
@@ -574,7 +603,7 @@ flowchart TD
 
 * **`:engine`** is plain Kotlin on the JVM, with no Android dependencies. Every rule is there:
   boards and timelines, move generation, the turn search, check and checkmate, the computer
-  player, puzzles, sessions and undo, Inferno progress, quantum halves, possession, and online events. Its states are
+  player, puzzles, sessions and undo, Inferno progress, quantum halves, possession, looking glass, and online events. Its states are
   immutable, so undo, replays and parallel search share them safely.
 * **`:shared`** draws the multiverse, keeps games on the device, runs searches off the main thread,
   and connects the engine to the relay and to language models. It depends on `:engine`, never the

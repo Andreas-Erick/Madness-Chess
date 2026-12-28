@@ -136,11 +136,11 @@ class GameState(
         val piece = requireNotNull(board[move.from.square]) { "No piece at ${move.from}" }
         // The mover as it lands with nothing taken, and if its capture happens.
         val arrived = piece.copy(
-            type = typeAfter(piece, taken = null, move.promotion),
+            type = typeAfter(piece, taken = null, move.promotion, crosses = !move.isSpatial),
             moved = true,
             pair = if (move.split != null) Quantum.freePair(board) else piece.pair,
         )
-        val changed = arrived.copy(type = typeAfter(piece, capturedBy(move), move.promotion))
+        val changed = arrived.copy(type = typeAfter(piece, capturedBy(move), move.promotion, crosses = !move.isSpatial))
         val updated = timelines.toMutableMap()
         val left = BoardId(move.from.l, move.from.t + 1)
         val measured: Measurement?
@@ -320,11 +320,16 @@ class GameState(
 
 /**
  * What [mover] is once it has moved, taking [taken] if that isn't null: with Possession, a capture
- * makes it what it took, even where it would promote. Royal pieces never change, and nothing
+ * makes it what it took, even where it would promote or be swapped. With Looking Glass, a piece
+ * that [crosses] to another board becomes its reflection. Royal pieces never change, and nothing
  * becomes royal.
  */
-internal fun GameState.typeAfter(mover: Piece, taken: Piece?, promotion: PieceType?): PieceType =
-    if (Mode.POSSESSION in modes && taken != null && !mover.type.isRoyal && !taken.type.isRoyal) taken.type else promotion ?: mover.type
+internal fun GameState.typeAfter(mover: Piece, taken: Piece?, promotion: PieceType?, crosses: Boolean): PieceType = when {
+    Mode.POSSESSION in modes && taken != null && !mover.type.isRoyal && !taken.type.isRoyal -> taken.type
+    promotion != null -> promotion
+    Mode.LOOKING_GLASS in modes && crosses -> mover.type.reflection
+    else -> mover.type
+}
 
 /** This position with the given parts changed and the game's rules kept. Every copy of a position is made here. */
 internal fun GameState.copy(

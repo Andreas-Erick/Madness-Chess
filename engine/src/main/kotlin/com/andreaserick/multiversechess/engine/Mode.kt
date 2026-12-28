@@ -9,7 +9,10 @@ enum class Mode {
     QUANTUM,
 
     /** A piece that captures becomes the type it took (see [typeAfter]). */
-    POSSESSION;
+    POSSESSION,
+
+    /** A piece that lands on another board is swapped for its [PieceType.reflection] (see [typeAfter]). */
+    LOOKING_GLASS;
 
     val key: String get() = name.lowercase()
 }

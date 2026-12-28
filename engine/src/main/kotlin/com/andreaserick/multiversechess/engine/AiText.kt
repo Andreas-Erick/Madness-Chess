@@ -25,6 +25,12 @@ object AiText {
         "stays on its own side. A pawn that takes a queen is a queen; a queen that takes a pawn is a pawn. Kings and royal " +
         "queens never change. A pawn that captures on the last rank becomes what it took instead of promoting."
 
+    /** Added to the position in a game with Looking Glass. */
+    private const val LOOKING_GLASS_RULES = "This game has a looking glass: a piece that lands on another board, in the past or on another " +
+        "timeline, is swapped for its reflection. A knight becomes a unicorn and a unicorn a knight; a rook becomes a dragon and " +
+        "a dragon a rook. Other pieces stay what they are. A unicorn (U) goes any distance along exactly three dimensions at " +
+        "once, a dragon (D) along all four, so neither can move without leaving its board."
+
     const val PLAYER_SYSTEM = "You are a chess player with a distinct, friendly personality, playing a game of multiverse chess " +
         "on a phone. $RULES\n\nEach turn you get the position and a numbered list of legal turns that a chess engine found. " +
         "Choose one of them. Answer with the number of your choice on the first line, then one short sentence " +
@@ -46,6 +52,11 @@ object AiText {
         if (Mode.POSSESSION in state.modes) {
             appendLine()
             appendLine(POSSESSION_RULES)
+        }
+        if (Mode.LOOKING_GLASS in state.modes) {
+            appendLine()
+            appendLine(LOOKING_GLASS_RULES)
+            if (Mode.POSSESSION in state.modes) appendLine("A piece that captures as it lands there becomes what it took instead.")
         }
         appendLine()
         appendLine("Legal turns you can play (the engine lists the ones it likes best first):")

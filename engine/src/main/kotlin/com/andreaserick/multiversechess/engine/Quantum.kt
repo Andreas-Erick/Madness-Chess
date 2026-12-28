@@ -43,7 +43,7 @@ internal object Quantum {
      * What [move], played from [source] to [destination] (the same board if it stays there), can
      * turn out to do, or null if it measures nothing. [left] and [reached] are the boards it makes
      * (the same one if it stays). The mover lands as [arrived] if nothing is taken, and as [changed]
-     * if the capture happens; its twin, if that's the real half, never changes.
+     * if the capture happens; its twin, if that's the real half, was the piece all along and never changes.
      */
     fun measure(
         move: Move, source: Board, destination: Board, left: BoardId, reached: BoardId, arrived: Piece, changed: Piece,
@@ -57,14 +57,15 @@ internal object Quantum {
         if (targetTwin == null && (moverTwin == null || (move.isSpatial && target == null))) return null
 
         val whole = arrived.copy(pair = 0)
+        val before = source[move.from.square]!!.copy(moved = true, pair = 0)
         fun result(moverReal: Boolean, targetReal: Boolean): Measurement.Result {
             val onSource = ArrayList<Pair<Square, Piece?>>()
             val onDestination = ArrayList<Pair<Square, Piece?>>()
             val collapses = ArrayList<Collapse>()
             onSource += move.from.square to null
             if (moverTwin != null) {
-                onSource += moverTwin to if (moverReal) null else whole
-                collapses += Collapse(whole, move.from, moverReal, moverTwin, listOf(at(reached, move.to.square), at(left, moverTwin)))
+                onSource += moverTwin to if (moverReal) null else before
+                collapses += Collapse(before, move.from, moverReal, moverTwin, listOf(at(reached, move.to.square), at(left, moverTwin)))
             }
             if (moverReal) onDestination += move.to.square to if (targetReal) changed.copy(pair = 0) else whole
             if (moverReal && targetTwin != null) {

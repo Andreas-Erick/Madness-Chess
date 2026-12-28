@@ -44,12 +44,17 @@ export function validSettings(body) {
   const quantum = body.quantum === true;
   // The Possession rule (a capturing piece becomes what it took); likewise.
   const possession = body.possession === true;
-  return { variant, limit, side, name, inferno, quantum, possession };
+  // The Looking Glass rule (a piece that lands on another board is swapped for its reflection); likewise.
+  const looking_glass = body.looking_glass === true;
+  return { variant, limit, side, name, inferno, quantum, possession, looking_glass };
 }
 
 /** What a game is played by, for its players and whoever is invited; rules from after a game was made are off in it. */
 export function rules(meta) {
-  return { variant: meta.variant, limit: meta.limit, inferno: meta.inferno === true, quantum: meta.quantum === true, possession: meta.possession === true };
+  return {
+    variant: meta.variant, limit: meta.limit,
+    inferno: meta.inferno === true, quantum: meta.quantum === true, possession: meta.possession === true, looking_glass: meta.looking_glass === true,
+  };
 }
 
 /**
