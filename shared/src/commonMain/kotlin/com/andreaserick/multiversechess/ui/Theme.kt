@@ -169,8 +169,12 @@ private fun archivo(weight: FontWeight) =
 internal val TextFamily = FontFamily(archivo(FontWeight.Normal), archivo(FontWeight.Medium), archivo(FontWeight.SemiBold), archivo(FontWeight.Bold))
 
 /** The two hands in the scientist's notebook. */
-internal val ScientistFamily = TextFamily
-internal val OtherFamily = TextFamily
+internal val ScientistFamily = hand("cedarville")
+internal val OtherFamily = hand("reenie")
+
+/** A handwritten typeface, which comes in one weight and width. */
+@OptIn(ExperimentalTextApi::class)
+private fun hand(name: String) = FontFamily(gameFont(name, FontWeight.Normal, FontVariation.Settings()))
 
 private fun Typography.madness(): Typography {
     // The heading font is heavy as it is: asking for bold too would thicken it artificially.

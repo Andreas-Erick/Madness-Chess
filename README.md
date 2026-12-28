@@ -755,7 +755,7 @@ on your computer for debug builds, see [relay/README.md](relay/README.md).
 The code is released under the [MIT License](LICENSE). Also in the Android app, with their licenses in
 `app/src/main/assets/licenses/`:
 
-* the Anybody and Archivo typefaces (SIL Open Font License);
+* the Anybody, Archivo, Cedarville Cursive and Reenie Beanie typefaces (SIL Open Font License);
 * Google's [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM) runtime for on-device models
   (Apache License 2.0, with its third-party notices), and [OkHttp](https://square.github.io/okhttp/)
   (Apache License 2.0).

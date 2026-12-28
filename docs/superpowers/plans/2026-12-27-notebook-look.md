@@ -22,7 +22,7 @@ All paths are in `shared/src/commonMain/kotlin/com/andreaserick/multiversechess/
 - [x] **4. The title.** `Madness.kt`: a lettering for level 4 and the red tracing; `tagline(level)`.
 - [x] **5. The notes.** New `Notebook.kt`: `DrawScope.notes(level, room, ...)`, drawn by `Wallpaper`, which is told
   where the card is. Test: nothing is drawn outside the room, at every level and for many sizes.
-- [ ] **6. The typefaces.** Files in `shared/src/commonFonts/font`, `gameFont` on Android, licences in
+- [x] **6. The typefaces.** Files in `shared/src/commonFonts/font`, `gameFont` on Android, licences in
   `app/src/main/assets/licenses`, and the lists in `README.md` and `desktop/licenses/README.txt`.
 - [x] **7. Words and checks.** `README.md`, `GLOSSARY.md`; `./gradlew verify`; look at the pictures.
 

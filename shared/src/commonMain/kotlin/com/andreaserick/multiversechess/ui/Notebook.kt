@@ -85,8 +85,8 @@ internal fun DrawScope.notes(level: Int, room: Rect, middle: Float, eye: Offset,
         }
         else -> {
             // He has the answers, and nobody has asked yet.
-            pen.write("Tomorrow", right, top + 18 * unit, 16f, Align.RIGHT, underlines = 1)
-            pen.write(ANSWER, left, top + 50 * unit, 16f, Align.LEFT, lean = -1f)
+            pen.write("Tomorrow", right, top + 26 * unit, 16f, Align.RIGHT, underlines = 1)
+            pen.write(ANSWER, left, top + 58 * unit, 16f, Align.LEFT, lean = -1f)
             if (room.height >= 160 * unit) {
                 pen.write("Answer: yes, twice. Please stop asking.", left, top + 104 * unit, 16f, Align.LEFT, lean = 1f)
                 pen.write("I haven't asked yet", right - 8 * unit, top + 136 * unit, 27f, Align.RIGHT, Hand.OTHER, lean = -4f)
