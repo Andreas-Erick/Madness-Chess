@@ -23,6 +23,9 @@ private const val KNIGHT = "knight:  Δx² + Δy² + Δt² + Δl² = 5"
 /** One step or none, back or ahead, along each of four dimensions, less standing still. */
 private const val KING = "king:  3⁴ − 1 = 80 ways to step"
 
+/** What a knight does again, the answer before the question. */
+private const val ANSWER = "5.  But what was  Δx² + Δy² + Δt² + Δl² ?"
+
 /** The same formulas for the whirlpool, which they run into without an end. */
 private const val ENDLESS = "$KNIGHT    king:  3⁴ − 1 = 80    queen:  the same 80, for ever    and ever    and ever    and ever    and ever    and ever"
 
@@ -68,7 +71,7 @@ internal fun DrawScope.notes(level: Int, room: Rect, middle: Float, eye: Offset,
                 pen.write("you did", right - 12 * unit, line + 28 * unit, 27f, Align.RIGHT, Hand.OTHER)
             }
         }
-        else -> {
+        5 -> {
             pen.breakOff(KNIGHT, left, top + 24 * unit, 18f, falls = "+ Δl² = 5")
             // Again lines and their answers. He doesn't finish his own any more.
             if (room.height >= 160 * unit) {
@@ -78,6 +81,19 @@ internal fun DrawScope.notes(level: Int, room: Rect, middle: Float, eye: Offset,
             if (room.height >= 236 * unit) {
                 pen.write("Below the last rank there is", left, top + 184 * unit, 17f, Align.LEFT, lean = 2.5f)
                 pen.write("room for you", right - 8 * unit, top + 217 * unit, 27f, Align.RIGHT, Hand.OTHER, lean = -3f)
+            }
+        }
+        else -> {
+            // He has the answers, and nobody has asked yet.
+            pen.write("Tomorrow", right, top + 18 * unit, 16f, Align.RIGHT, underlines = 1)
+            pen.write(ANSWER, left, top + 50 * unit, 16f, Align.LEFT, lean = -1f)
+            if (room.height >= 160 * unit) {
+                pen.write("Answer: yes, twice. Please stop asking.", left, top + 104 * unit, 16f, Align.LEFT, lean = 1f)
+                pen.write("I haven't asked yet", right - 8 * unit, top + 136 * unit, 27f, Align.RIGHT, Hand.OTHER, lean = -4f)
+            }
+            if (room.height >= 236 * unit) {
+                pen.write("I will remember writing this", left, top + 184 * unit, 17f, Align.LEFT, lean = 2f)
+                pen.write("you didn't", right - 8 * unit, top + 217 * unit, 27f, Align.RIGHT, Hand.OTHER, lean = -3f)
             }
         }
     }

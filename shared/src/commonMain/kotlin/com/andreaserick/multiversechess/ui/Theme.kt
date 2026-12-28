@@ -91,6 +91,8 @@ internal object Palette {
 
     // Boards: white and grey squares (ash and red in the Inferno); the frame says whose move it is.
     val lightSquare get() = mix(0xFFF0EDF4, 0xFFC8C2D4, 0xFFEBCFC4)
+    /** Cracks in squares about to go. */
+    val crack get() = mix(0x704A4458, 0x802A2733, 0x803A120A)
     val darkSquare get() = mix(0xFFB4ADC5, 0xFF8780A0, 0xFFC95535)
     val whiteBoardFrame get() = mix(0xFFF8F6FA, 0xFFDCD8E4, 0xFFF0DDD6)
     val blackBoardFrame get() = mix(0xFF454052, 0xFF0F0E13, 0xFF0A0202)
@@ -126,11 +128,12 @@ internal object Palette {
     /** A piece just back from the Inferno. */
     val returned get() = mix(0xB3FF8A66, 0xB3FF8A66, 0xB3FFC7B0)
 
-    /** The colour each mode brings: the Inferno's red, Quantum's violet, Possession's teal and Looking Glass's blue. */
+    /** The colour each mode brings: the Inferno's red, Quantum's violet, Possession's teal, Looking Glass's blue and The Crumbling's clay. */
     val inferno = Color(0xFFD9583C)
     val quantum = Color(0xFF7A5CD0)
     val possession = Color(0xFF3F8F8A)
     val lookingGlass = Color(0xFF4F86C0)
+    val crumbling = Color(0xFFA8674F)
 
     /** The notes on the menu's wallpaper: the scientist's, and those of the other hand. */
     val note get() = mix(0xFF5B5570, 0xFFA8A2B6, 0xFFE0A493)

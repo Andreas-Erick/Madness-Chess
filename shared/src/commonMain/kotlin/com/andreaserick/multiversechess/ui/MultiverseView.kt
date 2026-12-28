@@ -60,8 +60,10 @@ import androidx.compose.ui.unit.sp
 import com.andreaserick.multiversechess.engine.BOARD_SIZE
 import com.andreaserick.multiversechess.engine.Board
 import com.andreaserick.multiversechess.engine.BoardId
+import com.andreaserick.multiversechess.engine.Crumbling
 import com.andreaserick.multiversechess.engine.GameSession
 import com.andreaserick.multiversechess.engine.GameState
+import com.andreaserick.multiversechess.engine.Mode
 import com.andreaserick.multiversechess.engine.Move
 import com.andreaserick.multiversechess.engine.Notation
 import com.andreaserick.multiversechess.engine.Outcome
@@ -70,6 +72,7 @@ import com.andreaserick.multiversechess.engine.PieceType
 import com.andreaserick.multiversechess.engine.Pos
 import com.andreaserick.multiversechess.engine.Side
 import com.andreaserick.multiversechess.engine.Timeline
+import com.andreaserick.multiversechess.engine.isThere
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -584,6 +587,7 @@ private fun DrawScope.drawMultiverse(
     val hairline = 1f / scale
     val ongoing = session.outcome == Outcome.Ongoing
     val canMove = ongoing || session.isExploring
+    val crumbles = Mode.CRUMBLING in state.modes
 
     // Alternate a faint band behind every other timeline row to make rows easy to follow.
     val firstRow = floor(visible.top / Layout.ROW).toInt() - 1
@@ -655,7 +659,19 @@ private fun DrawScope.drawMultiverse(
             drawBoardCard(rect, Side.toMoveAt(t), playable, must = timeline.index in mandatory)
 
             val marks = highlights.marks[BoardId(timeline.index, t)]
-            drawBoard(board, rect.topLeft, glyphs, detailed, tiny) { x, y ->
+            val ground: (Int, Int) -> Ground = if (!crumbles) {
+                { _, _ -> Ground.WHOLE }
+            } else {
+                { x, y ->
+                    when {
+                        state.isThere(x, y, t) -> if (Crumbling.isCracked(x, y, t)) Ground.CRACKED else Ground.WHOLE
+                        // It only holds under a royal piece.
+                        board[x, y] != null -> Ground.CRACKED
+                        else -> Ground.GONE
+                    }
+                }
+            }
+            drawBoard(board, rect.topLeft, glyphs, detailed, tiny, ground) { x, y ->
                 when (marks?.get(x * BOARD_SIZE + y) ?: SquareMark.NONE) {
                     SquareMark.SELECTED -> Palette.selection
                     SquareMark.TARGET -> Palette.target
@@ -863,7 +879,7 @@ private val RING_CHECKS = Stroke(
 
 /**
  * Squares and pieces of [board] with its top-left corner at [topLeft], in world units. Unless
- * [detailed], pieces are plain discs. [highlight] gives an optional overlay colour for each square
+ * [detailed], pieces are plain discs. [ground] says which squares are there. [highlight] gives an optional overlay colour for each square
  * (file [x], rank [y]).
  */
 internal fun DrawScope.drawBoard(
@@ -873,16 +889,32 @@ internal fun DrawScope.drawBoard(
     detailed: Boolean = true,
     /** Squares only a few pixels across: the board is drawn as one tile, with its pieces as dots. */
     tiny: Boolean = false,
+    ground: (x: Int, y: Int) -> Ground = { _, _ -> Ground.WHOLE },
     highlight: (x: Int, y: Int) -> Color? = { _, _ -> null },
 ) {
     val squareSize = Size(Layout.SQ, Layout.SQ)
+    // Rings go whole, all but the ground under a royal piece.
+    var gone = 0
+    while (gone < BOARD_SIZE / 2 && (gone until BOARD_SIZE - gone).any { ground(it, gone) == Ground.GONE }) gone++
+    if (gone > 0) {
+        // The floor shows through where squares are missing, and what's left stands on it like the board did.
+        drawRect(Palette.floor, topLeft, Size(Layout.BOARD, Layout.BOARD))
+        if (!tiny) {
+            val left = Layout.BOARD - 2 * gone * Layout.SQ
+            drawRect(Palette.slab, topLeft + Offset(gone * Layout.SQ, gone * Layout.SQ) + Layout.SLAB * 0.5f, Size(left, left))
+        }
+    }
     if (tiny) {
-        drawRect(lerp(Palette.lightSquare, Palette.darkSquare, 0.5f), topLeft, Size(Layout.BOARD, Layout.BOARD))
+        val left = Layout.BOARD - 2 * gone * Layout.SQ
+        drawRect(lerp(Palette.lightSquare, Palette.darkSquare, 0.5f), topLeft + Offset(gone * Layout.SQ, gone * Layout.SQ), Size(left, left))
     } else {
         for (x in 0 until BOARD_SIZE) for (y in 0 until BOARD_SIZE) {
+            val stands = ground(x, y)
+            if (stands == Ground.GONE) continue
             val square = topLeft + Offset(x * Layout.SQ, (BOARD_SIZE - 1 - y) * Layout.SQ)
             drawRect(if ((x + y) % 2 == 0) Palette.darkSquare else Palette.lightSquare, square, squareSize)
             highlight(x, y)?.let { drawRect(it, square, squareSize) }
+            if (stands == Ground.CRACKED) drawCrack(square, turn = (x * 3 + y * 5) % 4, colour = Palette.crack)
         }
     }
     board.forEachPiece { x, y, piece ->
@@ -902,6 +934,24 @@ internal fun DrawScope.drawBoard(
         }
     }
 }
+
+/** Whether a square is there: with The Crumbling it can be about to go, or gone. */
+internal enum class Ground { WHOLE, CRACKED, GONE }
+
+/** A crack from side to side of the square at [topLeft], with a branch, in one of four directions ([turn]). */
+internal fun DrawScope.drawCrack(topLeft: Offset, turn: Int, colour: Color, size: Float = Layout.SQ) {
+    fun at(x: Float, y: Float) = topLeft + when (turn) {
+        0 -> Offset(x, y)
+        1 -> Offset(1 - y, x)
+        2 -> Offset(1 - x, 1 - y)
+        else -> Offset(y, 1 - x)
+    } * size
+    val width = size * 0.035f
+    for (i in 0 until CRACK.size - 1) drawLine(colour, at(CRACK[i].x, CRACK[i].y), at(CRACK[i + 1].x, CRACK[i + 1].y), width, StrokeCap.Round)
+    drawLine(colour, at(CRACK[2].x, CRACK[2].y), at(0.86f, 0.24f), width * 0.8f, StrokeCap.Round)
+}
+
+private val CRACK = listOf(Offset(0f, 0.3f), Offset(0.24f, 0.42f), Offset(0.4f, 0.3f), Offset(0.62f, 0.62f), Offset(0.78f, 0.6f), Offset(0.9f, 1f))
 
 /** How solid a half of a split piece looks. */
 private const val HALF_ALPHA = 0.5f

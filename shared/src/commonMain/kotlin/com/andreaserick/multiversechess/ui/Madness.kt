@@ -46,12 +46,16 @@ internal fun madnessName(level: Int): String = when (level) {
     2 -> "Unhinged"
     3 -> "Raving mad"
     4 -> "Possessed"
-    else -> "Crumbling"
+    5 -> "Crumbling"
+    else -> "Paradoxical"
 }
 
-/** The line under the title. From level 4, the queen isn't alone in there. */
-internal fun tagline(level: Int): String =
-    "Time travel, parallel worlds,\nand a queen who" + if (level < TRACED) "'s losing it." else " isn't herself."
+/** The line under the title. From level 4, the queen isn't alone in there, and from level 6 she's out of step with the rest. */
+internal fun tagline(level: Int): String = "Time travel, parallel worlds,\nand a queen who" + when {
+    level < TRACED -> "'s losing it."
+    level < ECHOED -> " isn't herself."
+    else -> " hasn't arrived yet."
+}
 
 /** How each letter of MADNESS stands at a level: its width (percent), its lean (degrees) and its drop (hundredths of its size). */
 private class Lettering(val widths: IntArray, val lean: IntArray, val drop: IntArray)
@@ -64,10 +68,15 @@ private val LETTERING = listOf(
     Lettering(intArrayOf(150, 60, 135, 50, 150, 55, 130), intArrayOf(-4, 5, -6, 0, 7, -5, 6), intArrayOf(0, 9, -8, 10, -10, 8, -4)),
     // The last letters have come off, and are on their way down.
     Lettering(intArrayOf(150, 55, 135, 50, 150, 55, 120), intArrayOf(-4, 6, -7, 3, 9, 17, 27), intArrayOf(0, 9, -8, 12, -4, 22, 42)),
+    // They're all back up, as if they never fell. Behind them is the title in which they did.
+    Lettering(intArrayOf(135, 60, 145, 55, 140, 50, 135), intArrayOf(4, -5, 6, -3, -6, 5, -4), intArrayOf(-3, 7, -8, 10, -7, 8, -2)),
 )
 
 /** The level from which somebody else has gone over the title in their own hand. */
 private const val TRACED = 4
+
+/** The level from which the title shows as it was a level before, faintly, a step behind itself. */
+private const val ECHOED = 6
 
 /** The game's name. MADNESS comes apart as [madness] rises, and is traced over in red, over a CHESS that never changes. */
 @Composable
@@ -75,6 +84,7 @@ fun GameTitle(madness: Int, modifier: Modifier = Modifier) {
     val letters = LETTERING[(madness - 1).coerceIn(LETTERING.indices)]
     val reduced = LocalReducedMotion.current
     val traced by animateFloatAsState(if (madness >= TRACED) 1f else 0f, if (reduced) snap() else tween(900), label = "traced")
+    val echoed by animateFloatAsState(if (madness >= ECHOED) 0.24f else 0f, if (reduced) snap() else tween(900), label = "echoed")
     BoxWithConstraints(
         modifier.widthIn(max = 460.dp).clearAndSetSemantics {
             contentDescription = "Madness Chess"
@@ -87,6 +97,16 @@ fun GameTitle(madness: Int, modifier: Modifier = Modifier) {
         val size = with(LocalDensity.current) { height.toSp() }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box {
+                if (echoed > 0f) {
+                    Letters(
+                        LETTERING[ECHOED - 2], size, height, Palette.ink,
+                        modifier = Modifier.graphicsLayer {
+                            alpha = echoed
+                            translationX = -height.toPx() * 0.1f
+                            translationY = height.toPx() * 0.12f
+                        },
+                    )
+                }
                 Letters(letters, size, height, Palette.ink)
                 if (traced > 0f) {
                     val line = with(LocalDensity.current) { Stroke((height * 0.024f).toPx()) }

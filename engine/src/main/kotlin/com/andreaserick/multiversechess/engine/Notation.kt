@@ -28,7 +28,7 @@ object Notation {
         val captures = taken != null
         // A half still to be measured may not be there, so what becomes of the piece isn't known yet.
         val open = piece.isHalf || (Mode.POSSESSION in before.modes && taken != null && taken.isHalf)
-        val becomes = before.typeAfter(piece, taken, move.promotion, crosses = !move.isSpatial).takeIf { it != piece.type && !open }
+        val becomes = before.typeAfter(piece, taken, move.promotion, crosses = !move.isSpatial, before.landsOnLastRank(move)).takeIf { it != piece.type && !open }
         val suffix = becomes?.let { "=${it.letter}" } ?: ""
         return if (move.isSpatial) {
             "$origin $letter${move.from.square}${if (captures) "x" else "-"}${move.to.square}$suffix"

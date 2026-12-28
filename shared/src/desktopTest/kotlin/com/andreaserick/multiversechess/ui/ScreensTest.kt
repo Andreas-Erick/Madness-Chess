@@ -38,14 +38,18 @@ import com.andreaserick.multiversechess.GameViewModel
 import com.andreaserick.multiversechess.Games
 import com.andreaserick.multiversechess.InvitingRelay
 import com.andreaserick.multiversechess.MadnessChess
+import com.andreaserick.multiversechess.engine.Board
 import com.andreaserick.multiversechess.engine.GameMode
 import com.andreaserick.multiversechess.engine.GameSession
+import com.andreaserick.multiversechess.engine.GameState
 import com.andreaserick.multiversechess.engine.Mode
 import com.andreaserick.multiversechess.engine.Outcome
 import com.andreaserick.multiversechess.engine.PieceType
 import com.andreaserick.multiversechess.engine.Pos
+import com.andreaserick.multiversechess.engine.SavedGame
 import com.andreaserick.multiversechess.engine.Side
 import com.andreaserick.multiversechess.engine.Soul
+import com.andreaserick.multiversechess.engine.Timeline
 import com.andreaserick.multiversechess.engine.Variant
 import com.andreaserick.multiversechess.engine.WaitingSoul
 import com.andreaserick.multiversechess.online.OnlineStatus
@@ -242,6 +246,30 @@ class ScreensTest {
         it.play("e2e4", "d7d5", "e4d5")
     }
 
+    /** Games saved around each fall: cracked squares, missing ones, and kings on the last of their ground. */
+    @Test
+    fun crumbling() = onMain {
+        val modes = setOf(Mode.CRUMBLING)
+        for ((name, start) in listOf("before" to 14, "first" to 17, "second" to 37)) {
+            val board = Board.parse("....k...", ".pp..pr.", "..n..p..", "...pP...", "..BP.b..", "..N..N..", "RPP..PQ.", "....K..R")
+            var game = GameSession(GameMode(modes = modes), GameState(mapOf(0 to Timeline(0, start, listOf(board))), Side.toMoveAt(start), modes = modes))
+            val moves = if (start % 2 == 0) listOf("c3" to "b5", "c6" to "b4", "c4" to "b3", "g7" to "g6") else listOf("c6" to "b4", "c3" to "b5", "b4" to "d3", "c4" to "d3")
+            for ((from, to) in moves) {
+                val t = game.state.present
+                game = game.tap(Pos.of(0, t, from)).tap(Pos.of(0, t, to)).submit()
+            }
+            assertTrue(game.state.present == start + 4, "${game.message}")
+            for (dark in listOf(false, true)) for ((size, width, height) in listOf(Triple("wide", 1280, 800), Triple("narrow", 480, 800))) {
+                val folder = File(dir, "$name$dark$size").apply { mkdirs() }
+                folder.resolve("game.txt").writeText(SavedGame.encode(game))
+                val viewModel = games.open(FakePlatform(folder))
+                withTimeout(10_000) { while (viewModel.resumable == null) delay(5) }
+                viewModel.continueGame()
+                draw("crumbling-$name-$size-${if (dark) "dark" else "light"}", width, height) { MadnessChess(viewModel, systemDark = dark, onDark = {}) }
+            }
+        }
+    }
+
     @Test
     fun lobby() = onMain {
         val ticket = Ticket("ABCDEFGHJK", "token", Side.WHITE, Variant.STANDARD, timelineLimit = 4)
@@ -322,7 +350,7 @@ class ScreensTest {
                 read = { texts ->
                     val needs = when (modes) {
                         possession -> "For Possession, your friend needs the latest version"
-                        every -> "For Possession and Looking Glass, your friend needs the latest version"
+                        every -> "For Possession, Looking Glass and the Crumbling, your friend needs the latest version"
                         else -> null
                     }
                     assertEquals(needs != null, texts.any { "needs the latest version" in it }, "$modes: $texts")

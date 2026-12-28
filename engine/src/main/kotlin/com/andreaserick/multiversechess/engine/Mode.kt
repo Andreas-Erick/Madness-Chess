@@ -12,7 +12,10 @@ enum class Mode {
     POSSESSION,
 
     /** A piece that lands on another board is swapped for its [PieceType.reflection] (see [typeAfter]). */
-    LOOKING_GLASS;
+    LOOKING_GLASS,
+
+    /** Boards lose their outer squares as turns go by, and what stands on them falls (see [Crumbling]). */
+    CRUMBLING;
 
     val key: String get() = name.lowercase()
 }

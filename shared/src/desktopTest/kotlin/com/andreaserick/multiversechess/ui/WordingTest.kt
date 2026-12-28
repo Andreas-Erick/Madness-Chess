@@ -24,7 +24,7 @@ class WordingTest {
         assertEquals("the Inferno", namesInSentence(setOf(Mode.INFERNO)))
         assertEquals("Quantum and Possession", namesInSentence(setOf(Mode.POSSESSION, Mode.QUANTUM)))
         assertEquals("the Inferno, Quantum and Possession", namesInSentence(setOf(Mode.INFERNO, Mode.QUANTUM, Mode.POSSESSION)))
-        assertEquals("the Inferno, Quantum, Possession and Looking Glass", namesInSentence(Mode.entries.toSet()))
+        assertEquals("the Inferno, Quantum, Possession, Looking Glass and the Crumbling", namesInSentence(Mode.entries.toSet()))
     }
 
     @Test
@@ -37,7 +37,7 @@ class WordingTest {
     fun `a friend is only asked for the latest version if a mode needs it`() {
         assertEquals(null, friendNeeds(setOf(Mode.INFERNO, Mode.QUANTUM)))
         assertEquals("For Looking Glass, your friend needs the latest version of the app.", friendNeeds(setOf(Mode.QUANTUM, Mode.LOOKING_GLASS)))
-        assertEquals("For Possession and Looking Glass, your friend needs the latest version of the app.", friendNeeds(Mode.entries.toSet()))
+        assertEquals("For Possession, Looking Glass and the Crumbling, your friend needs the latest version of the app.", friendNeeds(Mode.entries.toSet()))
     }
 
     @Test
@@ -57,6 +57,8 @@ class WordingTest {
     fun `from level 4 the queen isn't herself`() {
         assertEquals("Time travel, parallel worlds,\nand a queen who's losing it.", tagline(3))
         assertEquals("Time travel, parallel worlds,\nand a queen who isn't herself.", tagline(4))
+        assertEquals("Time travel, parallel worlds,\nand a queen who isn't herself.", tagline(5))
+        assertEquals("Time travel, parallel worlds,\nand a queen who hasn't arrived yet.", tagline(6))
     }
 
     @Test
@@ -68,6 +70,6 @@ class WordingTest {
 
     @Test
     fun `every level of madness has a name of its own`() {
-        assertEquals(listOf("Strange", "Unhinged", "Raving mad", "Possessed", "Crumbling"), (1..GameMode.MAX_MADNESS).map(::madnessName))
+        assertEquals(listOf("Strange", "Unhinged", "Raving mad", "Possessed", "Crumbling", "Paradoxical"), (1..GameMode.MAX_MADNESS).map(::madnessName))
     }
 }

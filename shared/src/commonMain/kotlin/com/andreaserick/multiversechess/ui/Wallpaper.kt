@@ -109,6 +109,7 @@ internal fun modeAt(column: Int, row: Int): Mode? = when {
     Math.floorMod(column * 7 + row * 3, 11) == 0 -> Mode.QUANTUM
     Math.floorMod(column * 3 + row * 5, 9) == 4 -> Mode.POSSESSION
     Math.floorMod(column * 3 + row * 5, 9) == 7 -> Mode.LOOKING_GLASS
+    Math.floorMod(column * 3 + row * 5, 9) == 2 -> Mode.CRUMBLING
     else -> null
 }
 
@@ -131,7 +132,8 @@ private class WarpedBoard {
         plain.rewind()
         coloured.values.forEach(Path::rewind)
         val turn = 1.7f * madness
-        val pinch = 0.24f * madness
+        // Past four modes it only winds: pinched any further, its middle would turn inside out.
+        val pinch = 0.24f * madness.coerceAtMost(4f)
         // A game without modes has a board as straight as a ruler's; the first mode bends it.
         val bent = madness.coerceAtMost(1f)
         val ripple = cell * (0.15f + 0.05f * madness) * bent

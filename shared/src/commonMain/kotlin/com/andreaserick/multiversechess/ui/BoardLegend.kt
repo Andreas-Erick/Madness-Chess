@@ -102,6 +102,14 @@ fun BoardLegend() {
                 Text("½", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Palette.onTravelArrow)
             }
         }
+        LegendRow("Cracked and missing squares", "With The Crumbling: a cracked square goes within two turns, and what stands on it falls. Where one is missing, the floor shows through.") {
+            Squares {
+                square(0, Palette.lightSquare, null)
+                drawCrack(Offset.Zero, turn = 0, colour = Palette.crack, size = size.width / 2)
+                square(1, Palette.floor, null)
+                drawRect(Palette.presentEdge, Offset(size.width / 2, 0f), Size(size.width / 2, size.height), style = Stroke(size.width * 0.015f))
+            }
+        }
         LegendRow("Timeline labels", "On the left edge: a violet outline where you still have to move, a red one where a king is in danger.") {
             Box(
                 Modifier

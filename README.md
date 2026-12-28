@@ -17,8 +17,9 @@ turns into the past and the timeline splits; play both futures at once; protect 
 present *and* the past. Play the computer, a friend on the same device, or a friend on their own,
 anywhere. And
 if that's too sane, make it madder: the Inferno, where taken pieces can be won back, Quantum,
-where a piece can be in two places at once, Possession, where a piece becomes what it takes, and
-Looking Glass, where a piece comes out of another world as its reflection.
+where a piece can be in two places at once, Possession, where a piece becomes what it takes,
+Looking Glass, where a piece comes out of another world as its reflection, and The Crumbling, where
+the boards fall away from under you.
 
 When the queen got her modern move around 1500, Italians called the new game *scacchi alla rabiosa*,
 chess of the maddened queen. She has since discovered time travel.
@@ -49,6 +50,7 @@ game's code or assets.
 * [Quantum](#quantum)
 * [Possession](#possession)
 * [Looking Glass](#looking-glass)
+* [The Crumbling](#the-crumbling)
 * [Variants](#variants)
 * [Puzzles](#puzzles)
 * [Benchmark for AI models](#benchmark-for-ai-models)
@@ -86,6 +88,7 @@ game's code or assets.
   someone finds out where it really is.
 * **Possession**, a third mode: a piece that captures becomes what it took.
 * **Looking Glass**, a fourth mode: a piece that moves to another board comes out as its reflection.
+* **The Crumbling**, a fifth mode: boards lose their outer squares as turns go by.
 * **Light or dark,** in soft colours that are easy on the eyes, or the same as your device: choose
   under **Appearance** in the menu.
 * **Phones and tablets, held either way.** On a tablet held sideways the menu sits beside its
@@ -265,16 +268,17 @@ Chess with time travel is mad enough to start with. Each mode you switch on unde
 | Madness | Modes |
 | --- | --- |
 | 1: Strange | None: time travel and parallel timelines only |
-| 2: Unhinged | One of [the Inferno](#the-inferno), [Quantum](#quantum), [Possession](#possession) and [Looking Glass](#looking-glass) |
+| 2: Unhinged | One of [the Inferno](#the-inferno), [Quantum](#quantum), [Possession](#possession), [Looking Glass](#looking-glass) and [The Crumbling](#the-crumbling) |
 | 3: Raving mad | Two of them |
 | 4: Possessed | Three of them |
-| 5: Crumbling | All four |
+| 5: Crumbling | Four of them |
+| 6: Paradoxical | All five |
 
 The menu shows it as you choose, as pages from the notebook of a scientist who is losing his mind. At
 level 1 the board behind the menu is ruled straight, with one neat formula on it. With each mode it winds
 further into a whirlpool, with red squares for the Inferno, violet ones for Quantum, teal ones for
-Possession and blue ones for Looking Glass, the title comes apart, and the notes make less sense, until somebody else starts answering
-them and the proofs break off unfinished. In a game, the top of the screen shows the level, and **How to play** lists the modes that are on.
+Possession, blue ones for Looking Glass and clay ones for The Crumbling, the title comes apart, and the notes make less sense, until somebody else starts answering
+them and the proofs break off unfinished, and at last he answers what nobody has asked yet. In a game, the top of the screen shows the level, and **How to play** lists the modes that are on.
 
 ## Playing a friend online
 
@@ -455,6 +459,31 @@ out as its reflection:
 The move list shows what came out: `Na1 → (L0 T1) a3=U`. The computer weighs what a swap gains or loses.
 Online, both of you need a version newer than 2.2.0 for a game with Looking Glass.
 
+## The Crumbling
+
+Switch on **The Crumbling** under **Singleplayer** or **Multiplayer** before starting a game, with or
+without the other modes. Boards lose squares as turns go by, and what stands on them falls:
+
+| Boards of | Have |
+| --- | --- |
+| Turns 1 to 10 | All 8 by 8 squares |
+| Turns 11 to 20 | The 6 by 6 squares in the middle |
+| Turn 21 on | The 4 by 4 squares in the middle, which always stay |
+
+* **It goes by each board's own turn,** so all timelines crumble alike, and boards in the past keep the
+  squares they had. Squares are cracked on the two turns before they go.
+* **What falls is gone for good.** Nobody has taken it, so it doesn't go to the Inferno.
+* **The ground holds under a king** or royal queen until it moves away. It can be captured there as
+  anywhere else.
+* **Missing squares** can't be crossed or landed on, and nothing can move to a square that will be gone
+  by the time it arrives, half a move later. There's no castling once the back rank is going.
+* **Pawns become queens on the last rank that's still there,** also when the rank beyond theirs falls.
+* **With Quantum,** if one half falls, the other becomes whole.
+* **With Possession,** a piece that takes a pawn on the last rank becomes a queen.
+
+The computer brings its pieces toward the middle in time. Online, both of you need a version newer than
+2.2.0 for a game with The Crumbling.
+
 ## Variants
 
 Pick a variant under **Singleplayer** or **Multiplayer** in the menu before starting a game. Fairy pieces are drawn as discs with their
@@ -603,7 +632,7 @@ flowchart TD
 
 * **`:engine`** is plain Kotlin on the JVM, with no Android dependencies. Every rule is there:
   boards and timelines, move generation, the turn search, check and checkmate, the computer
-  player, puzzles, sessions and undo, Inferno progress, quantum halves, possession, looking glass, and online events. Its states are
+  player, puzzles, sessions and undo, Inferno progress, quantum halves, possession, looking glass, the crumbling, and online events. Its states are
   immutable, so undo, replays and parallel search share them safely.
 * **`:shared`** draws the multiverse, keeps games on the device, runs searches off the main thread,
   and connects the engine to the relay and to language models. It depends on `:engine`, never the

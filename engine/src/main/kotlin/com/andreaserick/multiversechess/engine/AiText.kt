@@ -31,6 +31,13 @@ object AiText {
         "a dragon a rook. Other pieces stay what they are. A unicorn (U) goes any distance along exactly three dimensions at " +
         "once, a dragon (D) along all four, so neither can move without leaving its board."
 
+    /** Added to the position in a game with The Crumbling. */
+    private const val CRUMBLING_RULES = "This game crumbles: from turn 11, boards have lost their outermost ring of squares, and from turn 21 " +
+        "the next ring too; the 4 by 4 squares in the middle always stay. It goes by each board's own turn, so boards in the past " +
+        "still have the squares they had. Missing squares are shown as #; nothing can cross or land on them. A piece on a " +
+        "square that goes is lost, so bring yours toward the middle in time. The ground holds under a king or royal queen until " +
+        "it moves away. Pawns promote on the last rank that is still there."
+
     const val PLAYER_SYSTEM = "You are a chess player with a distinct, friendly personality, playing a game of multiverse chess " +
         "on a phone. $RULES\n\nEach turn you get the position and a numbered list of legal turns that a chess engine found. " +
         "Choose one of them. Answer with the number of your choice on the first line, then one short sentence " +
@@ -57,6 +64,10 @@ object AiText {
             appendLine()
             appendLine(LOOKING_GLASS_RULES)
             if (Mode.POSSESSION in state.modes) appendLine("A piece that captures as it lands there becomes what it took instead.")
+        }
+        if (Mode.CRUMBLING in state.modes) {
+            appendLine()
+            appendLine(CRUMBLING_RULES)
         }
         appendLine()
         appendLine("Legal turns you can play (the engine lists the ones it likes best first):")
@@ -149,16 +160,16 @@ object AiText {
             val inactive = if (state.isActive(timeline.index)) "" else ", inactive timeline"
             appendLine()
             appendLine("Board $label (latest of timeline L${Notation.timelineLabel(timeline.index)}; $status$inactive):")
-            append(boardText(timeline.last))
+            append(boardText(timeline.last) { x, y -> state.isThere(x, y, t) })
         }
     }
 
-    private fun boardText(board: Board): String = buildString {
+    private fun boardText(board: Board, isThere: (x: Int, y: Int) -> Boolean): String = buildString {
         for (y in BOARD_SIZE - 1 downTo 0) {
             append("${y + 1} ")
             for (x in 0 until BOARD_SIZE) {
                 val piece = board[x, y]
-                append(if (piece == null) '.' else if (piece.side == Side.WHITE) piece.type.letter else piece.type.letter.lowercaseChar())
+                append(if (piece == null) (if (isThere(x, y)) '.' else '#') else if (piece.side == Side.WHITE) piece.type.letter else piece.type.letter.lowercaseChar())
             }
             appendLine()
         }

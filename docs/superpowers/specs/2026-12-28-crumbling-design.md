@@ -31,6 +31,11 @@ because the floor gave way under a king.
 
 Both players get the same number of moves before each fall.
 
+**How it plays.** Two sets of quick games between computer players (at most 1 new timeline each). Of 40 games, 39 ended
+within 60 turns a side with the mode and 32 without, half of them by about turn 18 instead of 32. Of 240 more, those that reached
+turn 11 were won 88 times by White and 102 by Black, and 71 to 67 without the mode. Black may have a slight edge; that
+isn't settled.
+
 ## Approaches
 
 1. **Whole rings, at two fixed turns** (picked). Two numbers to remember, the board stays square, and "the last
@@ -45,7 +50,7 @@ Both players get the same number of moves before each fall.
   queen, like any pawn there.
 - **Looking Glass:** nothing special.
 - **Quantum:** if one half falls, the other becomes whole, without a roll. If both fall, both are gone.
-- **Inferno:** a piece comes back only on a square that will still be there next turn, and a pawn not on the
+- **Inferno:** a piece comes back only on a square that will still be there on its owner's next turn, and a pawn not on the
   first or last rank there is.
 
 ## Checkmate

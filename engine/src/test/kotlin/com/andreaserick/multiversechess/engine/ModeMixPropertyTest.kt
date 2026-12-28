@@ -20,12 +20,13 @@ class ModeMixPropertyTest {
     private var branched = 0
     private var ended = 0
     private var unmeasured = 0
+    private var fallen = 0
 
     @Test
     fun `in every mix, a save in the middle of a turn is the same game, and both devices play the same`() {
         for ((seed, setup) in List(GAMES_EACH) { setups() }.flatten().withIndex()) play(seed, setup)
-        val seen = "$saves saves, $measured measurements, $changed changed pieces, $freed freed, $branched new timelines, $ended ended, $unmeasured turns without a measurement"
-        assertTrue(saves > 8_000 && measured > 400 && changed > 400 && freed > 150 && branched > 1_500 && ended > 0 && unmeasured > 2_000, seen)
+        val seen = "$saves saves, $measured measurements, $changed changed pieces, $freed freed, $branched new timelines, $ended ended, $unmeasured turns without a measurement, $fallen fallen"
+        assertTrue(saves > 8_000 && measured > 400 && changed > 400 && freed > 150 && branched > 1_500 && ended > 0 && unmeasured > 2_000 && fallen > 2_000, seen)
     }
 
     private fun setups(): List<GameMode> {
@@ -40,8 +41,9 @@ class ModeMixPropertyTest {
     private fun play(seed: Int, setup: GameMode) {
         val random = Random(seed)
         // Each device has a seed of its own; only the rolls they're both sent may count.
-        var white = GameSession(setup.copy(onlineSide = Side.WHITE), seed = 1)
-        var black = GameSession(setup.copy(onlineSide = Side.BLACK), seed = 2)
+        val start = GameState.initial(setup.variant, setup.timelineLimit, setup.modes).let { if (Mode.CRUMBLING in setup.modes) it.later(beforeAFall(random)) else it }
+        var white = GameSession(setup.copy(onlineSide = Side.WHITE), start, seed = 1)
+        var black = GameSession(setup.copy(onlineSide = Side.BLACK), start, seed = 2)
         for (turn in 0 until TURNS) {
             val at = "seed $seed, ${setup.modes}, ${setup.variant}, limit ${setup.timelineLimit}, turn $turn"
             val side = white.state.sideToMove
@@ -80,6 +82,7 @@ class ModeMixPropertyTest {
                 assertSaved(game, random, "$at, after $move")
                 branched += game.state.timelines.size - before.timelines.size
                 if (before.changesPiece(move)) changed++
+                if (Mode.CRUMBLING in setup.modes) fallen += before.fallsWith(move)
             }
             measured += game.state.measurements.size
             // How a turn ended is left open: that search stops after a time, so it may differ from run to run.
@@ -185,6 +188,7 @@ class ModeMixPropertyTest {
         }
         val board = Board.parse(*Array(8) { "........" }).with(pieces)
         return GameState(mapOf(0 to Timeline(0, 0, listOf(board))), Side.WHITE, timelineLimit = listOf(null, 0, 1, 2, 3).random(random), modes = modes)
+            .let { if (Mode.CRUMBLING in modes) it.later(beforeAFall(random)) else it }
     }
 
     private fun turnFrom(state: GameState, random: Random): List<Move>? =
@@ -262,7 +266,7 @@ class ModeMixPropertyTest {
         const val SEARCH_BUDGET = 2_000
 
         /** Games whose endings are judged, how long they get, and how many positions each search may look at. */
-        const val ENDING_GAMES = 960
+        const val ENDING_GAMES = 1_920
         const val ENDING_TURNS = 16
         const val ENDING_BUDGET = 10_000
         const val BRUTE_FORCE_CAP = 4_000

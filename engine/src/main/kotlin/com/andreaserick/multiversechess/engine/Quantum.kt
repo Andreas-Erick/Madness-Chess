@@ -131,6 +131,15 @@ class Measurement(val mover: Tested?, val target: Tested?, val results: List<Res
     /** What tells this measurement apart from others: the boards of each result, with their timelines. */
     internal fun fingerprints(): List<Long> = results.flatMap { result -> result.boards.flatMap { (id, board) -> listOf(id.l.toLong(), board.fingerprint()) } }
 
+    /** This measurement with each board it can make finished as the rules of [state] say. */
+    internal fun finished(state: GameState): Measurement = Measurement(
+        mover, target,
+        results.map { result ->
+            val boards = result.boards.mapValues { (id, board) -> state.finished(board, id.t) }
+            Result(result.moverReal, result.targetReal, boards, result.collapses, result.taken)
+        },
+    )
+
     /** How likely [result] is. */
     fun chance(result: Result): Double =
         (if (mover != null) 0.5 else 1.0) * if (target != null && result.moverReal) 0.5 else 1.0
@@ -240,7 +249,8 @@ internal fun GameState.kingCapturesWhateverFalls(attacker: Side, firstOnly: Bool
                         val royal = narrow(open, to.boardId) { board -> board[x, y].let { it != null && it.side != attacker && it.type.isRoyal } }
                         val move = Move(from, to)
                         if (royal != null && !(limited && move.branches(this))) found += move
-                        if (!reach.slides) break
+                        // Only a royal piece can stand where the ground is gone, and nothing crosses it.
+                        if (!reach.slides || !isThere(x, y, to.t)) break
                         open = narrow(open, to.boardId) { it[x, y] == null } ?: break
                         k++
                     }
@@ -260,7 +270,7 @@ internal fun GameState.kingCapturesWhateverFalls(attacker: Side, firstOnly: Bool
 internal fun GameState.blockingSplits(): List<Move> {
     if (!quantum || mandatoryTimelines.isEmpty()) return emptyList()
     val passed = timelines.toMutableMap()
-    for (l in mandatoryTimelines) timelines.getValue(l).let { passed[l] = it.appended(it.last.with(emptyList())) }
+    for (l in mandatoryTimelines) passed[l] = passed(timelines.getValue(l))
     return buildList {
         for (l in mandatoryTimelines) {
             val timeline = timelines.getValue(l)
@@ -269,7 +279,7 @@ internal fun GameState.blockingSplits(): List<Move> {
                 val from = Pos(l, timeline.end, x, y)
                 val squares = splitsFrom(from)
                 if (squares.isEmpty()) return@forEachPiece
-                val without = passed + (l to timeline.appended(timeline.last.with(listOf(from.square to null))))
+                val without = passed + (l to timeline.appended(finished(timeline.last.with(listOf(from.square to null)), timeline.end + 1)))
                 val blocks = copy(timelines = without)
                     .kingCaptures(sideToMove.opponent)
                     .flatMapTo(HashSet()) { it.squaresBetween(l, timeline.end + 1) }

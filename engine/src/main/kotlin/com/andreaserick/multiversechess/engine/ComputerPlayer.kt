@@ -201,7 +201,7 @@ class ComputerPlayer(
             val weight = if (state.isActive(timeline.index)) 1.0 else 0.3
             weights += weight
             timeline.last.forEachPiece { x, y, piece ->
-                val value = (piece.type.value + positional(piece, x, y)) * piece.presence
+                val value = ((piece.type.value + positional(piece, x, y)) * footing(state, piece, x, y, timeline.end) - stranded(state, piece, x, y, timeline.end)) * piece.presence
                 total += weight * if (piece.side == me) value else -value
             }
         }
@@ -210,6 +210,20 @@ class ComputerPlayer(
         var score = total / weights + if (mover == me) CAPTURE_HOPE * capture else -CAPTURE_FEAR * capture
         if (mover != me && state.threats().isNotEmpty()) score += CHECK_BONUS
         return score
+    }
+
+    /** How much of a piece's worth counts where it stands: with The Crumbling, less and less as its square is about to go. */
+    private fun footing(state: GameState, piece: Piece, x: Int, y: Int, t: Int): Double {
+        if (!state.crumbling || piece.type.isRoyal) return 1.0
+        val left = Crumbling.halfMovesLeft(x, y, t) ?: return 1.0
+        return minOf(1.0, 0.5 + 0.5 * left / FORESIGHT)
+    }
+
+    /** What it costs that a royal piece stands where the ground around it is going, or gone, so that it can hardly move. */
+    private fun stranded(state: GameState, piece: Piece, x: Int, y: Int, t: Int): Double {
+        if (!state.crumbling || !piece.type.isRoyal) return 0.0
+        val left = Crumbling.halfMovesLeft(x, y, t) ?: return 0.0
+        return if (left < FORESIGHT) STRANDED else 0.0
     }
 
     /** A small bonus for pieces near the centre and pawns that have advanced. */
@@ -264,6 +278,10 @@ class ComputerPlayer(
         const val CAPTURE_HOPE = 0.5
         const val CAPTURE_FEAR = 0.7
         const val CHECK_BONUS = 0.3
+
+        /** Half-moves before the ground goes that it starts to count, enough to bring a few pieces in. */
+        const val FORESIGHT = 8
+        const val STRANDED = 0.5
     }
 }
 
@@ -282,7 +300,7 @@ internal fun GameState.captureWorth(move: Move): Double {
         return mover.presence * ((pieceAt(move.to)?.let { it.type.value * it.presence } ?: 1.0) + swap)
     }
     // It only becomes what it takes if both pieces are really there.
-    val change = typeAfter(mover, taken, move.promotion, crosses).value - mover.type.value
+    val change = typeAfter(mover, taken, move.promotion, crosses, landsOnLastRank(move)).value - mover.type.value
     return mover.presence * (taken.presence * (taken.type.value + change) + (1 - taken.presence) * swap)
 }
 

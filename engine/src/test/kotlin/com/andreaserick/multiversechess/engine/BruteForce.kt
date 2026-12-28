@@ -184,3 +184,37 @@ internal fun GameState.changesIn(turn: GameState): Int {
     var at = this
     return turn.turnMoves.count { move -> at.changesPiece(move).also { at = at.apply(move) } }
 }
+
+/** The same position with every board [by] half-moves later, finished as its rules say then: for The Crumbling, whose squares go with time. */
+internal fun GameState.later(by: Int): GameState = copy(
+    timelines = timelines.mapValues { (l, timeline) ->
+        Timeline(l, timeline.start + by, timeline.boards.mapIndexed { i, board -> finished(board, timeline.start + by + i) }, timeline.parent)
+    },
+)
+
+/** A few half-moves before one of the falls of The Crumbling. */
+internal fun beforeAFall(random: Random): Int = listOf(14, 16, 18, 34, 36, 38).random(random)
+
+/** How many pieces [move] makes fall, on the boards it adds: those that a game without The Crumbling would still have there. */
+internal fun GameState.fallsWith(move: Move): Int {
+    fun GameState.count() = apply(move).timelines.values.sumOf { timeline ->
+        if (this@fallsWith.timelines[timeline.index]?.end == timeline.end) 0 else timeline.last.pieces().size
+    }
+    return GameState(timelines, sideToMove, turnMoves, timelineLimit, modes - Mode.CRUMBLING, measurements).count() - count()
+}
+
+/** What The Crumbling leaves true of every board: nothing but royal pieces on missing squares, no pawn on the last rank, no half alone. */
+internal fun GameState.assertCrumbled(at: String) {
+    for (timeline in timelines.values) for ((i, board) in timeline.boards.withIndex()) {
+        val t = timeline.start + i
+        for ((square, piece) in board.pieces()) {
+            // Written down apart from the engine: rings go at half-moves 20 and 40.
+            val gone = if (t < 20) 0 else if (t < 40) 1 else 2
+            val there = square.x in gone..7 - gone && square.y in gone..7 - gone
+            check(there || piece.type.isRoyal) { "$at: $piece on $square, which is gone on L${timeline.index} at $t" }
+            val last = if (piece.side == Side.WHITE) 7 - gone else gone
+            check(!piece.type.isPawnLike || square.y != last) { "$at: $piece on the last rank at $square on L${timeline.index} at $t" }
+        }
+        check(measurements.isNotEmpty() || Quantum.isConsistent(board)) { "$at: a half without its twin on L${timeline.index} at $t" }
+    }
+}

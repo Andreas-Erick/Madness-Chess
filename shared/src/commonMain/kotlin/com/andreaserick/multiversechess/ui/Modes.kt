@@ -10,6 +10,7 @@ internal val Mode.label: String
         Mode.QUANTUM -> "Quantum"
         Mode.POSSESSION -> "Possession"
         Mode.LOOKING_GLASS -> "Looking Glass"
+        Mode.CRUMBLING -> "The Crumbling"
     }
 
 /** What the menu says a mode does. */
@@ -19,6 +20,7 @@ internal val Mode.summary: String
         Mode.QUANTUM -> "A piece can split and stand in two places at once. Attack one and chance decides which was real."
         Mode.POSSESSION -> "A piece that captures becomes what it took. A pawn that takes a queen is a queen, and a queen that takes a pawn is a pawn."
         Mode.LOOKING_GLASS -> "A piece that moves to another board comes out as its reflection: knights and unicorns swap, and so do rooks and dragons."
+        Mode.CRUMBLING -> "Boards lose their outer squares at turns 11 and 21, and what stands there falls. The past stays whole, and the ground holds under a king."
     }
 
 internal val Mode.colour: Color
@@ -27,6 +29,7 @@ internal val Mode.colour: Color
         Mode.QUANTUM -> Palette.quantum
         Mode.POSSESSION -> Palette.possession
         Mode.LOOKING_GLASS -> Palette.lookingGlass
+        Mode.CRUMBLING -> Palette.crumbling
     }
 
 /** The modes of a game as they follow its other settings in a line, such as " · Inferno · Quantum". */
@@ -34,13 +37,19 @@ internal fun ruleNames(modes: Set<Mode>): String = Mode.entries.filter { it in m
 
 /** The modes of a game as a sentence names them, such as "the Inferno, Quantum and Possession". */
 internal fun namesInSentence(modes: Set<Mode>): String {
-    val names = Mode.entries.filter { it in modes }.map { if (it == Mode.INFERNO) "the Inferno" else it.label }
+    val names = Mode.entries.filter { it in modes }.map {
+        when (it) {
+            Mode.INFERNO -> "the Inferno"
+            Mode.CRUMBLING -> "the Crumbling"
+            else -> it.label
+        }
+    }
     return if (names.size < 2) names.joinToString() else names.dropLast(1).joinToString() + " and " + names.last()
 }
 
 /** What a friend needs to play with [modes] that not every version of the app knows, or null if any will do. */
 internal fun friendNeeds(modes: Set<Mode>): String? =
-    (modes intersect setOf(Mode.POSSESSION, Mode.LOOKING_GLASS)).ifEmpty { null }?.let { "For ${namesInSentence(it)}, your friend needs the latest version of the app." }
+    (modes intersect setOf(Mode.POSSESSION, Mode.LOOKING_GLASS, Mode.CRUMBLING)).ifEmpty { null }?.let { "For ${namesInSentence(it)}, your friend needs the latest version of the app." }
 
 /** Why a game with a friend can't start when the relay doesn't know [modes]. */
 internal fun unknownToServer(modes: Set<Mode>): String =

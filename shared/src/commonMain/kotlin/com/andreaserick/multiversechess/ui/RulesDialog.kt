@@ -204,8 +204,8 @@ private val RULES = listOf(
         "waits: Continue game with a friend picks it up again.",
     "Madness" to
         "Chess with time travel is madness 1: Strange. Each mode you switch on, the Inferno, Quantum, " +
-        "Possession or Looking Glass, adds one: with one the game is Unhinged, with two it's Raving mad, with three " +
-        "it's Possessed, and with all four it's Crumbling.",
+        "Possession, Looking Glass or The Crumbling, adds one: with one the game is Unhinged, with two it's Raving mad, " +
+        "with three it's Possessed, with four it's Crumbling, and with all five it's Paradoxical.",
     "The Inferno" to
         "If you start a game with the Inferno switched on, a piece that's taken goes to the Inferno. " +
         "Tap Descend to go after it (with several taken, a scroll asks which one you seek): there you " +
@@ -247,6 +247,16 @@ private val RULES = listOf(
         "having moved, so a new rook can't castle. With Possession, a piece that captures as it crosses becomes what it took " +
         "instead. With Quantum, a half that crosses is measured, and swapped only if it was really there: if not, the " +
         "other half stays what it was.",
+    "The Crumbling" to
+        "If you start a game with The Crumbling switched on, boards lose squares as turns go by. From turn 11 the outermost " +
+        "ring is gone, and from turn 21 the next one too; the 4 by 4 squares in the middle always stay. Squares are cracked " +
+        "on the two turns before they go. It goes by each board's own turn, so all timelines crumble alike and boards in the past " +
+        "keep the squares they had. A piece on a square that goes falls, and is gone for good: it hasn't been taken, so it " +
+        "doesn't go to the Inferno. The ground holds under a king or royal queen until it moves away, and it can be captured there " +
+        "as anywhere else. Nothing can cross a missing square or land on one, nor move to a square that will be gone by the " +
+        "time it arrives, half a move later. Pawns become queens on the last rank that's still there, also when the rank beyond theirs " +
+        "falls. There's no castling once the back rank is going. With Quantum, if one half falls, the other becomes whole. With " +
+        "Possession, a piece that takes a pawn on the last rank becomes a queen.",
     "Fairy pieces" to
         "Some variants, and Looking Glass, add pieces drawn as lettered discs. S, princess: a rook or bishop move. " +
         "U, unicorn: equal distance along exactly three dimensions. D, dragon: equal distance " +
