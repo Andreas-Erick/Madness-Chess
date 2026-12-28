@@ -78,7 +78,7 @@ class ScreenReaderTest {
         val all = mutableListOf<CustomAccessibilityAction>()
         var now = first
         do {
-            assertTrue(now.size <= 32, "${now.size} actions at once, and Android takes 32")
+            assertTrue(now.size <= 31, "${now.size} actions at once, and Android takes 31")
             val more = now.more()
             all += now.filter { it != more }
             more?.action?.invoke()
@@ -87,9 +87,9 @@ class ScreenReaderTest {
         return all
     }
 
-    /** Android's app stops when a view has more than 32. */
+    /** Android's app stops when a view has 32 or more, though the error says more than 32. */
     @Test
-    fun `every piece can be picked, with no more than 32 actions at once`() {
+    fun `every piece can be picked, with no more than 31 actions at once`() {
         session = rooks(40)
         val pieces = session.state.timelines.values.flatMap { timeline ->
             timeline.last.pieces().map { (square, _) -> Pos(timeline.index, 0, square.x, square.y) }
@@ -103,7 +103,7 @@ class ScreenReaderTest {
     }
 
     @Test
-    fun `every square can be moved to, with no more than 32 actions at once`() {
+    fun `every square can be moved to, with no more than 31 actions at once`() {
         val board = Board.parse("k.......", "........", "........", "...Q....", "........", "........", "........", ".......K")
         val timelines = (0..4).associateWith { Timeline(it, 0, List(5) { board }) }
         val queen = Pos.of(2, 4, "d5")
@@ -118,14 +118,14 @@ class ScreenReaderTest {
     }
 
     @Test
-    fun `32 actions need no more, and 33 do`() {
+    fun `31 actions need no more, and 32 do`() {
         // The two kings can move as well.
-        session = rooks(30)
+        session = rooks(29)
         read {
-            assertEquals(32, actions().size)
+            assertEquals(31, actions().size)
             assertEquals(null, actions().more())
-            session = rooks(31)
-            assertEquals(32, actions().size)
+            session = rooks(30)
+            assertEquals(31, actions().size)
             assertEquals("More actions, 2 of 2", actions().more()?.label)
         }
     }

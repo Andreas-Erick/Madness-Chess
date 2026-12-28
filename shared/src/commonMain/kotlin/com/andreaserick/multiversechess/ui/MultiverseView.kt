@@ -321,8 +321,8 @@ private class Spoken(val description: String, actions: List<Pair<String, Pos>>) 
     val pages: List<List<Pair<String, Pos>>> = actions.chunked(if (actions.size <= MAX_ACTIONS) MAX_ACTIONS else MAX_ACTIONS - 1)
 }
 
-/** Android takes no more custom actions than this on one view: with more, the app stops as soon as a screen reader looks. */
-private const val MAX_ACTIONS = 32
+/** Android takes no more custom actions than this on one view: with 32 or more, the app stops as soon as a screen reader looks. */
+private const val MAX_ACTIONS = 31
 
 private val Piece.spokenName: String get() = (if (isHalf) "half " else if (fading) "fading " else "") + type.displayName.lowercase()
 
