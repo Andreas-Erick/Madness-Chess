@@ -32,7 +32,7 @@ affiliated with or endorsed by the original game's developers, and it uses none 
 game's code or assets.
 
 <p align="center">
-  <img src="docs/screenshots/menu.png" width="250" alt="Singleplayer in the menu with the Inferno and Quantum on: Madness 3, Raving mad. The title's letters have come loose, and the faint chessboard behind the card is wound into a whirlpool with red and violet squares">
+  <img src="docs/screenshots/menu.png" width="250" alt="Singleplayer in the menu with five of the eight modes on: Madness 6, Paradoxical. The title's letters have come loose and trail outlines of themselves, a formula is written by hand on the page, and the chessboard behind the card is wound into a whirlpool with coloured squares">
   <img src="docs/screenshots/time-travel.png" width="250" alt="The whole multiverse after a knight's jump one turn back in time, drawn as an arrow into the past of timeline 0, which branches timeline +1; White can now submit">
   <img src="docs/screenshots/overview.png" width="250" alt="Overview of a game with three timelines, -1, 0 and +1, after Black's knight answered with a jump of its own">
 </p>
@@ -110,7 +110,7 @@ game's code or assets.
 
 <p align="center">
   <img src="docs/screenshots/menu-dark.png" width="250" alt="The menu in the dark appearance: a pale title and lilac buttons on a soft, dark violet grey">
-  <img src="docs/screenshots/game-dark.png" width="250" alt="A game with Quantum in the dark appearance">
+  <img src="docs/screenshots/game-dark.png" width="250" alt="A game with Amnesia in the dark appearance: the squares White's pieces can't reach are blank, and Black is nowhere to be seen">
 </p>
 
 ## Installing
