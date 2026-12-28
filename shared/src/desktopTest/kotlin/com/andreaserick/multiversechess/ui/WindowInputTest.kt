@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +45,8 @@ class WindowInputTest {
         var detail by mutableStateOf(true)
         var left = 0
         var dialogShown = false
+        // What the window last took in: until it has, Esc still goes to whatever was open before.
+        var taken: Pair<Boolean, Boolean>? = null
         // A real window, as that's what hears Esc, but off the screen and without taking the focus.
         val window = ComposeWindow()
         try {
@@ -51,7 +55,12 @@ class WindowInputTest {
             window.setContent {
                 BackHandler { left++ }
                 BackHandler(enabled = detail) { detail = false }
-                if (rules) AlertDialog(onDismissRequest = { rules = false }, confirmButton = {}, title = { Text("How to play", onTextLayout = { dialogShown = true }) })
+                if (rules) {
+                    AlertDialog(onDismissRequest = { rules = false }, confirmButton = {}, title = { Text("How to play", onTextLayout = { dialogShown = true }) })
+                    DisposableEffect(Unit) { onDispose { dialogShown = false } }
+                }
+                val now = rules to detail
+                SideEffect { taken = now }
             }
             window.isVisible = true
             assertSettles(true) { listener(window) != null }
@@ -59,8 +68,11 @@ class WindowInputTest {
             assertSettles(true) { dialogShown }
             window.press(AwtKeyEvent.VK_ESCAPE)
             assertSettles(Triple(false, true, 0)) { Triple(rules, detail, left) }
+            assertSettles(false to true) { taken }
+            assertSettles(false) { dialogShown }
             window.press(AwtKeyEvent.VK_ESCAPE)
             assertSettles(Triple(false, false, 0)) { Triple(rules, detail, left) }
+            assertSettles(false to false) { taken }
             window.press(AwtKeyEvent.VK_ESCAPE)
             assertSettles(Triple(false, false, 1)) { Triple(rules, detail, left) }
         } finally {

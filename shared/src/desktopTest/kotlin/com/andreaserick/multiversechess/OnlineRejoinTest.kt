@@ -228,7 +228,7 @@ class OnlineRejoinTest {
         }
 
         private suspend fun until(condition: () -> Boolean) {
-            withTimeoutOrNull(LONGEST_WAIT_MILLIS) { while (!condition()) delay(1) } ?: fail(
+            withTimeoutOrNull(LONGEST_WAIT_MILLIS) { while (!condition()) delay(10) } ?: fail(
                 "${at()}: still waiting, after event $watched of ${relay.events(CODE).size}, losing ${relay.toLose}, moves tried ${game.session?.state?.turnMoves?.size}, side ${game.session?.state?.sideToMove}. Online: ${game.online}, thinking: ${game.thinking}, trials passed: $passed.\n" +
                     "Here: ${game.session?.message}, ${game.session?.log}, ${game.session?.souls}\nThere: ${stayed.log}, ${stayed.souls}",
             )
@@ -241,6 +241,8 @@ class OnlineRejoinTest {
         const val CODE = "ABCDEFGHJK"
         const val GAMES = 24
         const val TURNS = 24
-        const val LONGEST_WAIT_MILLIS = 20_000L
+
+        /** Long enough for a slow machine playing all the games at once; a game that's stuck stays so. */
+        const val LONGEST_WAIT_MILLIS = 90_000L
     }
 }

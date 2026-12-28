@@ -1305,14 +1305,14 @@ class ScreensTest {
                 listOf("Back to the board", "Start the trial over", "Hint"),
             )
             // The fire stays clear of the pieces nearest the bottom: the pale squares of the lowest
-            // rank still show pale.
+            // rank still show pale, if dimmer near the edge of the screen; a flame over one doesn't.
             val boards = trialBoards()
             val square = Layout.SQ * assertNotNull(camera).scale
             val pixels = assertNotNull(surface.makeImageSnapshot(IRect.makeWH(size.width, size.height))).toComposeImageBitmap().toPixelMap()
             val rows = (boards.bottom - square).toInt()..<boards.bottom.toInt().coerceAtMost(size.height)
             val columns = boards.left.toInt().coerceAtLeast(0)..<boards.right.toInt()
-            val pale = rows.sumOf { y -> columns.count { x -> pixels[x, y].green > 0.65f } }
-            assertTrue(pale > rows.count() * columns.count() / 4, "$name: $pale pale pixels in the lowest rank")
+            val pale = rows.sumOf { y -> columns.count { x -> pixels[x, y].green > 0.6f } }
+            assertTrue(pale > rows.count() * columns.count() * 2 / 5, "$name: $pale pale pixels in the lowest rank")
         }
     }
 
