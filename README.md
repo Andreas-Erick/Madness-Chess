@@ -468,7 +468,7 @@ out as its reflection:
   wasn't, the other half stays what it was.
 
 The move list shows what came out: `Na1 → (L0 T1) a3=U`. The computer weighs what a swap gains or loses.
-Online, both of you need a version newer than 2.2.0 for a game with Looking Glass.
+Online, both of you need version 2.3.0 or newer for a game with Looking Glass.
 
 ## The Crumbling
 
@@ -492,8 +492,8 @@ without the other modes. Boards lose squares as turns go by, and what stands on 
 * **With Quantum,** if one half falls, the other becomes whole.
 * **With Possession,** a piece that takes a pawn on the last rank becomes a queen.
 
-The computer brings its pieces toward the middle in time. Online, both of you need a version newer than
-2.2.0 for a game with The Crumbling.
+The computer brings its pieces toward the middle in time. Online, both of you need version 2.3.0 or
+newer for a game with The Crumbling.
 
 ## Treachery
 
@@ -514,7 +514,7 @@ the other modes. A piece you neglect goes over to the other side:
 * **With the Inferno,** a piece taken goes there on the side it was on.
 
 The move list says who turned: `h2-h4, rook on c2 turns`. The computer looks after its pieces, and likes to
-attack two at once. Online, both of you need a version newer than 2.2.0 for a game with Treachery.
+attack two at once. Online, both of you need version 2.3.0 or newer for a game with Treachery.
 
 ## Paradox
 
@@ -534,8 +534,8 @@ the other modes. A piece taken in the past can't have a future:
 Once you've made all the timelines you may, you can't go back to take anything. So the more timelines
 a game allows, the more paradoxes there are.
 
-The move list says what's gone: `a7-a6, rook on d5 vanishes`. Online, both of you need a version newer
-than 2.2.0 for a game with Paradox.
+The move list says what's gone: `a7-a6, rook on d5 vanishes`. Online, both of you need version 2.3.0 or
+newer for a game with Paradox.
 
 ## Amnesia
 
@@ -553,7 +553,7 @@ and whatever stands there isn't shown:
 
 The computer sees the whole board, and so does an AI. Online, both devices have the whole position, and each
 app hides the other side's: somebody with a changed app could see everything, so play with a friend you trust.
-New timelines can't be hidden either. Online, both of you need a version newer than 2.2.0 for a game with Amnesia.
+New timelines can't be hidden either. Online, both of you need version 2.3.0 or newer for a game with Amnesia.
 
 ## Variants
 
