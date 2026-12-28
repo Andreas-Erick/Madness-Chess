@@ -43,6 +43,11 @@ object AiText {
         "own board only, wavers. If it wavers when you play its board and still does afterwards, it goes over to your opponent. Save it by moving it, " +
         "defending it, or stopping the attack. Kings and royal queens never turn. A piece that turns can attack your king at once."
 
+    /** Added to the position in a game with the Paradox. */
+    private const val PARADOX_RULES = "This game has paradoxes: when a piece is taken on a board in the past, and it has stood on the same square " +
+        "ever since on that timeline, it starts to fade on the timeline's latest board. A fading piece still blocks, captures and gives check, but it " +
+        "vanishes once its own side plays that board, unless it is the piece that moves."
+
     const val PLAYER_SYSTEM = "You are a chess player with a distinct, friendly personality, playing a game of multiverse chess " +
         "on a phone. $RULES\n\nEach turn you get the position and a numbered list of legal turns that a chess engine found. " +
         "Choose one of them. Answer with the number of your choice on the first line, then one short sentence " +
@@ -77,6 +82,10 @@ object AiText {
         if (Mode.TREACHERY in state.modes) {
             appendLine()
             appendLine(TREACHERY_RULES)
+        }
+        if (Mode.PARADOX in state.modes) {
+            appendLine()
+            appendLine(PARADOX_RULES)
         }
         appendLine()
         appendLine("Legal turns you can play (the engine lists the ones it likes best first):")
@@ -171,6 +180,8 @@ object AiText {
             appendLine("Board $label (latest of timeline L${Notation.timelineLabel(timeline.index)}; $status$inactive):")
             append(boardText(timeline.last) { x, y -> state.isThere(x, y, t) })
             val wavering = if (Side.toMoveAt(t) == side) state.waverers(timeline.last, t) else emptyList()
+            val fading = timeline.last.pieces().filter { it.second.fading }
+            if (fading.isNotEmpty()) appendLine("  Fading: ${fading.joinToString { (square, piece) -> "${piece.side.displayName}'s ${piece.type.letter}$square" }}")
             if (wavering.isNotEmpty()) appendLine("  Wavering: ${wavering.joinToString { "${timeline.last[it]!!.type.letter}$it" }}")
         }
     }

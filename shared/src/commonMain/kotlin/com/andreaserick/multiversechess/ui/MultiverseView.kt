@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -298,7 +299,7 @@ internal val ROOMY_SQUARE = 72.dp
 /** What the board says to a screen reader, and the actions it offers: each a label and the square it taps. */
 private class Spoken(val description: String, val actions: List<Pair<String, Pos>>)
 
-private val Piece.spokenName: String get() = (if (isHalf) "half " else "") + type.displayName.lowercase()
+private val Piece.spokenName: String get() = (if (isHalf) "half " else if (fading) "fading " else "") + type.displayName.lowercase()
 
 private fun describeForScreenReaders(session: GameSession): Spoken {
     val state = session.state
@@ -313,6 +314,8 @@ private fun describeForScreenReaders(session: GameSession): Spoken {
         session.selected?.let { pos -> state.pieceAt(pos)?.let { append(" Selected: ${it.spokenName} on ${at(pos)}.") } }
         session.splitting?.let { append(if (it.first == null) " Splitting it: pick a square for the first half." else " The first half goes to ${it.first}: pick a square for the second.") }
         if (state.threats().isNotEmpty() && session.outcome == Outcome.Ongoing) append(" Check.")
+        val fading = state.timelines.values.flatMap { timeline -> timeline.last.pieces().filter { it.second.fading }.map { (square, piece) -> "${piece.side.displayName}'s ${piece.type.displayName.lowercase()} on ${at(Pos(timeline.index, timeline.end, square.x, square.y))}" } }
+        if (fading.isNotEmpty() && session.outcome == Outcome.Ongoing) append(" Fading: ${fading.joinToString()}.")
         val wavering = state.playableTimelines(side).flatMap { timeline -> state.waverers(timeline.last, timeline.end).map { Pos(timeline.index, timeline.end, it.x, it.y) } }
         if (wavering.isNotEmpty() && session.outcome == Outcome.Ongoing) append(" About to turn: ${wavering.joinToString { "${state.pieceAt(it)!!.spokenName} on ${at(it)}" }}.")
     }
@@ -930,7 +933,7 @@ internal fun DrawScope.drawBoard(
         val center = topLeft + Offset((x + 0.5f) * Layout.SQ, (BOARD_SIZE - y - 0.5f) * Layout.SQ)
         if (detailed) {
             val glyph = glyphs.getValue(piece.type)
-            drawPiece(glyph, piece.side, center, if (piece.isHalf) HALF_ALPHA else 1f)
+            if (piece.fading) drawFading(center) { alpha -> drawPiece(glyph, piece.side, center, alpha) } else drawPiece(glyph, piece.side, center, if (piece.isHalf) HALF_ALPHA else 1f)
             if (piece.isHalf) {
                 val corner = center + Offset(Layout.SQ * 0.3f, Layout.SQ * 0.28f)
                 drawCircle(Palette.travelArrow, Layout.SQ * 0.2f, corner)
@@ -938,7 +941,7 @@ internal fun DrawScope.drawBoard(
             }
         } else {
             // Too small to read a glyph: a disc in the piece's colour keeps the position legible.
-            val alpha = if (piece.isHalf) HALF_ALPHA else 1f
+            val alpha = if (piece.isHalf || piece.fading) HALF_ALPHA else 1f
             drawCircle((if (piece.side == Side.WHITE) Color.White else Palette.pieceDark).copy(alpha = alpha), Layout.SQ * 0.32f, center)
         }
     }
@@ -951,6 +954,17 @@ internal fun DrawScope.drawWavering(center: Offset, square: Float = Layout.SQ) {
     val dash = (2 * PI * radius / 16).toFloat()
     drawCircle(Palette.treachery, radius, center, style = Stroke(square * 0.07f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash))))
 }
+
+/** A piece with its middle at [center], drawn by [piece] as solid as it's told: in bands, every other one of which has almost gone. */
+internal fun DrawScope.drawFading(center: Offset, square: Float = Layout.SQ, piece: (alpha: Float) -> Unit) {
+    val band = square / FADING_BANDS
+    for (i in 0 until FADING_BANDS) {
+        val top = center.y - square / 2 + i * band
+        clipRect(center.x - square / 2, top, center.x + square / 2, top + band) { piece(if (i % 2 == 0) 0.15f else 0.85f) }
+    }
+}
+
+private const val FADING_BANDS = 9
 
 /** Whether a square is there: with The Crumbling it can be about to go, or gone. */
 internal enum class Ground { WHOLE, CRACKED, GONE }

@@ -143,6 +143,7 @@ object SavedGame {
         val lastTurn = last.filter { start.boardAt(it.from.l, it.from.t) != null && start.boardAt(it.to.l, it.to.t) != null }
         if (gameMode.quantum && seed == null) return null
         if (!gameMode.quantum && timelines.values.any { (_, boards) -> boards.any { board -> board.pieces().any { it.second.isHalf } } }) return null
+        if (Mode.PARADOX !in gameMode.modes && timelines.values.any { (_, boards) -> boards.any { board -> board.pieces().any { it.second.fading } } }) return null
         var session = GameSession(
             gameMode, state = start, outcome = outcome, undecided = undecided, log = log, lastTurn = lastTurn, souls = souls, returned = returned,
             seed = seed ?: 0,
@@ -195,7 +196,7 @@ object SavedGame {
 
     /**
      * 64 squares from a1 along the ranks: `.` for empty, or the piece's letter (upper case White)
-     * followed by `*` if it has moved, and `~` with its pair's number if it's a half; then ` ` and the en passant square, or `-`.
+     * followed by `*` if it has moved, `~` with its pair's number if it's a half, and `!` if it's fading; then ` ` and the en passant square, or `-`.
      */
     private fun encode(board: Board): String = buildString {
         for (y in 0 until BOARD_SIZE) for (x in 0 until BOARD_SIZE) {
@@ -206,6 +207,7 @@ object SavedGame {
                 append(if (piece.side == Side.WHITE) piece.type.letter else piece.type.letter.lowercaseChar())
                 if (piece.moved) append('*')
                 if (piece.isHalf) append('~').append(piece.pair)
+                if (piece.fading) append('!')
             }
         }
         append(' ').append(board.enPassant?.toString() ?: "-")
@@ -228,8 +230,10 @@ object SavedGame {
                     require(pair > 0) { "Invalid pair: $pair" }
                     i += 1 + digits.length
                 }
+                val fading = i < squares.length && squares[i] == '!'
+                if (fading) i++
                 val type = PieceType.entries.first { it.letter == c.uppercaseChar() }
-                changes += Square(square % BOARD_SIZE, square / BOARD_SIZE) to Piece(type, if (c.isUpperCase()) Side.WHITE else Side.BLACK, moved, pair)
+                changes += Square(square % BOARD_SIZE, square / BOARD_SIZE) to Piece(type, if (c.isUpperCase()) Side.WHITE else Side.BLACK, moved, pair, fading)
             }
             square++
         }

@@ -22,6 +22,7 @@ class ModeMixPropertyTest {
     private var unmeasured = 0
     private var fallen = 0
     private var turned = 0
+    private var vanished = 0
 
     @Test
     fun `in every mix, a save in the middle of a turn is the same game, and both devices play the same`() {
@@ -36,10 +37,11 @@ class ModeMixPropertyTest {
             unmeasured += game.unmeasured
             fallen += game.fallen
             turned += game.turned
+            vanished += game.vanished
         }
-        val seen = "$saves saves, $measured measurements, $changed changed pieces, $freed freed, $branched new timelines, $ended ended, $unmeasured turns without a measurement, $fallen fallen, $turned turned"
+        val seen = "$saves saves, $measured measurements, $changed changed pieces, $freed freed, $branched new timelines, $ended ended, $unmeasured turns without a measurement, $fallen fallen, $turned turned, $vanished vanished"
         println(seen)
-        assertTrue(saves > 8_000 && measured > 400 && changed > 400 && freed > 150 && branched > 1_500 && ended > 0 && unmeasured > 2_000 && fallen > 2_000 && turned > 500, seen)
+        assertTrue(saves > 8_000 && measured > 400 && changed > 400 && freed > 150 && branched > 1_500 && ended > 0 && unmeasured > 2_000 && fallen > 2_000 && turned > 500 && vanished > 200, seen)
     }
 
     private fun setups(): List<GameMode> {
@@ -97,6 +99,7 @@ class ModeMixPropertyTest {
                 if (before.changesPiece(move)) changed++
                 if (Mode.CRUMBLING in setup.modes) fallen += before.fallsWith(move)
                 turned += before.betrayedBy(move).size
+                vanished += before.vanishingBy(move).size
             }
             measured += game.state.measurements.size
             // How a turn ended is left open: that search stops after a time, so it may differ from run to run.
@@ -169,7 +172,7 @@ class ModeMixPropertyTest {
             }
             val settledTurn = after.settle(random.nextLong())
             taken += settledTurn.taken
-            taken.replaceAll { it.copy(moved = true, pair = 0) }
+            taken.replaceAll { it.copy(moved = true, pair = 0, fading = false) }
             state = settledTurn.state
         }
         return Judged(modes, settled, ended, freed)
@@ -280,7 +283,7 @@ class ModeMixPropertyTest {
         const val SEARCH_BUDGET = 2_000
 
         /** Games whose endings are judged, how long they get, and how many positions each search may look at. */
-        const val ENDING_GAMES = 3_840
+        const val ENDING_GAMES = 7_680
         const val ENDING_TURNS = 16
         const val ENDING_BUDGET = 10_000
         const val BRUTE_FORCE_CAP = 4_000

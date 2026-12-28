@@ -48,15 +48,17 @@ internal fun madnessName(level: Int): String = when (level) {
     4 -> "Possessed"
     5 -> "Crumbling"
     6 -> "Paradoxical"
-    else -> "Beside yourself"
+    7 -> "Beside yourself"
+    else -> "Nobody home"
 }
 
-/** The line under the title. From level 4, the queen isn't alone in there, from level 6 she's out of step with the rest, and at level 7 she has changed sides. */
+/** The line under the title. From level 4, the queen isn't alone in there, from level 6 she's out of step with the rest, and at level 7 she has changed sides. At level 8 there never was a queen. */
 internal fun tagline(level: Int): String = "Time travel, parallel worlds,\nand a queen who" + when {
     level < TRACED -> "'s losing it."
     level < ECHOED -> " isn't herself."
     level < SWAPPED -> " hasn't arrived yet."
-    else -> "'s on the other side."
+    level < HOLLOW -> "'s on the other side."
+    else -> " never was."
 }
 
 /** How each letter of MADNESS stands at a level: its width (percent), its lean (degrees) and its drop (hundredths of its size). */
@@ -74,6 +76,8 @@ private val LETTERING = listOf(
     Lettering(intArrayOf(135, 60, 145, 55, 140, 50, 135), intArrayOf(4, -5, 6, -3, -6, 5, -4), intArrayOf(-3, 7, -8, 10, -7, 8, -2)),
     // Each letter leans away from the next.
     Lettering(intArrayOf(120, 75, 150, 50, 125, 70, 140), intArrayOf(-6, 7, -7, 8, -6, 7, -7), intArrayOf(4, -6, 7, -8, 6, -5, 3)),
+    // Drifting apart, with nothing in them.
+    Lettering(intArrayOf(110, 90, 125, 70, 120, 85, 110), intArrayOf(-2, 3, -3, 2, 4, -3, 2), intArrayOf(5, -9, 3, -12, 8, -6, 10)),
 )
 
 /** The level from which somebody else has gone over the title in their own hand. */
@@ -85,12 +89,15 @@ private const val ECHOED = 6
 /** The level at which the title is in the other hand's colour, and it's the scientist who has only gone over it. */
 private const val SWAPPED = 7
 
+/** The level at which only the outlines of the title are left, and nobody goes over them. */
+private const val HOLLOW = 8
+
 /** The game's name. MADNESS comes apart as [madness] rises, and is traced over in red, over a CHESS that never changes. */
 @Composable
 fun GameTitle(madness: Int, modifier: Modifier = Modifier) {
     val letters = LETTERING[(madness - 1).coerceIn(LETTERING.indices)]
     val reduced = LocalReducedMotion.current
-    val traced by animateFloatAsState(if (madness >= TRACED) 1f else 0f, if (reduced) snap() else tween(900), label = "traced")
+    val traced by animateFloatAsState(if (madness in TRACED until HOLLOW) 1f else 0f, if (reduced) snap() else tween(900), label = "traced")
     val echoed by animateFloatAsState(if (madness == ECHOED) 0.24f else 0f, if (reduced) snap() else tween(900), label = "echoed")
     BoxWithConstraints(
         modifier.widthIn(max = 460.dp).clearAndSetSemantics {
@@ -114,9 +121,9 @@ fun GameTitle(madness: Int, modifier: Modifier = Modifier) {
                         },
                     )
                 }
-                Letters(letters, size, height, if (madness == SWAPPED) Palette.otherNote else Palette.ink)
+                val line = with(LocalDensity.current) { Stroke((height * 0.024f).toPx()) }
+                Letters(letters, size, height, if (madness == SWAPPED) Palette.otherNote else Palette.ink, line.takeIf { madness == HOLLOW })
                 if (traced > 0f) {
-                    val line = with(LocalDensity.current) { Stroke((height * 0.024f).toPx()) }
                     Letters(
                         letters, size, height, if (madness == SWAPPED) Palette.ink else Palette.otherNote, line,
                         Modifier.graphicsLayer {

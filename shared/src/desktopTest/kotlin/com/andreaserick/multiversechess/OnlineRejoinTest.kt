@@ -48,7 +48,7 @@ class OnlineRejoinTest {
             // All at once, as most of the time goes into waiting to connect again. They don't share anything.
             for (seed in 0 until GAMES) launch {
                 val variant = Variant.entries[seed % Variant.entries.size]
-                val modes = setOfNotNull(Mode.INFERNO, Mode.QUANTUM.takeIf { seed and 2 != 0 }, Mode.POSSESSION.takeIf { seed and 4 != 0 }, Mode.LOOKING_GLASS.takeIf { seed and 8 != 0 }, Mode.CRUMBLING.takeIf { seed and 1 != 0 }, Mode.TREACHERY.takeIf { seed % 3 == 0 })
+                val modes = setOfNotNull(Mode.INFERNO, Mode.QUANTUM.takeIf { seed and 2 != 0 }, Mode.POSSESSION.takeIf { seed and 4 != 0 }, Mode.LOOKING_GLASS.takeIf { seed and 8 != 0 }, Mode.CRUMBLING.takeIf { seed and 1 != 0 }, Mode.TREACHERY.takeIf { seed % 3 == 0 }, Mode.PARADOX.takeIf { seed % 5 == 0 })
                 InvitingRelay(modes, variant, rolls = Random(seed)).use { relay ->
                     Played(seed, relay, Ticket(CODE, if (seed % 2 == 0) "host" else "guest", Side.entries[seed % 2], variant, timelineLimit = 2, modes = modes)).play()
                 }

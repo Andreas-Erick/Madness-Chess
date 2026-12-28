@@ -118,6 +118,14 @@ fun BoardLegend() {
                 drawWavering(center(1), size.width / 2)
             }
         }
+        LegendRow("Fading", "With Paradox: a piece in bands was taken in the past. It vanishes when its player next plays this board, unless it's the piece that moves.") {
+            Squares {
+                square(0, Palette.lightSquare, null)
+                drawFading(center(0), size.width / 2) { alpha -> drawCircle(Palette.pieceDark.copy(alpha = alpha), size.width * 0.16f, center(0)) }
+                square(1, Palette.darkSquare, null)
+                drawFading(center(1), size.width / 2) { alpha -> drawCircle(Color.White.copy(alpha = alpha), size.width * 0.16f, center(1)) }
+            }
+        }
         LegendRow("Timeline labels", "On the left edge: a violet outline where you still have to move, a red one where a king is in danger.") {
             Box(
                 Modifier

@@ -50,7 +50,9 @@ export function validSettings(body) {
   const crumbling = body.crumbling === true;
   // The Treachery rule (a piece left attacked and undefended changes sides); likewise.
   const treachery = body.treachery === true;
-  return { variant, limit, side, name, inferno, quantum, possession, looking_glass, crumbling, treachery };
+  // The Paradox rule (a piece taken in the past fades from the present); likewise.
+  const paradox = body.paradox === true;
+  return { variant, limit, side, name, inferno, quantum, possession, looking_glass, crumbling, treachery, paradox };
 }
 
 /** What a game is played by, for its players and whoever is invited; rules from after a game was made are off in it. */
@@ -58,7 +60,7 @@ export function rules(meta) {
   return {
     variant: meta.variant, limit: meta.limit,
     inferno: meta.inferno === true, quantum: meta.quantum === true, possession: meta.possession === true, looking_glass: meta.looking_glass === true,
-    crumbling: meta.crumbling === true, treachery: meta.treachery === true,
+    crumbling: meta.crumbling === true, treachery: meta.treachery === true, paradox: meta.paradox === true,
   };
 }
 

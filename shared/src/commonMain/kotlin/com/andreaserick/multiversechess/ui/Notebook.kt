@@ -2,9 +2,11 @@ package com.andreaserick.multiversechess.ui
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
@@ -96,7 +98,7 @@ internal fun DrawScope.notes(level: Int, room: Rect, middle: Float, eye: Offset,
                 pen.write("you didn't", right - 8 * unit, top + 217 * unit, 27f, Align.RIGHT, Hand.OTHER, lean = -3f)
             }
         }
-        else -> {
+        7 -> {
             // They have changed places: the other one keeps the notes, and he writes between the lines.
             pen.write(KNIGHT, middle, top + 24 * unit, 25f, Align.MIDDLE, Hand.OTHER)
             if (room.height >= 160 * unit) {
@@ -106,6 +108,18 @@ internal fun DrawScope.notes(level: Int, room: Rect, middle: Float, eye: Offset,
             if (room.height >= 236 * unit) {
                 pen.write("Who wrote that?", left, top + 180 * unit, 26f, Align.LEFT, Hand.OTHER, lean = 2f)
                 pen.write("I did, before you", right - 8 * unit, top + 215 * unit, 18f, Align.RIGHT, lean = -3f)
+            }
+        }
+        else -> {
+            // Somebody has been rubbed out, and what they wrote is going with them.
+            pen.write(KNIGHT, middle, top + 22 * unit, 17f, Align.MIDDLE, erased = KNIGHT.removeSuffix("= 5"))
+            if (room.height >= 160 * unit) {
+                pen.write("He was never here", left, top + 100 * unit, 18f, Align.LEFT, lean = 1f, erased = "He")
+                pen.write("who wasn't", right - 8 * unit, top + 134 * unit, 27f, Align.RIGHT, Hand.OTHER, lean = -4f)
+            }
+            if (room.height >= 236 * unit) {
+                pen.write("Then whose notes are these?", left, top + 182 * unit, 17f, Align.LEFT, lean = 1f, erased = "whose notes")
+                pen.write("nobody's", right - 8 * unit, top + 215 * unit, 27f, Align.RIGHT, Hand.OTHER, lean = -3f)
             }
         }
     }
@@ -125,8 +139,8 @@ private class Pen(private val scope: DrawScope, private val room: Rect, private 
         measurer.measure(text, TextStyle(fontFamily = hand.family, fontSize = size.toSp()), softWrap = false, maxLines = 1)
     }
 
-    /** [text] with its middle at the height [y], and its left end, middle or right end at [x]. */
-    fun write(text: String, x: Float, y: Float, size: Float, align: Align, hand: Hand = Hand.SCIENTIST, lean: Float = 0f, underlines: Int = 0, strike: String? = null) {
+    /** [text] with its middle at the height [y], and its left end, middle or right end at [x]. Of [erased] there's only a trace left. */
+    fun write(text: String, x: Float, y: Float, size: Float, align: Align, hand: Hand = Hand.SCIENTIST, lean: Float = 0f, underlines: Int = 0, strike: String? = null, erased: String? = null) {
         val layout = measure(text, size * unit, hand)
         val width = layout.size.width
         val height = layout.size.height
@@ -142,7 +156,16 @@ private class Pen(private val scope: DrawScope, private val room: Rect, private 
         val colour = hand.colour()
         with(scope) {
             rotate(lean, pivot) {
-                drawText(layout, colour, Offset(start, y - height / 2f), alpha)
+                val at = Offset(start, y - height / 2f)
+                if (erased == null) {
+                    drawText(layout, colour, at, alpha)
+                } else {
+                    val first = text.indexOf(erased)
+                    val from = start + layout.getHorizontalPosition(first, usePrimaryDirection = true)
+                    val to = start + layout.getHorizontalPosition(first + erased.length, usePrimaryDirection = true)
+                    clipRect(from, at.y - height, to, at.y + 2 * height, ClipOp.Difference) { drawText(layout, colour, at, alpha) }
+                    clipRect(from, at.y - height, to, at.y + 2 * height) { drawText(layout, colour, at, alpha * 0.28f) }
+                }
                 for (i in 0 until underlines) {
                     val under = y - height / 2f + layout.firstBaseline + (5 + 4 * i) * unit
                     drawLine(colour, Offset(start + 2 * i * unit, under), Offset(start + width - 3 * i * unit, under - unit), 1.4f * unit, StrokeCap.Round, alpha = alpha)

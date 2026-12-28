@@ -278,6 +278,19 @@ class ScreensTest {
         drawSaved("treachery-after", after)
     }
 
+    /** White's queen took a rook two turns ago, and Black's in the present is fading. */
+    @Test
+    fun paradox() = onMain {
+        val board = Board.parse("r...k..r", "ppp..ppp", "..n.....", "...r....", "...Q....", "..N...P.", "PP...P.P", "....K..R")
+        val modes = setOf(Mode.PARADOX)
+        val start = GameState(mapOf(0 to Timeline(0, 8, listOf(board, board, board))), Side.WHITE, timelineLimit = 4, modes = modes)
+        val game = GameSession(GameMode(modes = modes), start).tap(Pos.of(0, 10, "d4")).tap(Pos.of(0, 8, "d5")).submit()
+        assertTrue(game.state.pieceAt(Pos.of(0, 11, "d5"))!!.fading, "${game.message}")
+        drawSaved("paradox", game)
+        // The board it fades on, by itself.
+        drawSaved("paradox-fading", GameSession(game.mode, GameState(mapOf(0 to game.state.timelines.getValue(0)), Side.BLACK, modes = modes)))
+    }
+
     /** Draws [game] as it's continued from the menu, on a phone and a PC, in light and dark. */
     private suspend fun drawSaved(name: String, game: GameSession) {
         for (dark in listOf(false, true)) for ((size, width, height) in listOf(Triple("wide", 1280, 800), Triple("narrow", 480, 800))) {
@@ -370,7 +383,7 @@ class ScreensTest {
                 read = { texts ->
                     val needs = when (modes) {
                         possession -> "For Possession, your friend needs the latest version"
-                        every -> "For Possession, Looking Glass, the Crumbling and Treachery, your friend needs the latest version"
+                        every -> "For Possession, Looking Glass, the Crumbling, Treachery and Paradox, your friend needs the latest version"
                         else -> null
                     }
                     assertEquals(needs != null, texts.any { "needs the latest version" in it }, "$modes: $texts")

@@ -204,8 +204,8 @@ private val RULES = listOf(
         "waits: Continue game with a friend picks it up again.",
     "Madness" to
         "Chess with time travel is madness 1: Strange. Each mode you switch on, the Inferno, Quantum, " +
-        "Possession, Looking Glass, The Crumbling or Treachery, adds one: with one the game is Unhinged, with two it's Raving mad, " +
-        "with three it's Possessed, with four it's Crumbling, with five it's Paradoxical, and with all six you're Beside yourself.",
+        "Possession, Looking Glass, The Crumbling, Treachery or Paradox, adds one: with one the game is Unhinged, with two it's Raving mad, " +
+        "with three it's Possessed, with four it's Crumbling, with five it's Paradoxical, with six you're Beside yourself, and with all seven there's Nobody home.",
     "The Inferno" to
         "If you start a game with the Inferno switched on, a piece that's taken goes to the Inferno. " +
         "Tap Descend to go after it (with several taken, a scroll asks which one you seek): there you " +
@@ -266,6 +266,15 @@ private val RULES = listOf(
         "king straight away: if it would, you're in check, and have to do something about it. A piece that turned counts as having moved, " +
         "and if it's captured with the Inferno switched on, it goes there as a piece of the side it was on. With Quantum, halves never turn. With The Crumbling, " +
         "pieces fall first, and then the rest are judged.",
+    "Paradox" to
+        "If you start a game with Paradox switched on, a piece taken in the past can't have a future. Take a piece on a board in the past, " +
+        "and if it has stood on the same square ever since on that timeline, it starts to fade on the timeline's latest board, when your turn ends. Its owner " +
+        "has one chance to save it: the piece that moves is safe. If they play that board with any other piece, " +
+        "it vanishes. Until then a fading piece is as good as any: it blocks, takes, can be taken and gives check. " +
+        "Kings and royal queens don't fade. A piece that vanishes was never there, so it doesn't go to the Inferno. " +
+        "With Quantum, halves don't fade, and a capture only counts if it turns out to have happened. " +
+        "Once you've made all the timelines you may, you can't go back to take anything, so the " +
+        "more timelines a game allows, the more paradoxes there are.",
     "Fairy pieces" to
         "Some variants, and Looking Glass, add pieces drawn as lettered discs. S, princess: a rook or bishop move. " +
         "U, unicorn: equal distance along exactly three dimensions. D, dragon: equal distance " +

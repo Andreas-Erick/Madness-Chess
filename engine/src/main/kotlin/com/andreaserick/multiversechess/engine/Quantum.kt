@@ -87,6 +87,7 @@ internal object Quantum {
             add(result(moverReal = true, targetReal = true))
         }
         return Measurement(
+            move = move,
             mover = moverTwin?.let { Tested(left, arrived.pair, first = isFirst(move.from.square, it)) },
             target = targetTwin?.let { Tested(reached, target!!.pair, first = isFirst(move.to.square, it)) },
             results = results,
@@ -114,8 +115,8 @@ data class Tested(val board: BoardId, val pair: Int, val first: Boolean) {
     }
 }
 
-/** What one move measures: the moving half, the half it attacks, or both, and all the [results] that can have. */
-class Measurement(val mover: Tested?, val target: Tested?, val results: List<Result>) {
+/** What one [move] measures: the moving half, the half it attacks, or both, and all the [results] that can have. */
+class Measurement(val move: Move, val mover: Tested?, val target: Tested?, val results: List<Result>) {
     /**
      * One way it can fall: the [boards] the move makes then, and the piece it takes. With the mover
      * not real, nothing reaches the target, which isn't measured.
@@ -133,7 +134,7 @@ class Measurement(val mover: Tested?, val target: Tested?, val results: List<Res
 
     /** This measurement with each board it can make finished as the rules of [state] say, [before] giving the one it's made from. */
     internal fun finished(state: GameState, before: (BoardId) -> Board): Measurement = Measurement(
-        mover, target,
+        move, mover, target,
         results.map { result ->
             val boards = result.boards.mapValues { (id, board) -> state.finished(before(id), board, id.t) }
             Result(result.moverReal, result.targetReal, boards, result.collapses, result.taken)
@@ -177,11 +178,15 @@ private fun GameState.with(results: List<Measurement.Result>): GameState {
     return copy(timelines = updated, measurements = emptyList())
 }
 
+/** The measured moves that took nothing, as [results] says they fell. */
+private fun GameState.missed(results: List<Measurement.Result>): Set<Move> =
+    measurements.zip(results).filter { (_, result) -> result.taken == null }.mapTo(HashSet()) { it.first.move }
+
 /** Submits the turn, its measurements falling as [seed] says. */
 fun GameState.settle(seed: Long): Settled {
     if (measurements.isEmpty()) return Settled(submit(), emptyList(), emptyList())
     val results = measurements.map { it.choose(seed) }
-    return Settled(with(results).submit(), results.flatMap { it.collapses }, results.mapNotNull { it.taken })
+    return Settled(with(results).passTurn(missed(results)), results.flatMap { it.collapses }, results.mapNotNull { it.taken })
 }
 
 /**
@@ -197,7 +202,7 @@ fun GameState.submitOutcomes(): List<WeightedState> {
             .take(MAX_OUTCOMES)
     }
     val total = ways.sumOf { it.second }
-    return ways.map { (results, chance) -> WeightedState(with(results).submit(), chance / total) }
+    return ways.map { (results, chance) -> WeightedState(with(results).passTurn(missed(results)), chance / total) }
 }
 
 /**

@@ -192,6 +192,14 @@ internal fun GameState.later(by: Int): GameState = copy(
     },
 )
 
+/** The same position with about one in four of its pieces fading, but royal ones and halves. */
+internal fun GameState.someFading(random: Random): GameState = copy(
+    timelines = timelines.mapValues { (l, timeline) ->
+        val fading = timeline.last.pieces().filter { (_, piece) -> !piece.type.isRoyal && !piece.isHalf && random.nextInt(4) == 0 }
+        Timeline(l, timeline.start, timeline.boards.dropLast(1) + timeline.last.with(fading.map { (square, piece) -> square to piece.copy(fading = true) }, timeline.last.enPassant), timeline.parent)
+    },
+)
+
 /** A few half-moves before one of the falls of The Crumbling. */
 internal fun beforeAFall(random: Random): Int = listOf(14, 16, 18, 34, 36, 38).random(random)
 

@@ -111,6 +111,7 @@ internal fun modeAt(column: Int, row: Int): Mode? = when {
     Math.floorMod(column * 3 + row * 5, 9) == 7 -> Mode.LOOKING_GLASS
     Math.floorMod(column * 3 + row * 5, 9) == 2 -> Mode.CRUMBLING
     Math.floorMod(column * 3 + row * 5, 9) == 5 -> Mode.TREACHERY
+    Math.floorMod(column * 3 + row * 5, 9) == 3 -> Mode.PARADOX
     else -> null
 }
 

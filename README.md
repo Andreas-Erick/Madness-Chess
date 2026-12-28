@@ -19,7 +19,8 @@ anywhere. And
 if that's too sane, make it madder: the Inferno, where taken pieces can be won back, Quantum,
 where a piece can be in two places at once, Possession, where a piece becomes what it takes,
 Looking Glass, where a piece comes out of another world as its reflection, The Crumbling, where the
-boards fall away from under you, and Treachery, where a piece you neglect changes sides.
+boards fall away from under you, Treachery, where a piece you neglect changes sides,
+and Paradox, where a piece taken in the past fades from the present.
 
 When the queen got her modern move around 1500, Italians called the new game *scacchi alla rabiosa*,
 chess of the maddened queen. She has since discovered time travel.
@@ -52,6 +53,7 @@ game's code or assets.
 * [Looking Glass](#looking-glass)
 * [The Crumbling](#the-crumbling)
 * [Treachery](#treachery)
+* [Paradox](#paradox)
 * [Variants](#variants)
 * [Puzzles](#puzzles)
 * [Benchmark for AI models](#benchmark-for-ai-models)
@@ -91,6 +93,7 @@ game's code or assets.
 * **Looking Glass**, a fourth mode: a piece that moves to another board comes out as its reflection.
 * **The Crumbling**, a fifth mode: boards lose their outer squares as turns go by.
 * **Treachery**, a sixth mode: a piece left attacked and undefended goes over to the other side.
+* **Paradox**, a seventh mode: a piece taken in the past fades from the present too, unless it's moved on the next turn.
 * **Light or dark,** in soft colours that are easy on the eyes, or the same as your device: choose
   under **Appearance** in the menu.
 * **Phones and tablets, held either way.** On a tablet held sideways the menu sits beside its
@@ -270,19 +273,20 @@ Chess with time travel is mad enough to start with. Each mode you switch on unde
 | Madness | Modes |
 | --- | --- |
 | 1: Strange | None: time travel and parallel timelines only |
-| 2: Unhinged | One of [the Inferno](#the-inferno), [Quantum](#quantum), [Possession](#possession), [Looking Glass](#looking-glass), [The Crumbling](#the-crumbling) and [Treachery](#treachery) |
+| 2: Unhinged | One of [the Inferno](#the-inferno), [Quantum](#quantum), [Possession](#possession), [Looking Glass](#looking-glass), [The Crumbling](#the-crumbling), [Treachery](#treachery) and [Paradox](#paradox) |
 | 3: Raving mad | Two of them |
 | 4: Possessed | Three of them |
 | 5: Crumbling | Four of them |
 | 6: Paradoxical | Five of them |
-| 7: Beside yourself | All six |
+| 7: Beside yourself | Six of them |
+| 8: Nobody home | All seven |
 
 The menu shows it as you choose, as pages from the notebook of a scientist who is losing his mind. At
 level 1 the board behind the menu is ruled straight, with one neat formula on it. With each mode it winds
 further into a whirlpool, with red squares for the Inferno, violet ones for Quantum, teal ones for
-Possession, blue ones for Looking Glass, clay ones for The Crumbling and magenta ones for Treachery, the title comes apart, and the notes make less sense, until somebody else starts answering
+Possession, blue ones for Looking Glass, clay ones for The Crumbling, magenta ones for Treachery and green ones for Paradox, the title comes apart, and the notes make less sense, until somebody else starts answering
 them and the proofs break off unfinished, and at last he answers what nobody has asked yet, and then the somebody else has the notebook and he
-writes between the lines. In a game, the top of the screen shows the level, and **How to play** lists the modes that are on.
+writes between the lines, and in the end somebody is rubbed out. In a game, the top of the screen shows the level, and **How to play** lists the modes that are on.
 
 ## Playing a friend online
 
@@ -509,6 +513,27 @@ the other modes. A piece you neglect goes over to the other side:
 The move list says who turned: `h2-h4, rook on c2 turns`. The computer looks after its pieces, and likes to
 attack two at once. Online, both of you need a version newer than 2.2.0 for a game with Treachery.
 
+## Paradox
+
+Switch on **Paradox** under **Singleplayer** or **Multiplayer** before starting a game, with or without
+the other modes. A piece taken in the past can't have a future:
+
+* **Take a piece on a board in the past,** and if it has stood on the same square ever since on that
+  timeline, it starts to **fade** on the timeline's latest board when your turn ends.
+* **It vanishes** when its player next plays that board, unless it's the piece that moves. Moving saves it.
+* **Until then** it's as good as any piece: it blocks, takes, can be taken and gives check. If it
+  shields its king, its player has to see to that before it goes.
+* **Kings and royal queens** don't fade.
+* **With Quantum,** halves don't fade, and only a capture that turns out to have happened counts.
+* **With the Inferno,** a piece that vanishes doesn't go there: it was never there. The one you took does.
+* **With The Crumbling and Treachery,** pieces vanish first, then the ground falls, and then those left hanging turn.
+
+Once you've made all the timelines you may, you can't go back to take anything. So the more timelines
+a game allows, the more paradoxes there are.
+
+The move list says what's gone: `a7-a6, rook on d5 vanishes`. Online, both of you need a version newer
+than 2.2.0 for a game with Paradox.
+
 ## Variants
 
 Pick a variant under **Singleplayer** or **Multiplayer** in the menu before starting a game. Fairy pieces are drawn as discs with their
@@ -657,7 +682,7 @@ flowchart TD
 
 * **`:engine`** is plain Kotlin on the JVM, with no Android dependencies. Every rule is there:
   boards and timelines, move generation, the turn search, check and checkmate, the computer
-  player, puzzles, sessions and undo, Inferno progress, quantum halves, possession, looking glass, the crumbling, treachery, and online events. Its states are
+  player, puzzles, sessions and undo, Inferno progress, quantum halves, possession, looking glass, the crumbling, treachery, paradox, and online events. Its states are
   immutable, so undo, replays and parallel search share them safely.
 * **`:shared`** draws the multiverse, keeps games on the device, runs searches off the main thread,
   and connects the engine to the relay and to language models. It depends on `:engine`, never the

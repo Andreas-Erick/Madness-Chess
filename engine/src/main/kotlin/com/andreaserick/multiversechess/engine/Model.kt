@@ -85,8 +85,8 @@ enum class PieceType(val letter: Char, val value: Int, val displayName: String) 
     val isFairy: Boolean get() = ordinal > PAWN.ordinal
 }
 
-/** With the Quantum rule, the two halves of a split piece share a [pair] number on their board; a whole piece has 0. */
-data class Piece(val type: PieceType, val side: Side, val moved: Boolean = false, val pair: Int = 0) {
+/** With the Quantum rule, the two halves of a split piece share a [pair] number on their board; a whole piece has 0. With the Paradox, a [fading] piece was taken in the past, and is lost unless it moves. */
+data class Piece(val type: PieceType, val side: Side, val moved: Boolean = false, val pair: Int = 0, val fading: Boolean = false) {
     val isHalf: Boolean get() = pair != 0
 }
 

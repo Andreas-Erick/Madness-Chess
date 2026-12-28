@@ -202,7 +202,7 @@ class ComputerPlayer(
             weights += weight
             total -= weight * wavering(state, timeline) * if (state.sideToMove == me) 1 else -1
             timeline.last.forEachPiece { x, y, piece ->
-                val value = ((piece.type.value + positional(piece, x, y)) * footing(state, piece, x, y, timeline.end) - stranded(state, piece, x, y, timeline.end)) * piece.presence
+                val value = ((piece.type.value + positional(piece, x, y)) * footing(state, piece, x, y, timeline.end) - stranded(state, piece, x, y, timeline.end)) * piece.presence * (if (piece.fading) FADING else 1.0)
                 total += weight * if (piece.side == me) value else -value
             }
         }
@@ -290,6 +290,9 @@ class ComputerPlayer(
         /** Half-moves before the ground goes that it starts to count, enough to bring a few pieces in. */
         const val FORESIGHT = 8
         const val STRANDED = 0.5
+
+        /** How much of a fading piece still counts: its side can save it, at the cost of a move. */
+        const val FADING = 0.6
     }
 }
 

@@ -144,6 +144,7 @@ class GameState(
         val arrived = piece.copy(
             type = typeAfter(piece, taken = null, move.promotion, crosses = !move.isSpatial),
             moved = true,
+            fading = false,
             pair = if (move.split != null) Quantum.freePair(board) else piece.pair,
         )
         val changed = arrived.copy(
@@ -163,7 +164,7 @@ class GameState(
             move.split?.let { changes += it to landing }
             move.castleRook?.let { (rookFrom, rookTo) ->
                 changes += rookFrom to null
-                changes += rookTo to board[rookFrom]!!.copy(moved = true)
+                changes += rookTo to board[rookFrom]!!.copy(moved = true, fading = false)
             }
             val enPassant = if (move.doubleStep) Square(move.from.x, (move.from.y + move.to.y) / 2) else null
             updated[source.index] = source.appended(finished(board, board.with(changes, enPassant), left.t))
@@ -183,8 +184,11 @@ class GameState(
     fun submit(): GameState {
         check(canSubmit) { "Turn is not complete" }
         check(measurements.isEmpty()) { "The turn has open measurements" }
-        return copy(sideToMove = sideToMove.opponent, turnMoves = emptyList())
+        return passTurn(missed = emptySet())
     }
+
+    /** The turn over, whose moves [missed] took nothing after all. */
+    internal fun passTurn(missed: Set<Move>): GameState = withParadoxes(missed).copy(sideToMove = sideToMove.opponent, turnMoves = emptyList())
 
     /** Whether [side] has created as many timelines as the [timelineLimit] allows. */
     fun atTimelineLimit(side: Side): Boolean =

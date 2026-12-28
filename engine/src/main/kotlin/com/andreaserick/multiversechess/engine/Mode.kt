@@ -18,7 +18,10 @@ enum class Mode {
     CRUMBLING,
 
     /** A piece left attacked and undefended goes over to the other side (see [waverers]). */
-    TREACHERY;
+    TREACHERY,
+
+    /** A piece taken in the past fades from the present (see [paradoxes]). */
+    PARADOX;
 
     val key: String get() = name.lowercase()
 }

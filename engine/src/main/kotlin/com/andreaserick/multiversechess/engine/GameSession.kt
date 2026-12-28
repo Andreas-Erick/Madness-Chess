@@ -537,7 +537,7 @@ data class GameSession(
     private fun logLine(before: GameState, move: Move): String =
         "${before.sideToMove.displayName}: ${Notation.describe(before, move)}" + before.betrayedBy(move).joinToString("") { (pos, piece) ->
             ", ${piece.type.displayName.lowercase()} on ${pos.square} turns"
-        }
+        } + before.vanishingBy(move).joinToString("") { (pos, piece) -> ", ${piece.type.displayName.lowercase()} on ${pos.square} vanishes" }
 
     /** Caps retained undo frames at turn boundaries while keeping every move of the current turn. */
     private fun boundedHistory(): GameSession {
