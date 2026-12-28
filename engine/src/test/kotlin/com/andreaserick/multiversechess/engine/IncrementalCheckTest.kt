@@ -9,7 +9,7 @@ class IncrementalCheckTest {
     /**
      * Plays random games in every variant, preferring moves through time and across timelines so
      * the multiverse grows, and at each position compares the quick check after every move (and
-     * after pairs of moves) with the full one. Every other game has Possession.
+     * after pairs of moves) with the full one. Every other game has Possession, and every third Looking Glass.
      */
     @Test
     fun `the quick check after a move agrees with the full check`() {
@@ -20,7 +20,7 @@ class IncrementalCheckTest {
             for (game in 0 until 6) {
                 val random = Random(variant.ordinal * 100 + game)
                 // So that both have games with and without a timeline limit.
-                val modes = if (game % 4 in 1..2) setOf(Mode.POSSESSION) else emptySet()
+                val modes = setOfNotNull(Mode.POSSESSION.takeIf { game % 4 in 1..2 }, Mode.LOOKING_GLASS.takeIf { game % 3 == 2 })
                 var state = GameState.initial(variant, timelineLimit = if (game % 2 == 0) null else 4, modes = modes)
                 for (turn in 0 until 30) {
                     val inCheck = state.isInCheck(state.sideToMove)
@@ -47,8 +47,8 @@ class IncrementalCheckTest {
         }
         // The positions must include plenty of checks, or the comparison proves little.
         assertTrue(checks > 500, "only $checks checks among $compared")
-        assertTrue(changed > 500, "only $changed captures that changed a piece among $compared")
-        println("Compared $compared positions, $checks of them in check, $changed after a capture that changed a piece")
+        assertTrue(changed > 500, "only $changed moves that changed a piece among $compared")
+        println("Compared $compared positions, $checks of them in check, $changed after a move that changed a piece")
     }
 
     /** A random legal turn, leaning toward travel through time and across timelines. */

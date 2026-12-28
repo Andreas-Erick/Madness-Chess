@@ -159,8 +159,8 @@ class PossessionTest {
         val state = withKings()
         for (royal in listOf(PieceType.KING, PieceType.ROYAL_QUEEN)) {
             val taken = Piece(royal, Side.BLACK)
-            assertEquals(PieceType.ROOK, state.typeAfter(moved(PieceType.ROOK), taken, promotion = null))
-            assertEquals(PieceType.PAWN, state.typeAfter(moved(PieceType.PAWN), taken, promotion = null))
+            assertEquals(PieceType.ROOK, state.typeAfter(moved(PieceType.ROOK), taken, promotion = null, crosses = false))
+            assertEquals(PieceType.PAWN, state.typeAfter(moved(PieceType.PAWN), taken, promotion = null, crosses = false))
         }
     }
 

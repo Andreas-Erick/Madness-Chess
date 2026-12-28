@@ -200,8 +200,9 @@ class ComputerPlayer(
         for (timeline in state.timelines.values) {
             val weight = if (state.isActive(timeline.index)) 1.0 else 0.3
             weights += weight
+            total -= weight * wavering(state, timeline) * if (state.sideToMove == me) 1 else -1
             timeline.last.forEachPiece { x, y, piece ->
-                val value = (piece.type.value + positional(piece, x, y)) * piece.presence
+                val value = ((piece.type.value + positional(piece, x, y)) * footing(state, piece, x, y, timeline.end) - stranded(state, piece, x, y, timeline.end)) * piece.presence * (if (piece.fading) FADING else 1.0)
                 total += weight * if (piece.side == me) value else -value
             }
         }
@@ -210,6 +211,27 @@ class ComputerPlayer(
         var score = total / weights + if (mover == me) CAPTURE_HOPE * capture else -CAPTURE_FEAR * capture
         if (mover != me && state.threats().isNotEmpty()) score += CHECK_BONUS
         return score
+    }
+
+    /** How much of a piece's worth counts where it stands: with The Crumbling, less and less as its square is about to go. */
+    private fun footing(state: GameState, piece: Piece, x: Int, y: Int, t: Int): Double {
+        if (!state.crumbling || piece.type.isRoyal) return 1.0
+        val left = Crumbling.halfMovesLeft(x, y, t) ?: return 1.0
+        return minOf(1.0, 0.5 + 0.5 * left / FORESIGHT)
+    }
+
+    /** What it costs that a royal piece stands where the ground around it is going, or gone, so that it can hardly move. */
+    private fun stranded(state: GameState, piece: Piece, x: Int, y: Int, t: Int): Double {
+        if (!state.crumbling || !piece.type.isRoyal) return 0.0
+        val left = Crumbling.halfMovesLeft(x, y, t) ?: return 0.0
+        return if (left < FORESIGHT) STRANDED else 0.0
+    }
+
+    /** What the side to move stands to lose on [timeline] to Treachery: it can save one waverer with a move, but hardly two. */
+    private fun wavering(state: GameState, timeline: Timeline): Double {
+        if (!state.treachery || Side.toMoveAt(timeline.end) != state.sideToMove) return 0.0
+        // A piece that turns counts twice, once for each side; not every other one will.
+        return state.waverers(timeline.last, timeline.end).map { timeline.last[it]!!.type.value }.sortedDescending().drop(1).sum().toDouble()
     }
 
     /** A small bonus for pieces near the centre and pawns that have advanced. */
@@ -228,7 +250,7 @@ class ComputerPlayer(
      */
     private fun ordered(state: GameState, moves: List<Move>, random: Random): List<Move> {
         val shuffled = moves.shuffled(random)
-        return if (Mode.POSSESSION in state.modes) {
+        return if (Mode.POSSESSION in state.modes || Mode.LOOKING_GLASS in state.modes) {
             shuffled.sortedWith(compareByDescending<Move> { state.capturedBy(it) != null }.thenByDescending { state.captureWorth(it) })
         } else {
             shuffled.sortedByDescending { state.pieceAt(it.to)?.type?.value ?: 0 }
@@ -264,23 +286,33 @@ class ComputerPlayer(
         const val CAPTURE_HOPE = 0.5
         const val CAPTURE_FEAR = 0.7
         const val CHECK_BONUS = 0.3
+
+        /** Half-moves before the ground goes that it starts to count, enough to bring a few pieces in. */
+        const val FORESIGHT = 8
+        const val STRANDED = 0.5
+
+        /** How much of a fading piece still counts: its side can save it, at the cost of a move. */
+        const val FADING = 0.6
     }
 }
 
 /**
  * What the capture [move] wins for its side, or 0 if it takes nothing: the piece taken, and with
- * Possession also what the capturer gains or loses by becoming it. A half counts for half.
+ * Possession or Looking Glass also what the capturer gains or loses by changing. A half counts for half.
  */
 internal fun GameState.captureWorth(move: Move): Double {
     val mover = pieceAt(move.from) ?: return 0.0
     val taken = capturedBy(move) ?: return 0.0
+    val crosses = !move.isSpatial
+    // What the Looking Glass makes of the capturer, whether or not the piece it takes is really there.
+    val swap = typeAfter(mover, taken = null, promotion = null, crosses).value - mover.type.value
     if (Mode.POSSESSION !in modes) {
         // En passant, which lands on an empty square, counts as a pawn's worth.
-        return mover.presence * (pieceAt(move.to)?.let { it.type.value * it.presence } ?: 1.0)
+        return mover.presence * ((pieceAt(move.to)?.let { it.type.value * it.presence } ?: 1.0) + swap)
     }
-    // The capturer only changes if both pieces are really there.
-    val change = typeAfter(mover, taken, move.promotion).value - mover.type.value
-    return mover.presence * taken.presence * (taken.type.value + change)
+    // It only becomes what it takes if both pieces are really there.
+    val change = typeAfter(mover, taken, move.promotion, crosses, landsOnLastRank(move)).value - mover.type.value
+    return mover.presence * (taken.presence * (taken.type.value + change) + (1 - taken.presence) * swap)
 }
 
 /** How likely the piece is to really be there. */

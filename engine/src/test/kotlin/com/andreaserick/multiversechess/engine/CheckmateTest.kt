@@ -123,12 +123,12 @@ class CheckmateTest {
     }
 
     /**
-     * Plays random games of few pieces, without modes and with Possession, comparing each position
+     * Plays random games of few pieces, without modes and with those that change pieces, comparing each position
      * brute force can settle with every search that can end a game.
      */
     @Test
     fun `the search agrees with brute force`() {
-        for (modes in listOf(emptySet(), setOf(Mode.POSSESSION))) {
+        for (modes in listOf(emptySet(), setOf(Mode.POSSESSION), setOf(Mode.LOOKING_GLASS), setOf(Mode.POSSESSION, Mode.LOOKING_GLASS))) {
             var settled = 0
             var without = 0
             var changed = 0
@@ -159,10 +159,10 @@ class CheckmateTest {
                     state = turn.submit()
                 }
             }
-            println("Compared $settled positions with $modes, $without of them without a legal turn, $changed captures that changed a piece; settled by each search: $compared")
+            println("Compared $settled positions with $modes, $without of them without a legal turn, $changed moves that changed a piece; settled by each search: $compared")
             assertTrue(settled >= 2_000, "only $settled positions settled with $modes")
             assertTrue(without >= 50, "only $without positions without a legal turn with $modes")
-            if (Mode.POSSESSION in modes) assertTrue(changed >= 200, "only $changed captures changed a piece")
+            if (modes.isNotEmpty()) assertTrue(changed >= 200, "only $changed moves changed a piece with $modes")
         }
     }
 
@@ -202,6 +202,23 @@ class CheckmateTest {
         assertTrue(compared.changing >= 500, "only ${compared.changing} captures would change a piece")
     }
 
+    @Test
+    fun `the search agrees with brute force where extra moves are needed, with Looking Glass`() {
+        val compared = compareMated(21_000 until 28_000) { seed -> if (seed % 2 == 0) setOf(Mode.LOOKING_GLASS) else setOf(Mode.LOOKING_GLASS, Mode.POSSESSION) }
+        assertTrue(compared.settled >= 3_000, "only ${compared.settled} positions settled")
+        assertTrue(compared.without >= 100, "only ${compared.without} positions without a legal turn")
+        assertTrue(compared.needSeveral >= 10, "only ${compared.needSeveral} positions that need several extra moves")
+        assertTrue(compared.changing >= 500, "only ${compared.changing} moves would change a piece")
+    }
+
+    @Test
+    fun `the search agrees with brute force where extra moves are needed, with every mode on the boards`() {
+        val compared = compareMated(28_000 until 31_000) { seed -> setOfNotNull(Mode.QUANTUM, Mode.LOOKING_GLASS, Mode.POSSESSION.takeIf { seed % 2 == 0 }) }
+        assertTrue(compared.settled >= 2_000, "only ${compared.settled} positions settled")
+        assertTrue(compared.without >= 100, "only ${compared.without} positions without a legal turn")
+        assertTrue(compared.changing >= 500, "only ${compared.changing} moves would change a piece")
+    }
+
     /**
      * White's only legal turn sends the half on a1 to where a knight stood on its own past board. On
      * the other timeline's, a queen stood there, which takes the king if the half turns out not to
@@ -214,7 +231,7 @@ class CheckmateTest {
         // Leaves the knights no squares on these boards, and the pawns none either.
         val full = board("Pa3", "Pb3", "Pc2", "Pc1", "Pf1", "Pf2", "Pg3", "Ph3")
         fun past(piece: String) = listOf(board("Kh1", piece), board(), board(), board(), full, board())
-        for (safe in listOf(1, -1)) for (modes in listOf(setOf(Mode.QUANTUM), setOf(Mode.QUANTUM, Mode.POSSESSION))) {
+        for (safe in listOf(1, -1)) for (modes in listOf(setOf(Mode.QUANTUM), setOf(Mode.QUANTUM, Mode.POSSESSION), setOf(Mode.QUANTUM, Mode.LOOKING_GLASS))) {
             val state = GameState(
                 mapOf(
                     0 to Timeline(0, 6, listOf(latest)),
@@ -232,7 +249,7 @@ class CheckmateTest {
 
     /**
      * How many positions [compareMated] settled, how many of those had no legal turn or only ones that
-     * need several extra moves, and how many captures that change a piece the searches had to try.
+     * need several extra moves, and how many moves that change a piece the searches had to try.
      */
     private class Compared(val settled: Int, val without: Int, val needSeveral: Int, val changing: Int)
 
@@ -240,7 +257,7 @@ class CheckmateTest {
     private fun compareMated(seeds: IntRange, modes: (Int) -> Set<Mode>): Compared {
         val each = Parallel.map(seeds.toList(), Parallel.threads) { seed -> compareMated(seed, modes(seed)) }.filterNotNull()
         val all = Compared(each.size, each.sumOf { it.without }, each.sumOf { it.needSeveral }, each.sumOf { it.changing })
-        println("Compared ${all.settled} positions, ${all.without} of them without a legal turn, ${all.needSeveral} needing several extra moves; ${all.changing} captures that change a piece to choose from")
+        println("Compared ${all.settled} positions, ${all.without} of them without a legal turn, ${all.needSeveral} needing several extra moves; ${all.changing} moves that change a piece to choose from")
         return all
     }
 

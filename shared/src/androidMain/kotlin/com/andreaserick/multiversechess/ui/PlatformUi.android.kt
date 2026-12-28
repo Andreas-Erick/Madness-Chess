@@ -33,6 +33,8 @@ internal actual fun gameFont(name: String, weight: FontWeight, settings: FontVar
     val resource = when (name) {
         "anybody" -> R.font.anybody
         "archivo" -> R.font.archivo
+        "cedarville" -> R.font.cedarville
+        "reenie" -> R.font.reenie
         else -> throw IllegalArgumentException("No typeface called $name")
     }
     return Font(resource, weight, variationSettings = settings)

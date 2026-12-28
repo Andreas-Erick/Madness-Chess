@@ -44,6 +44,12 @@ class GameState(
     /** Whether pieces can split in two (the Quantum rule, see [settle]). */
     val quantum: Boolean get() = Mode.QUANTUM in modes
 
+    /** Whether boards lose squares as turns go by (see [Crumbling]). Kept, as every step of every move asks. */
+    internal val crumbling: Boolean = Mode.CRUMBLING in modes
+
+    /** Whether pieces left hanging change sides (see [waverers]). */
+    internal val treachery: Boolean = Mode.TREACHERY in modes
+
     val timelineIndices: List<Int> by lazy { timelines.keys.sorted() }
 
     /** Number of timelines White has created (they are numbered 1..n). */
@@ -136,13 +142,18 @@ class GameState(
         val piece = requireNotNull(board[move.from.square]) { "No piece at ${move.from}" }
         // The mover as it lands with nothing taken, and if its capture happens.
         val arrived = piece.copy(
-            type = typeAfter(piece, taken = null, move.promotion),
+            type = typeAfter(piece, taken = null, move.promotion, crosses = !move.isSpatial),
             moved = true,
+            fading = false,
             pair = if (move.split != null) Quantum.freePair(board) else piece.pair,
         )
-        val changed = arrived.copy(type = typeAfter(piece, capturedBy(move), move.promotion))
+        val changed = arrived.copy(
+            type = typeAfter(piece, capturedBy(move), move.promotion, crosses = !move.isSpatial, onLastRank = landsOnLastRank(move)),
+        )
         val updated = timelines.toMutableMap()
         val left = BoardId(move.from.l, move.from.t + 1)
+        // The board the move lands on.
+        val landed = if (move.isSpatial) board else timelines.getValue(move.to.l).boardAt(move.to.t)!!
         val measured: Measurement?
 
         if (move.isSpatial) {
@@ -153,29 +164,31 @@ class GameState(
             move.split?.let { changes += it to landing }
             move.castleRook?.let { (rookFrom, rookTo) ->
                 changes += rookFrom to null
-                changes += rookTo to board[rookFrom]!!.copy(moved = true)
+                changes += rookTo to board[rookFrom]!!.copy(moved = true, fading = false)
             }
             val enPassant = if (move.doubleStep) Square(move.from.x, (move.from.y + move.to.y) / 2) else null
-            updated[source.index] = source.appended(board.with(changes, enPassant))
+            updated[source.index] = source.appended(finished(board, board.with(changes, enPassant), left.t))
         } else {
             val destination = timelines.getValue(move.to.l)
-            val reached = destination.boardAt(move.to.t)!!
             val continues = move.to.l != move.from.l && destination.end == move.to.t
             val index = if (continues) destination.index else newTimelineIndex(piece.side)
-            measured = if (quantum) Quantum.measure(move, board, reached, left, BoardId(index, move.to.t + 1), arrived, changed) else null
-            val made = reached.with(listOf(move.to.square to if (measured == null) changed else arrived))
-            updated[source.index] = source.appended(board.with(listOf(move.from.square to null)))
+            measured = if (quantum) Quantum.measure(move, board, landed, left, BoardId(index, move.to.t + 1), arrived, changed) else null
+            val made = finished(landed, landed.with(listOf(move.to.square to if (measured == null) changed else arrived)), move.to.t + 1)
+            updated[source.index] = source.appended(finished(board, board.with(listOf(move.from.square to null)), left.t))
             updated[index] = if (continues) destination.appended(made) else Timeline(index, move.to.t + 1, listOf(made), parent = destination.index)
         }
-        return copy(timelines = updated, turnMoves = turnMoves + move, measurements = if (measured == null) measurements else measurements + measured)
+        return copy(timelines = updated, turnMoves = turnMoves + move, measurements = if (measured == null) measurements else measurements + measured.finished(this) { id -> if (id == left) board else landed })
     }
 
     /** Passes the turn. One that measures something needs [settle] instead, to say how that falls. */
     fun submit(): GameState {
         check(canSubmit) { "Turn is not complete" }
         check(measurements.isEmpty()) { "The turn has open measurements" }
-        return copy(sideToMove = sideToMove.opponent, turnMoves = emptyList())
+        return passTurn(missed = emptySet())
     }
+
+    /** The turn over, whose moves [missed] took nothing after all. */
+    internal fun passTurn(missed: Set<Move>): GameState = withParadoxes(missed).copy(sideToMove = sideToMove.opponent, turnMoves = emptyList())
 
     /** Whether [side] has created as many timelines as the [timelineLimit] allows. */
     fun atTimelineLimit(side: Side): Boolean =
@@ -284,8 +297,7 @@ class GameState(
         if (mandatoryTimelines.isEmpty()) return kingCaptures(sideToMove.opponent)
         val passed = timelines.toMutableMap()
         for (l in mandatoryTimelines) {
-            val timeline = passed.getValue(l)
-            passed[l] = timeline.appended(timeline.last.with(emptyList()))
+            passed[l] = passed(timelines.getValue(l))
         }
         return copy(timelines = passed).kingCaptures(sideToMove.opponent)
     }
@@ -320,11 +332,21 @@ class GameState(
 
 /**
  * What [mover] is once it has moved, taking [taken] if that isn't null: with Possession, a capture
- * makes it what it took, even where it would promote. Royal pieces never change, and nothing
- * becomes royal.
+ * makes it what it took, even where it would promote or be swapped. With Looking Glass, a piece
+ * that [crosses] to another board becomes its reflection. Royal pieces never change, and nothing
+ * becomes royal. A pawn taken [onLastRank], where only The Crumbling leaves any, makes it a queen:
+ * as a pawn it would have nowhere to go.
  */
-internal fun GameState.typeAfter(mover: Piece, taken: Piece?, promotion: PieceType?): PieceType =
-    if (Mode.POSSESSION in modes && taken != null && !mover.type.isRoyal && !taken.type.isRoyal) taken.type else promotion ?: mover.type
+internal fun GameState.typeAfter(mover: Piece, taken: Piece?, promotion: PieceType?, crosses: Boolean, onLastRank: Boolean = false): PieceType = when {
+    Mode.POSSESSION in modes && taken != null && !mover.type.isRoyal && !taken.type.isRoyal ->
+        if (taken.type.isPawnLike && onLastRank) PieceType.QUEEN else taken.type
+    promotion != null -> promotion
+    Mode.LOOKING_GLASS in modes && crosses -> mover.type.reflection
+    else -> mover.type
+}
+
+/** Whether [move] ends on what is then the last rank for the pawns of the side that makes it. */
+internal fun GameState.landsOnLastRank(move: Move): Boolean = move.to.y == lastRank(Side.toMoveAt(move.from.t), move.to.t + 1)
 
 /** This position with the given parts changed and the game's rules kept. Every copy of a position is made here. */
 internal fun GameState.copy(

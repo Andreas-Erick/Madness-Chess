@@ -38,14 +38,19 @@ import com.andreaserick.multiversechess.GameViewModel
 import com.andreaserick.multiversechess.Games
 import com.andreaserick.multiversechess.InvitingRelay
 import com.andreaserick.multiversechess.MadnessChess
+import com.andreaserick.multiversechess.engine.Board
 import com.andreaserick.multiversechess.engine.GameMode
 import com.andreaserick.multiversechess.engine.GameSession
+import com.andreaserick.multiversechess.engine.GameState
 import com.andreaserick.multiversechess.engine.Mode
 import com.andreaserick.multiversechess.engine.Outcome
 import com.andreaserick.multiversechess.engine.PieceType
 import com.andreaserick.multiversechess.engine.Pos
+import com.andreaserick.multiversechess.engine.SavedGame
 import com.andreaserick.multiversechess.engine.Side
 import com.andreaserick.multiversechess.engine.Soul
+import com.andreaserick.multiversechess.engine.Square
+import com.andreaserick.multiversechess.engine.Timeline
 import com.andreaserick.multiversechess.engine.Variant
 import com.andreaserick.multiversechess.engine.WaitingSoul
 import com.andreaserick.multiversechess.online.OnlineStatus
@@ -168,6 +173,51 @@ class ScreensTest {
     @Test
     fun `menu with every mode on`() = drawGame("menu-modes", presses = listOf("Singleplayer") + Mode.entries.map { it.label }) {}
 
+    /** The notebook at every level, on a phone, a small one, and a phone with large text. */
+    @Test
+    fun `the menu at every level of madness`() = onMain {
+        val viewModel = games.open(FakePlatform(dir, "https://relay.invalid"))
+        for (level in 1..GameMode.MAX_MADNESS) for ((width, height) in listOf(412 to 915, 360 to 640, 1280 to 800)) for (dark in listOf(false, true)) {
+            for (page in listOf("Singleplayer", "Multiplayer")) {
+                if (page == "Multiplayer" && (dark || width != 412)) continue
+                draw("level-$level-$page-$width-${if (dark) "dark" else "light"}", width, height, listOf(page) + Mode.entries.take(level - 1).map { it.label }) {
+                    MadnessChess(viewModel, systemDark = dark, onDark = {})
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `the menu explains the mode pressed last, whether it went on or off`() = onMain {
+        val viewModel = games.open(FakePlatform(dir))
+        suspend fun explained(name: String, vararg presses: Mode): List<String> {
+            var shown = emptyList<String>()
+            draw("explains-$name", 412, 915, listOf("Singleplayer") + presses.map { it.label }, read = { shown = it }) { MadnessChess(viewModel, systemDark = false, onDark = {}) }
+            return Mode.entries.map { it.summary }.filter { it in shown }
+        }
+        assertEquals(emptyList(), explained("none"))
+        assertEquals(listOf(Mode.QUANTUM.summary), explained("two", Mode.INFERNO, Mode.QUANTUM))
+        assertEquals(listOf(Mode.INFERNO.summary), explained("off", Mode.INFERNO, Mode.QUANTUM, Mode.INFERNO))
+    }
+
+    @Test
+    fun `a game's header names its level, and How to play its modes and variant`() = onMain {
+        val viewModel = games.open(FakePlatform(dir))
+        val variant = Variant.entries.first { it != Variant.STANDARD }
+        viewModel.startGame(GameMode(variant = variant, modes = Mode.entries.toSet()))
+        draw("header", 412, 915, read = { texts ->
+            assertTrue(madnessName(GameMode.MAX_MADNESS) in texts, "$texts")
+            assertTrue("Pass and play · ${variant.displayName}" in texts, "$texts")
+            assertTrue(texts.none { text -> Mode.entries.any { " · ${it.label}" in text } }, "$texts")
+        }) { MadnessChess(viewModel, systemDark = false, onDark = {}) }
+        Phone("this-game", 412, 915, right = 0, bottom = 24, dark = false, modes = Mode.entries.toSet()).use { phone ->
+            phone.settle()
+            phone.press("How to play")
+            for (mode in Mode.entries) phone.assertSeen(mode.summary)
+        }
+        draw("this-game", 412, 915) { MultiverseChessTheme { RulesDialog({}, game = GameMode(variant = variant, modes = Mode.entries.toSet())) } }
+    }
+
     @Test
     fun puzzles() = drawGame("puzzles") { it.openPuzzles() }
 
@@ -195,6 +245,85 @@ class ScreensTest {
     fun possession() = drawGame("possession") {
         it.startGame(GameMode(modes = Mode.entries.toSet()))
         it.play("e2e4", "d7d5", "e4d5")
+    }
+
+    /** Games saved around each fall: cracked squares, missing ones, and kings on the last of their ground. */
+    @Test
+    fun crumbling() = onMain {
+        val modes = setOf(Mode.CRUMBLING)
+        for ((name, start) in listOf("before" to 14, "first" to 17, "second" to 37)) {
+            val board = Board.parse("....k...", ".pp..pr.", "..n..p..", "...pP...", "..BP.b..", "..N..N..", "RPP..PQ.", "....K..R")
+            var game = GameSession(GameMode(modes = modes), GameState(mapOf(0 to Timeline(0, start, listOf(board))), Side.toMoveAt(start), modes = modes))
+            val moves = if (start % 2 == 0) listOf("c3" to "b5", "c6" to "b4", "c4" to "b3", "g7" to "g6") else listOf("c6" to "b4", "c3" to "b5", "b4" to "d3", "c4" to "d3")
+            for ((from, to) in moves) {
+                val t = game.state.present
+                game = game.tap(Pos.of(0, t, from)).tap(Pos.of(0, t, to)).submit()
+            }
+            assertTrue(game.state.present == start + 4, "${game.message}")
+            drawSaved("crumbling-$name", game)
+        }
+    }
+
+    /** White has a rook and a pawn about to turn, and a knight the rook defends. */
+    @Test
+    fun treachery() = onMain {
+        val board = Board.parse("r...k..r", "ppp..ppp", "..n.....", "b..p.b..", "...P.B..", "..N...P.", "PPR..P.P", "....K..R")
+        val modes = setOf(Mode.TREACHERY)
+        val start = GameState(mapOf(0 to Timeline(0, 8, listOf(board.with(listOf(Square.parse("b2") to null))))), Side.WHITE, modes = modes)
+        val game = GameSession(GameMode(modes = modes), start)
+        drawSaved("treachery-before", game)
+        val after = game.tap(Pos.of(0, 8, "h2")).tap(Pos.of(0, 8, "h4")).submit()
+        assertTrue(after.state.present == 9, "${after.message}")
+        assertEquals("White: (L0 T5) h2-h4, rook on c2 turns, pawn on d4 turns", after.log.single())
+        drawSaved("treachery-after", after)
+    }
+
+    /** White's queen took a rook two turns ago, and Black's in the present is fading. */
+    @Test
+    fun paradox() = onMain {
+        val board = Board.parse("r...k..r", "ppp..ppp", "..n.....", "...r....", "...Q....", "..N...P.", "PP...P.P", "....K..R")
+        val modes = setOf(Mode.PARADOX)
+        val start = GameState(mapOf(0 to Timeline(0, 8, listOf(board, board, board))), Side.WHITE, timelineLimit = 4, modes = modes)
+        val game = GameSession(GameMode(modes = modes), start).tap(Pos.of(0, 10, "d4")).tap(Pos.of(0, 8, "d5")).submit()
+        assertTrue(game.state.pieceAt(Pos.of(0, 11, "d5"))!!.fading, "${game.message}")
+        drawSaved("paradox", game)
+        // The board it fades on, by itself.
+        drawSaved("paradox-fading", GameSession(game.mode, GameState(mapOf(0 to game.state.timelines.getValue(0)), Side.BLACK, modes = modes)))
+    }
+
+    /** White's king is in danger, from a bishop on a5 that White can't see. */
+    @Test
+    fun amnesia() = onMain {
+        val board = Board.parse("r...k..r", "ppp..ppp", "..n.....", "b...p...", "...P....", "........", "PP...PPP", "RNBQK..R")
+        val modes = setOf(Mode.AMNESIA)
+        val mode = GameMode(modes = modes, computerSide = Side.BLACK)
+        val game = GameSession(mode, GameState(mapOf(0 to Timeline(0, 8, listOf(board, board, board))), Side.WHITE, modes = modes))
+        drawSaved("amnesia", game)
+        // Two players with one device: the board is covered until the next one is ready.
+        val shared = GameSession(GameMode(modes = modes)).tap(Pos.of(0, 0, "e2")).tap(Pos.of(0, 0, "e4")).submit()
+        val folder = File(dir, "handover").apply { mkdirs() }
+        folder.resolve("game.txt").writeText(SavedGame.encode(shared))
+        val viewModel = games.open(FakePlatform(folder))
+        withTimeout(10_000) { while (viewModel.resumable == null) delay(5) }
+        viewModel.continueGame()
+        draw("amnesia-handover", 480, 800, read = { texts ->
+            assertTrue("Pass the device to Black" in texts && "End turn" !in texts, "$texts")
+        }) { MadnessChess(viewModel, systemDark = false, onDark = {}) }
+        draw("amnesia-handed", 480, 800, listOf("I'm Black"), read = { texts ->
+            assertTrue("Black to move" in texts && texts.none { it.startsWith("Pass the") }, "$texts")
+        }) { MadnessChess(viewModel, systemDark = true, onDark = {}) }
+    }
+
+    /** Draws [game] as it's continued from the menu, on a phone and a PC, in light and dark. */
+    private suspend fun drawSaved(name: String, game: GameSession) {
+        for (dark in listOf(false, true)) for ((size, width, height) in listOf(Triple("wide", 1280, 800), Triple("narrow", 480, 800))) {
+            val folder = File(dir, "$name$dark$size").apply { mkdirs() }
+            folder.resolve("game.txt").writeText(SavedGame.encode(game))
+            val viewModel = games.open(FakePlatform(folder))
+            withTimeout(10_000) { while (viewModel.resumable == null) delay(5) }
+            viewModel.continueGame()
+            draw("$name-$size-${if (dark) "dark" else "light"}", width, height) { MadnessChess(viewModel, systemDark = dark, onDark = {}) }
+        }
     }
 
     @Test
@@ -264,16 +393,25 @@ class ScreensTest {
     fun `inviting a friend to a game with Possession says what app they need`() = onMain {
         val viewModel = games.open(FakePlatform(dir, "https://relay.invalid"))
         val possession = listOf("Possession")
+        val first = listOf("Inferno", "Quantum")
         val every = Mode.entries.map { it.label }
         for ((view, dark, modes) in listOf(
             Triple(320 to 568, false, possession), Triple(320 to 568, true, every),
             Triple(1280 to 800, false, every), Triple(1280 to 800, true, possession),
-            Triple(480 to 800, false, every - possession),
+            Triple(480 to 800, false, first),
         )) {
             val (width, height) = view
             draw(
                 "invite-${modes.joinToString("-").lowercase()}-$width-$height", width, height, listOf("Multiplayer") + modes + "Invite a friend",
-                read = { texts -> assertEquals("Possession" in modes, texts.any { "For Possession, your friend needs the latest version" in it }, "$modes: $texts") },
+                read = { texts ->
+                    val needs = when (modes) {
+                        possession -> "For Possession, your friend needs the latest version"
+                        every -> "For Possession, Looking Glass, the Crumbling, Treachery, Paradox and Amnesia, your friend needs the latest version"
+                        else -> null
+                    }
+                    assertEquals(needs != null, texts.any { "needs the latest version" in it }, "$modes: $texts")
+                    if (needs != null) assertTrue(texts.any { needs in it }, "$modes: $texts")
+                },
             ) { MadnessChess(viewModel, systemDark = dark, onDark = {}) }
         }
     }
@@ -690,8 +828,10 @@ class ScreensTest {
         fontScale: Float = 1f,
         /** How many pieces wait in the Inferno, if not the game's own. */
         private val souls: Int? = null,
-        /** The language model to play against, rather than pass and play with every mode on. */
+        /** The language model to play against, rather than pass and play with [modes]. */
         model: FakeDeviceModel? = null,
+        /** Every one but Amnesia, which hides the squares that [board] looks for and adds nothing to the card. */
+        modes: Set<Mode> = Mode.entries.toSet() - Mode.AMNESIA,
         /** The friend whose turn it is on the board, in the Inferno's screen. */
         private val friend: String? = null,
     ) : AutoCloseable {
@@ -702,7 +842,7 @@ class ScreensTest {
         private var notice by mutableStateOf<String?>(null)
         private var checking by mutableStateOf(false)
         private val viewModel = games.open(FakePlatform(File(dir, name).apply { mkdirs() }, deviceModels = model).also { model?.chosenOn(it) }).apply {
-            startGame(if (model != null) GameMode(computerSide = Side.BLACK, aiOpponent = true) else GameMode(modes = Mode.entries.toSet()))
+            startGame(if (model != null) GameMode(computerSide = Side.BLACK, aiOpponent = true) else GameMode(modes = modes))
         }.also { Palette.dark = dark }
         private var time = 0L
         private var size = IntSize(width, height)
@@ -916,6 +1056,12 @@ class ScreensTest {
             val shown = node.boundsInRoot
             assertTrue(shown.height >= minOf(node.size.height.toFloat(), view.height - 14) - 1f, "$name: \"$text\" shows as $shown of ${node.size}, in $view")
             assertTrue(node.positionInRoot.y >= view.top - 1f, "$name: \"$text\" begins at ${node.positionInRoot}, over $view")
+        }
+
+        /** All of [text] is in view. */
+        fun assertSeen(text: String) {
+            val node = assertNotNull(textStarting(text), "$name: no $text")
+            assertEquals(node.size.height.toFloat(), node.boundsInRoot.height, "$name: \"$text\" is cut off")
         }
 
         private fun textStarting(text: String) = nodes().firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.startsWith(text) } }

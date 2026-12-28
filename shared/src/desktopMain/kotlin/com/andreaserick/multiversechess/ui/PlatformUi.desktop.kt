@@ -23,8 +23,23 @@ import java.awt.datatransfer.StringSelection
 
 internal actual val OnComputer: Boolean = true
 
-internal actual fun gameFont(name: String, weight: FontWeight, settings: FontVariation.Settings): Font =
-    androidx.compose.ui.text.platform.Font("font/$name.ttf", weight, FontStyle.Normal, settings)
+/**
+ * Compose keeps the fonts it has loaded by their identity, and a resource's is only its name: every
+ * width of the title's letters would come out as the first one. So the settings are part of it here.
+ */
+internal actual fun gameFont(name: String, weight: FontWeight, settings: FontVariation.Settings): Font {
+    val axes = settings.settings.joinToString { "${it.axisName}=${it.toVariationValue(null)}" }
+    return androidx.compose.ui.text.platform.Font("$name $axes", fontFile(name), weight, FontStyle.Normal, settings)
+}
+
+private val fontFiles = HashMap<String, ByteArray>()
+
+private fun fontFile(name: String): ByteArray = synchronized(fontFiles) {
+    fontFiles.getOrPut(name) {
+        val file = checkNotNull(FontFamily::class.java.classLoader.getResourceAsStream("font/$name.ttf")) { "No typeface called $name" }
+        file.use { it.readBytes() }
+    }
+}
 
 /** Windows' usual font for symbols: in the default font, pawns come out as purple emoji. */
 @OptIn(ExperimentalTextApi::class)

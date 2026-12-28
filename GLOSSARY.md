@@ -18,8 +18,13 @@ The game's own words, as the code uses them.
 - **Measurement** (`Measurement`): finding out whether a half is really there, when it's attacked, captures or leaves its board. It stays open until the turn is submitted (see [ADR 0005](docs/adr/0005-measurements-wait-for-the-end-of-the-turn.md)); a **collapse** (`Collapse`) is what it found.
 - **Roll**: the random number the relay adds to an event of a Quantum game, which decides its measurements. On one device, the game's own seed does.
 - **Possession**: a rule where a piece that captures becomes the type it took, on its own side. Royal pieces never change.
-- **Mode**: an optional rule that changes the game itself: the Inferno, Quantum or Possession. (`GameMode` is wider: everything chosen when starting a game.)
-- **Madness** (`GameMode.madness`): 1 for a game as it comes, and 1 more for each mode: Strange, Unhinged, Raving mad, Possessed.
+- **Looking Glass**: a rule where a piece that **crosses**, landing on another board in the past or on another timeline, is swapped for its **reflection** (`PieceType.reflection`): knight and unicorn, rook and dragon.
+- **The Crumbling** (`Crumbling`): a rule where boards lose their outer ring of squares at turn 11 and the next at turn 21. What stands there **falls**, except a royal piece. A square is **cracked** on the two turns before it goes. Every new board is **finished** (`GameState.finished`) by this rule as it's made.
+- **Treachery**: a rule where a piece that **wavers** (`waverers`), attacked and undefended on its own board, when its side plays the board and still does afterwards, **turns**: it goes over to the other side on the new board.
+- **Paradox**: a rule where a piece taken on a board in the past, that has stood on the same square ever since on that timeline, starts **fading** on its latest board when the turn ends. A fading piece **vanishes** from the next board its side makes by playing that one, unless it's the piece that moves.
+- **Amnesia**: a rule where a player sees only their own pieces and the squares those could reach as the turn began: their **sight** (`Sight`). It changes what's shown and nothing else.
+- **Mode**: an optional rule that changes the game itself: the Inferno, Quantum, Possession, Looking Glass, The Crumbling, Treachery, Paradox or Amnesia. (`GameMode` is wider: everything chosen when starting a game.)
+- **Madness** (`GameMode.madness`): 1 for a game as it comes, and 1 more for each mode: Strange, Unhinged, Raving mad, Possessed, Crumbling, Paradoxical, Beside yourself, Nobody home, Forgotten.
 - **Online event** (`OnlineEvent`): one step of an online game: a turn, an ending, or a soul freed. The relay keeps the game's events in order.
 - **Online sync** (`OnlineSync`): where this device stands in the relay's events: how many it has played, and the one it sent that hasn't come back yet.
 - **Platform** (`Platform`): what the shared code asks of the device it runs on: files, settings, encryption, on-device models. Android and the PC each have one (see [ADR 0007](docs/adr/0007-android-and-the-pc-share-their-screens.md)).

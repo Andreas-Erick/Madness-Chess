@@ -102,6 +102,36 @@ fun BoardLegend() {
                 Text("½", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Palette.onTravelArrow)
             }
         }
+        LegendRow("Cracked and missing squares", "With The Crumbling: a cracked square goes within two turns, and what stands on it falls. Where one is missing, the floor shows through.") {
+            Squares {
+                square(0, Palette.lightSquare, null)
+                drawCrack(Offset.Zero, turn = 0, colour = Palette.crack, size = size.width / 2)
+                square(1, Palette.floor, null)
+                drawRect(Palette.presentEdge, Offset(size.width / 2, 0f), Size(size.width / 2, size.height), style = Stroke(size.width * 0.015f))
+            }
+        }
+        LegendRow("About to turn", "With Treachery: a broken magenta ring around a piece that's attacked and undefended on its board. It goes over to the other side if its player leaves it so.") {
+            Squares {
+                square(0, Palette.lightSquare, null)
+                drawWavering(center(0), size.width / 2)
+                square(1, Palette.darkSquare, null)
+                drawWavering(center(1), size.width / 2)
+            }
+        }
+        LegendRow("Fading", "With Paradox: a piece in bands was taken in the past. It vanishes when its player next plays this board, unless it's the piece that moves.") {
+            Squares {
+                square(0, Palette.lightSquare, null)
+                drawFading(center(0), size.width / 2) { alpha -> drawCircle(Palette.pieceDark.copy(alpha = alpha), size.width * 0.16f, center(0)) }
+                square(1, Palette.darkSquare, null)
+                drawFading(center(1), size.width / 2) { alpha -> drawCircle(Color.White.copy(alpha = alpha), size.width * 0.16f, center(1)) }
+            }
+        }
+        LegendRow("Grey squares", "With Amnesia: squares your pieces can't reach. Whatever stands there isn't shown.") {
+            Squares {
+                square(0, Palette.lightSquare, null)
+                square(1, Palette.forgotten, null)
+            }
+        }
         LegendRow("Timeline labels", "On the left edge: a violet outline where you still have to move, a red one where a king is in danger.") {
             Box(
                 Modifier

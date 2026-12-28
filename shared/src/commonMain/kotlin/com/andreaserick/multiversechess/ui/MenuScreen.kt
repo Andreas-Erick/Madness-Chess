@@ -8,6 +8,10 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,12 +37,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -47,8 +53,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,16 +65,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -80,6 +88,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toSize
 import com.andreaserick.multiversechess.engine.GameMode
 import com.andreaserick.multiversechess.engine.GameKind
 import com.andreaserick.multiversechess.engine.GameSession
@@ -134,17 +143,30 @@ fun MenuScreen(
     var confirmDiscard by remember { mutableStateOf(false) }
     var confirmDiscardOnline by remember { mutableStateOf(false) }
     var titleSpot by remember { mutableStateOf<Offset?>(null) }
+    var cardSpot by remember { mutableStateOf<Rect?>(null) }
+    var explained by rememberSaveable { mutableStateOf<Mode?>(null) }
 
     BackHandler(enabled = page != MenuPage.HOME) { page = MenuPage.HOME }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         // The game as it's being set up. The first page is always calm.
         val chosen = if (page == MenuPage.HOME) GameMode() else GameMode(modes = modes)
-        Wallpaper(title = { titleSpot }, modes = chosen.modes, modifier = Modifier.fillMaxSize())
         // On a wide screen held sideways the title stands on the left and the card on the right,
         // so every page of the card fits without scrolling; otherwise one above the other.
         val insets = WindowInsets.safeDrawing.asPaddingValues()
         val twoPane = maxWidth >= 840.dp && maxWidth > maxHeight
+        val screen = with(LocalDensity.current) { Offset(maxWidth.toPx(), maxHeight.toPx()) }
+        Wallpaper(
+            title = { titleSpot },
+            modes = chosen.modes,
+            modifier = Modifier.fillMaxSize(),
+            // Below the title, down to the card or beside it.
+            room = {
+                val title = titleSpot
+                val card = cardSpot
+                if (title == null || card == null) null else if (twoPane) Rect(0f, title.y, card.left, screen.y) else Rect(0f, title.y, screen.x, card.top)
+            },
+        )
         val title: @Composable () -> Unit = {
             Column(
                 Modifier.onGloballyPositioned { titleSpot = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height.toFloat()) },
@@ -153,7 +175,7 @@ fun MenuScreen(
                 GameTitle(chosen.madness)
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Time travel, parallel worlds,\nand a queen who's losing it.",
+                    tagline(chosen.madness),
                     style = MaterialTheme.typography.bodyMedium,
                     color = Palette.inkSoft,
                     textAlign = TextAlign.Center,
@@ -164,7 +186,8 @@ fun MenuScreen(
             PlainCard(
                 Modifier
                     .widthIn(max = 440.dp)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .onGloballyPositioned { cardSpot = Rect(it.positionInRoot(), it.size.toSize()) },
             ) {
                 // Pages slide in from the right going in, and back out to the right going home.
                 val reducedMotion = LocalReducedMotion.current
@@ -194,15 +217,18 @@ fun MenuScreen(
 
                         @Composable
                         fun modeToggles() {
-                            for (mode in Mode.entries) {
-                                ToggleRow(
-                                    mode.label,
-                                    mode.summary,
-                                    mode.colour,
-                                    checked = mode in modes,
-                                    onCheckedChange = { on -> modes = if (on) modes + mode else modes - mode },
-                                )
+                            ModeTiles(modes) { mode ->
+                                modes = if (mode in modes) modes - mode else modes + mode
+                                explained = mode
                             }
+                            // As high for any of them, so nothing jumps. Read out as it changes, like it's seen.
+                            Text(
+                                explained?.summary ?: forDevice("Chess with time travel and parallel worlds. Tap a mode to add it."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Palette.inkSoft,
+                                minLines = 3,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
                             MadnessLine(GameMode(modes = modes), Modifier.padding(vertical = 6.dp))
                         }
 
@@ -264,15 +290,11 @@ fun MenuScreen(
                                         modes = modes,
                                     ),
                                 )
-                                PrimaryButton(
-                                    onClick = { startAgainst(Side.BLACK) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) { Text("Play as White") }
                                 // One call to action; the other side is the quieter choice.
-                                SecondaryButton(
-                                    onClick = { startAgainst(Side.WHITE) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) { Text("Play as Black") }
+                                SideBySide(
+                                    { PrimaryButton(onClick = { startAgainst(Side.BLACK) }, modifier = it) { Text("Play as White") } },
+                                    { SecondaryButton(onClick = { startAgainst(Side.WHITE) }, modifier = it) { Text("Play as Black") } },
+                                )
                             }
                             MenuPage.MULTI -> {
                                 PageHeader("Multiplayer") { page = MenuPage.HOME }
@@ -494,12 +516,16 @@ private class Setting(val title: String, val value: String, val onClick: () -> U
 
 /** The game's settings side by side; with large text, one below the other. */
 @Composable
-private fun SettingTiles(settings: List<Setting>) {
+private fun SettingTiles(settings: List<Setting>) = SideBySide(*settings.map<Setting, @Composable (Modifier) -> Unit> { { modifier -> SettingTile(it, modifier) } }.toTypedArray())
+
+/** [parts] in a row, as wide and as high as each other; with large text, one below the other. */
+@Composable
+private fun SideBySide(vararg parts: @Composable (Modifier) -> Unit) {
     if (LocalDensity.current.fontScale > 1.3f) {
-        for (setting in settings) SettingTile(setting, Modifier.fillMaxWidth())
+        for (part in parts) part(Modifier.fillMaxWidth())
     } else {
         Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (setting in settings) SettingTile(setting, Modifier.weight(1f).fillMaxHeight())
+            for (part in parts) part(Modifier.weight(1f).fillMaxHeight())
         }
     }
 }
@@ -520,22 +546,40 @@ private fun SettingTile(setting: Setting, modifier: Modifier) {
     }
 }
 
-/** A mode that's on or off, in its own [color]: the whole row is one switch, named by its title for screen readers. */
+/** The modes to switch on and off, two in a row. */
 @Composable
-private fun ToggleRow(title: String, description: String, color: Color, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(description, style = MaterialTheme.typography.bodySmall, color = Palette.inkSoft)
+private fun ModeTiles(modes: Set<Mode>, onToggle: (Mode) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (pair in Mode.entries.chunked(2)) {
+            val tiles = pair.map<Mode, @Composable (Modifier) -> Unit> { mode -> { modifier -> ModeTile(mode, mode in modes, { onToggle(mode) }, modifier) } }
+            // One left over is no wider than the others.
+            SideBySide(*tiles.toTypedArray(), *Array(2 - pair.size) { { modifier -> Spacer(modifier) } })
         }
-        Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = color, checkedThumbColor = Color.White))
+    }
+}
+
+/** A mode that's on or off, with a tick box in its own colour: all of it is one switch. */
+@Composable
+private fun ModeTile(mode: Mode, on: Boolean, onToggle: () -> Unit, modifier: Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.showsFocusAsState()
+    val shape = MaterialTheme.shapes.medium
+    Row(
+        modifier
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(if (on) mode.colour.copy(alpha = 0.2f) else Color.Transparent)
+            .border(if (focused) 3.dp else 1.dp, if (focused) Palette.selection.copy(alpha = 1f) else if (on) mode.colour else Palette.presentEdge, shape)
+            .toggleable(on, interaction, LocalIndication.current, role = Role.Switch, onValueChange = { onToggle() })
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        val box = RoundedCornerShape(2.dp)
+        Box(Modifier.size(20.dp).then(if (on) Modifier.background(mode.colour, box) else Modifier.border(1.5.dp, Palette.controlEdge, box)), contentAlignment = Alignment.Center) {
+            if (on) Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+        }
+        Text(mode.label, style = MaterialTheme.typography.titleSmall)
     }
 }
 
@@ -572,7 +616,7 @@ private fun InviteDialog(
                 Text(
                     "You'll get a link to send to your friend, to play on their own phone, tablet or PC. " +
                         "${variant.displayName}, ${limitLabel(timelineLimit).lowercase()}${if (rules.isEmpty()) "" else ", with $rules"}, as chosen under Multiplayer." +
-                        if (Mode.POSSESSION in modes) " For Possession, your friend needs the latest version of the app." else "",
+                        (friendNeeds(modes)?.let { " $it" } ?: ""),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 NameField(name, onChange = { name = it })

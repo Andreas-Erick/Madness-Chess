@@ -9,7 +9,22 @@ enum class Mode {
     QUANTUM,
 
     /** A piece that captures becomes the type it took (see [typeAfter]). */
-    POSSESSION;
+    POSSESSION,
+
+    /** A piece that lands on another board is swapped for its [PieceType.reflection] (see [typeAfter]). */
+    LOOKING_GLASS,
+
+    /** Boards lose their outer squares as turns go by, and what stands on them falls (see [Crumbling]). */
+    CRUMBLING,
+
+    /** A piece left attacked and undefended goes over to the other side (see [waverers]). */
+    TREACHERY,
+
+    /** A piece taken in the past fades from the present (see [paradoxes]). */
+    PARADOX,
+
+    /** Each player sees only what their pieces can reach (see [Sight]). It changes nothing but that. */
+    AMNESIA;
 
     val key: String get() = name.lowercase()
 }

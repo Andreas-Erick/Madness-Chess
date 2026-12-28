@@ -60,13 +60,13 @@ class PossessionSessionTest {
     }
 
     @Test
-    fun `both devices have the same boards after every event, with all three modes`() {
+    fun `both devices have the same boards after every event, with every mode`() {
         var changed = 0
         var measured = 0
         var freed = 0
         for (game in 0 until 20) {
             val random = Random(500 + game)
-            val mode = GameMode(variant = Variant.entries[game % Variant.entries.size], timelineLimit = 2, modes = setOf(Mode.INFERNO, Mode.QUANTUM, Mode.POSSESSION))
+            val mode = GameMode(variant = Variant.entries[game % Variant.entries.size], timelineLimit = 2, modes = Mode.entries.toSet())
             // Each device has a seed of its own; only the rolls they're both sent may count.
             var white = GameSession(mode.copy(onlineSide = Side.WHITE), seed = 1)
             var black = GameSession(mode.copy(onlineSide = Side.BLACK), seed = 2)
@@ -93,6 +93,6 @@ class PossessionSessionTest {
                 send(side, OnlineEvent.Turn(moves.map { it.from to it.to }, Outcome.Ongoing, false, splits))
             }
         }
-        assertTrue(changed > 20 && measured > 20 && freed > 5, "$changed captures could change a piece, $measured measurements, $freed freed")
+        assertTrue(changed > 20 && measured > 20 && freed > 5, "$changed moves could change a piece, $measured measurements, $freed freed")
     }
 }

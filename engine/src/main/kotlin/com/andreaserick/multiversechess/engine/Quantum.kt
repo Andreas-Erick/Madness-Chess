@@ -43,7 +43,7 @@ internal object Quantum {
      * What [move], played from [source] to [destination] (the same board if it stays there), can
      * turn out to do, or null if it measures nothing. [left] and [reached] are the boards it makes
      * (the same one if it stays). The mover lands as [arrived] if nothing is taken, and as [changed]
-     * if the capture happens; its twin, if that's the real half, never changes.
+     * if the capture happens; its twin, if that's the real half, was the piece all along and never changes.
      */
     fun measure(
         move: Move, source: Board, destination: Board, left: BoardId, reached: BoardId, arrived: Piece, changed: Piece,
@@ -57,14 +57,15 @@ internal object Quantum {
         if (targetTwin == null && (moverTwin == null || (move.isSpatial && target == null))) return null
 
         val whole = arrived.copy(pair = 0)
+        val before = source[move.from.square]!!.copy(moved = true, pair = 0)
         fun result(moverReal: Boolean, targetReal: Boolean): Measurement.Result {
             val onSource = ArrayList<Pair<Square, Piece?>>()
             val onDestination = ArrayList<Pair<Square, Piece?>>()
             val collapses = ArrayList<Collapse>()
             onSource += move.from.square to null
             if (moverTwin != null) {
-                onSource += moverTwin to if (moverReal) null else whole
-                collapses += Collapse(whole, move.from, moverReal, moverTwin, listOf(at(reached, move.to.square), at(left, moverTwin)))
+                onSource += moverTwin to if (moverReal) null else before
+                collapses += Collapse(before, move.from, moverReal, moverTwin, listOf(at(reached, move.to.square), at(left, moverTwin)))
             }
             if (moverReal) onDestination += move.to.square to if (targetReal) changed.copy(pair = 0) else whole
             if (moverReal && targetTwin != null) {
@@ -86,6 +87,7 @@ internal object Quantum {
             add(result(moverReal = true, targetReal = true))
         }
         return Measurement(
+            move = move,
             mover = moverTwin?.let { Tested(left, arrived.pair, first = isFirst(move.from.square, it)) },
             target = targetTwin?.let { Tested(reached, target!!.pair, first = isFirst(move.to.square, it)) },
             results = results,
@@ -113,8 +115,8 @@ data class Tested(val board: BoardId, val pair: Int, val first: Boolean) {
     }
 }
 
-/** What one move measures: the moving half, the half it attacks, or both, and all the [results] that can have. */
-class Measurement(val mover: Tested?, val target: Tested?, val results: List<Result>) {
+/** What one [move] measures: the moving half, the half it attacks, or both, and all the [results] that can have. */
+class Measurement(val move: Move, val mover: Tested?, val target: Tested?, val results: List<Result>) {
     /**
      * One way it can fall: the [boards] the move makes then, and the piece it takes. With the mover
      * not real, nothing reaches the target, which isn't measured.
@@ -129,6 +131,15 @@ class Measurement(val mover: Tested?, val target: Tested?, val results: List<Res
 
     /** What tells this measurement apart from others: the boards of each result, with their timelines. */
     internal fun fingerprints(): List<Long> = results.flatMap { result -> result.boards.flatMap { (id, board) -> listOf(id.l.toLong(), board.fingerprint()) } }
+
+    /** This measurement with each board it can make finished as the rules of [state] say, [before] giving the one it's made from. */
+    internal fun finished(state: GameState, before: (BoardId) -> Board): Measurement = Measurement(
+        move, mover, target,
+        results.map { result ->
+            val boards = result.boards.mapValues { (id, board) -> state.finished(before(id), board, id.t) }
+            Result(result.moverReal, result.targetReal, boards, result.collapses, result.taken)
+        },
+    )
 
     /** How likely [result] is. */
     fun chance(result: Result): Double =
@@ -167,11 +178,15 @@ private fun GameState.with(results: List<Measurement.Result>): GameState {
     return copy(timelines = updated, measurements = emptyList())
 }
 
+/** The measured moves that took nothing, as [results] says they fell. */
+private fun GameState.missed(results: List<Measurement.Result>): Set<Move> =
+    measurements.zip(results).filter { (_, result) -> result.taken == null }.mapTo(HashSet()) { it.first.move }
+
 /** Submits the turn, its measurements falling as [seed] says. */
 fun GameState.settle(seed: Long): Settled {
     if (measurements.isEmpty()) return Settled(submit(), emptyList(), emptyList())
     val results = measurements.map { it.choose(seed) }
-    return Settled(with(results).submit(), results.flatMap { it.collapses }, results.mapNotNull { it.taken })
+    return Settled(with(results).passTurn(missed(results)), results.flatMap { it.collapses }, results.mapNotNull { it.taken })
 }
 
 /**
@@ -187,7 +202,7 @@ fun GameState.submitOutcomes(): List<WeightedState> {
             .take(MAX_OUTCOMES)
     }
     val total = ways.sumOf { it.second }
-    return ways.map { (results, chance) -> WeightedState(with(results).submit(), chance / total) }
+    return ways.map { (results, chance) -> WeightedState(with(results).passTurn(missed(results)), chance / total) }
 }
 
 /**
@@ -239,7 +254,8 @@ internal fun GameState.kingCapturesWhateverFalls(attacker: Side, firstOnly: Bool
                         val royal = narrow(open, to.boardId) { board -> board[x, y].let { it != null && it.side != attacker && it.type.isRoyal } }
                         val move = Move(from, to)
                         if (royal != null && !(limited && move.branches(this))) found += move
-                        if (!reach.slides) break
+                        // Only a royal piece can stand where the ground is gone, and nothing crosses it.
+                        if (!reach.slides || !isThere(x, y, to.t)) break
                         open = narrow(open, to.boardId) { it[x, y] == null } ?: break
                         k++
                     }
@@ -259,7 +275,7 @@ internal fun GameState.kingCapturesWhateverFalls(attacker: Side, firstOnly: Bool
 internal fun GameState.blockingSplits(): List<Move> {
     if (!quantum || mandatoryTimelines.isEmpty()) return emptyList()
     val passed = timelines.toMutableMap()
-    for (l in mandatoryTimelines) timelines.getValue(l).let { passed[l] = it.appended(it.last.with(emptyList())) }
+    for (l in mandatoryTimelines) passed[l] = passed(timelines.getValue(l))
     return buildList {
         for (l in mandatoryTimelines) {
             val timeline = timelines.getValue(l)
@@ -268,7 +284,7 @@ internal fun GameState.blockingSplits(): List<Move> {
                 val from = Pos(l, timeline.end, x, y)
                 val squares = splitsFrom(from)
                 if (squares.isEmpty()) return@forEachPiece
-                val without = passed + (l to timeline.appended(timeline.last.with(listOf(from.square to null))))
+                val without = passed + (l to timeline.appended(finished(timeline.last, timeline.last.with(listOf(from.square to null)), timeline.end + 1)))
                 val blocks = copy(timelines = without)
                     .kingCaptures(sideToMove.opponent)
                     .flatMapTo(HashSet()) { it.squaresBetween(l, timeline.end + 1) }

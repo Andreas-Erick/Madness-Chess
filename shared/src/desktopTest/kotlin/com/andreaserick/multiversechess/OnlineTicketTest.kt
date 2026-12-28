@@ -93,7 +93,7 @@ class OnlineTicketTest {
                 val game = games.open(FakePlatform(dir, relay.url("/").toString().trimEnd('/')))
                 game.inviteFriend(Variant.STANDARD, 2, Side.WHITE, "Bo", Mode.entries.toSet())
                 withTimeout(10_000) { while (game.connecting?.error == null) delay(10) }
-                assertEquals("The game server doesn't know Possession yet. Switch it off to play a friend.", game.connecting?.error)
+                assertEquals("The game server doesn't know Possession, Looking Glass, the Crumbling, Treachery, Paradox and Amnesia yet. Switch them off to play a friend.", game.connecting?.error)
                 assertNull(game.session)
                 assertNull(game.online)
                 assertNull(game.resumableOnline)

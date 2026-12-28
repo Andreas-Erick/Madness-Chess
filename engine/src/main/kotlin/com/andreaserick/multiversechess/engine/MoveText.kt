@@ -13,11 +13,13 @@ sealed interface ReadMove {
 object MoveText {
     // Moves as people write them, with or without the piece's letter, "x" for a capture, and check
     // or promotion marks: "e2e4", "Ra3-a8", "L+1 Nb1xc3+", "L0 T3 Nc3 > L0 T2 xc3". After "=" can
-    // come any piece a capture can make with Possession, as in "Qd1xd7=P"; without it, only Q, R, B or N.
+    // come any piece a capture can make with Possession, as in "Qd1xd7=P", or a crossing with Looking
+    // Glass, as in "L0 T2 Na1 > L0 T1 a3=U"; without them, only Q, R, B or N.
     private const val LETTER = "[KQRBNPSUDWYC]?"
     private const val MARKS = """(?:=[QRBNPSUDWC]|[QRBN])?[+#!?]*"""
-    /** A mark that only a game with Possession has a use for. */
-    private val POSSESSION_MARK = Regex("=[PSUDWC]")
+    /** A mark that only a game with Possession has a use for, and one that a game with Looking Glass has too. */
+    private val POSSESSION_MARK = Regex("=[PSWC]")
+    private val REFLECTION_MARK = Regex("=[UD]")
     private val SPATIAL = Regex("""^(?:L\s*([+-]?\d+)\s+)?(?:T\s*\d+\s+)?$LETTER([a-h][1-8])\s*[-x]?\s*$LETTER([a-h][1-8])$MARKS$""")
     /** Short notation, naming only where the piece goes: "e4", "Qxd5", "L+1 Nc3". */
     private val SHORT = Regex("""^(?:L\s*([+-]?\d+)\s+)?(?:T\s*\d+\s+)?([KQRBNPSUDWYC])?x?([a-h][1-8])$MARKS$""")
@@ -62,7 +64,10 @@ object MoveText {
 
     /** Plays one move written as [text] in [state], or says what's wrong with it. */
     fun read(state: GameState, text: String): ReadMove {
-        if (Mode.POSSESSION !in state.modes && POSSESSION_MARK.containsMatchIn(text)) return notAMove(text)
+        if (Mode.POSSESSION !in state.modes) {
+            if (POSSESSION_MARK.containsMatchIn(text)) return notAMove(text)
+            if (Mode.LOOKING_GLASS !in state.modes && REFLECTION_MARK.containsMatchIn(text)) return notAMove(text)
+        }
         val mover = state.sideToMove
         val (from, to) = SPATIAL.find(text)?.let { m ->
             val l = m.groupValues[1].ifEmpty { "0" }.toIntOrNull()?.takeIf { it in -99..99 }

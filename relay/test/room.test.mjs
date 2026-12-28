@@ -16,7 +16,13 @@ before(async () => {
 });
 after(() => worker?.dispose());
 
-const call = async (path, body) => (await fetch(new URL(path, base), body && { method: "POST", body: JSON.stringify(body) })).json();
+let calls = 0;
+
+/** A request from an address of its own, as the relay takes only so many a minute from one. */
+const call = async (path, body) => {
+  const headers = { "CF-Connecting-IP": `10.1.0.${++calls}` };
+  return (await fetch(new URL(path, base), body ? { method: "POST", body: JSON.stringify(body), headers } : { headers })).json();
+};
 
 /** Connects a player; [next] resolves with their next message of a type. */
 async function connect(code, token) {
@@ -79,9 +85,9 @@ test("both players of a quantum game get the same roll for each event, and again
   for (const player of [white, black, again]) player.close();
 });
 
-test("everyone in a possession game is told of it, and its events have no rolls", { timeout: 30_000 }, async () => {
-  const { host, invitation, guest, white, black } = await game({ possession: true });
-  for (const seen of [host, invitation, guest, await white.next("hello"), await black.next("hello")]) assert.equal(seen.possession, true);
+for (const rule of ["possession", "looking_glass", "crumbling", "treachery", "paradox", "amnesia"]) test(`everyone in a ${rule} game is told of it, and its events have no rolls`, { timeout: 30_000 }, async () => {
+  const { host, invitation, guest, white, black } = await game({ [rule]: true });
+  for (const seen of [host, invitation, guest, await white.next("hello"), await black.next("hello")]) assert.equal(seen[rule], true);
   white.send(0, "turn 0");
   assert.deepEqual(await black.next("event"), { type: "event", index: 0, side: "WHITE", event: "turn 0" });
   for (const player of [white, black]) player.close();
@@ -91,6 +97,11 @@ test("a game without the rule has no rolls", { timeout: 30_000 }, async () => {
   const { invitation, white, black } = await game({});
   assert.equal(invitation.quantum, false);
   assert.equal(invitation.possession, false);
+  assert.equal(invitation.looking_glass, false);
+  assert.equal(invitation.crumbling, false);
+  assert.equal(invitation.treachery, false);
+  assert.equal(invitation.paradox, false);
+  assert.equal(invitation.amnesia, false);
   await white.next("hello");
   await black.next("hello");
   white.send(0, "turn 0");
@@ -104,7 +115,7 @@ test("a join with the same key gets the same seat again, and nobody else does", 
   const key = crypto.randomUUID();
   const first = await join(code, { name: "Bo", [field]: key }, "10.0.0.1");
   assert.equal(first.status, 200);
-  assert.deepEqual(first.body, { code, token: first.body.token, side: "BLACK", variant: "STANDARD", limit: 4, inferno: false, quantum: false, possession: true });
+  assert.deepEqual(first.body, { code, token: first.body.token, side: "BLACK", variant: "STANDARD", limit: 4, inferno: false, quantum: false, possession: true, looking_glass: false, crumbling: false, treachery: false, paradox: false, amnesia: false });
   assert.equal((await white.next("joined")).name, "Bo");
 
   // The answer was lost, so the friend's app asks again. The game stays as it is, whatever name it gives.

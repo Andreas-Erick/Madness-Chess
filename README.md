@@ -17,7 +17,10 @@ turns into the past and the timeline splits; play both futures at once; protect 
 present *and* the past. Play the computer, a friend on the same device, or a friend on their own,
 anywhere. And
 if that's too sane, make it madder: the Inferno, where taken pieces can be won back, Quantum,
-where a piece can be in two places at once, and Possession, where a piece becomes what it takes.
+where a piece can be in two places at once, Possession, where a piece becomes what it takes,
+Looking Glass, where a piece comes out of another world as its reflection, The Crumbling, where the
+boards fall away from under you, Treachery, where a piece you neglect changes sides,
+Paradox, where a piece taken in the past fades from the present, and Amnesia, where you only see what your pieces can reach.
 
 When the queen got her modern move around 1500, Italians called the new game *scacchi alla rabiosa*,
 chess of the maddened queen. She has since discovered time travel.
@@ -47,6 +50,11 @@ game's code or assets.
 * [The Inferno](#the-inferno)
 * [Quantum](#quantum)
 * [Possession](#possession)
+* [Looking Glass](#looking-glass)
+* [The Crumbling](#the-crumbling)
+* [Treachery](#treachery)
+* [Paradox](#paradox)
+* [Amnesia](#amnesia)
 * [Variants](#variants)
 * [Puzzles](#puzzles)
 * [Benchmark for AI models](#benchmark-for-ai-models)
@@ -76,13 +84,18 @@ game's code or assets.
 * **Six puzzles** that teach the core ideas, each checked by an exhaustive solver, **new puzzles
   generated on your device** once you've solved them all, and **puzzles designed by your AI**, checked
   the same way.
-* **Four levels of madness:** each mode you switch on makes the game, and the way it looks, one
+* **Five levels of madness:** each mode you switch on makes the game, and the way it looks, one
   level madder.
 * **The Inferno**, a mode: taken pieces go to the Inferno, and you win them back by
   solving puzzles there while the game goes on.
 * **Quantum**, another mode: a piece can split and stand in two places at once, until
   someone finds out where it really is.
 * **Possession**, a third mode: a piece that captures becomes what it took.
+* **Looking Glass**, a fourth mode: a piece that moves to another board comes out as its reflection.
+* **The Crumbling**, a fifth mode: boards lose their outer squares as turns go by.
+* **Treachery**, a sixth mode: a piece left attacked and undefended goes over to the other side.
+* **Paradox**, a seventh mode: a piece taken in the past fades from the present too, unless it's moved on the next turn.
+* **Amnesia**, an eighth mode: you only see the squares your pieces can reach.
 * **Light or dark,** in soft colours that are easy on the eyes, or the same as your device: choose
   under **Appearance** in the menu.
 * **Phones and tablets, held either way.** On a tablet held sideways the menu sits beside its
@@ -262,13 +275,21 @@ Chess with time travel is mad enough to start with. Each mode you switch on unde
 | Madness | Modes |
 | --- | --- |
 | 1: Strange | None: time travel and parallel timelines only |
-| 2: Unhinged | One of [the Inferno](#the-inferno), [Quantum](#quantum) and [Possession](#possession) |
+| 2: Unhinged | One of [the Inferno](#the-inferno), [Quantum](#quantum), [Possession](#possession), [Looking Glass](#looking-glass), [The Crumbling](#the-crumbling), [Treachery](#treachery), [Paradox](#paradox) and [Amnesia](#amnesia) |
 | 3: Raving mad | Two of them |
-| 4: Possessed | All three |
+| 4: Possessed | Three of them |
+| 5: Crumbling | Four of them |
+| 6: Paradoxical | Five of them |
+| 7: Beside yourself | Six of them |
+| 8: Nobody home | Seven of them |
+| 9: Forgotten | All eight |
 
-The menu shows it as you choose. The board behind it winds further into a whirlpool, with red squares
-for the Inferno, violet ones for Quantum and teal ones for Possession, and the title comes apart. In a
-game, small squares under its name show the level.
+The menu shows it as you choose, as pages from the notebook of a scientist who is losing his mind. At
+level 1 the board behind the menu is ruled straight, with one neat formula on it. With each mode it winds
+further into a whirlpool, with red squares for the Inferno, violet ones for Quantum, teal ones for
+Possession, blue ones for Looking Glass, clay ones for The Crumbling, magenta ones for Treachery, green ones for Paradox and grey ones for Amnesia, the title comes apart, and the notes make less sense, until somebody else starts answering
+them and the proofs break off unfinished, and at last he answers what nobody has asked yet, and then the somebody else has the notebook and he
+writes between the lines, then somebody is rubbed out, and in the end he starts again on page 1. In a game, the top of the screen shows the level, and **How to play** lists the modes that are on.
 
 ## Playing a friend online
 
@@ -424,6 +445,116 @@ captures again.
 The move list shows what a piece became: `Qd1xd7=P`. The computer weighs what it would gain or lose by
 changing. Online, both of you need a version newer than 2.1.0 for a game with Possession.
 
+## Looking Glass
+
+Switch on **Looking Glass** under **Singleplayer** or **Multiplayer** before starting a game, with or
+without the other modes. A piece that moves to another board, in the past or on another timeline, comes
+out as its reflection:
+
+| Goes in | Comes out |
+| --- | --- |
+| Knight | Unicorn |
+| Unicorn | Knight |
+| Rook | Dragon |
+| Dragon | Rook |
+
+* **Every crossing** swaps it, there and back alike. Moves on its own board change nothing, and all
+  other pieces stay what they are.
+* **Unicorns and dragons** can only move by leaving their board, so they always come out as knights and
+  rooks.
+* **A swapped piece counts as having moved:** a new rook can't castle.
+* **With Possession,** a piece that captures as it crosses becomes what it took instead.
+* **With Quantum,** a half that crosses is measured, and swapped only if it was really there. If it
+  wasn't, the other half stays what it was.
+
+The move list shows what came out: `Na1 → (L0 T1) a3=U`. The computer weighs what a swap gains or loses.
+Online, both of you need a version newer than 2.2.0 for a game with Looking Glass.
+
+## The Crumbling
+
+Switch on **The Crumbling** under **Singleplayer** or **Multiplayer** before starting a game, with or
+without the other modes. Boards lose squares as turns go by, and what stands on them falls:
+
+| Boards of | Have |
+| --- | --- |
+| Turns 1 to 10 | All 8 by 8 squares |
+| Turns 11 to 20 | The 6 by 6 squares in the middle |
+| Turn 21 on | The 4 by 4 squares in the middle, which always stay |
+
+* **It goes by each board's own turn,** so all timelines crumble alike, and boards in the past keep the
+  squares they had. Squares are cracked on the two turns before they go.
+* **What falls is gone for good.** Nobody has taken it, so it doesn't go to the Inferno.
+* **The ground holds under a king** or royal queen until it moves away. It can be captured there as
+  anywhere else.
+* **Missing squares** can't be crossed or landed on, and nothing can move to a square that will be gone
+  by the time it arrives, half a move later. There's no castling once the back rank is going.
+* **Pawns become queens on the last rank that's still there,** also when the rank beyond theirs falls.
+* **With Quantum,** if one half falls, the other becomes whole.
+* **With Possession,** a piece that takes a pawn on the last rank becomes a queen.
+
+The computer brings its pieces toward the middle in time. Online, both of you need a version newer than
+2.2.0 for a game with The Crumbling.
+
+## Treachery
+
+Switch on **Treachery** under **Singleplayer** or **Multiplayer** before starting a game, with or without
+the other modes. A piece you neglect goes over to the other side:
+
+* **A piece wavers** while an enemy piece attacks it and none of its own side defends it, both counted
+  on its own board only. A broken magenta ring marks it.
+* **It turns** if it wavers when its player plays that board, and still does afterwards. So there's
+  always a move to save it: move it, defend it, or stop the attack.
+* **All are judged at once,** before any of them turns, and each board by itself. Moving into the past counts too: pieces of
+  yours that wavered on that board turn on the new timeline.
+* **Kings and royal queens never turn.** But a piece that turns can attack its old king at once. If
+  one would, that's check.
+* **With Quantum,** halves never turn.
+* **With The Crumbling,** pieces fall first, and those left are judged. A pawn that turns on its new
+  side's last rank becomes a queen.
+* **With the Inferno,** a piece taken goes there on the side it was on.
+
+The move list says who turned: `h2-h4, rook on c2 turns`. The computer looks after its pieces, and likes to
+attack two at once. Online, both of you need a version newer than 2.2.0 for a game with Treachery.
+
+## Paradox
+
+Switch on **Paradox** under **Singleplayer** or **Multiplayer** before starting a game, with or without
+the other modes. A piece taken in the past can't have a future:
+
+* **Take a piece on a board in the past,** and if it has stood on the same square ever since on that
+  timeline, it starts to **fade** on the timeline's latest board when your turn ends.
+* **It vanishes** when its player next plays that board, unless it's the piece that moves. Moving saves it.
+* **Until then** it's as good as any piece: it blocks, takes, can be taken and gives check. If it
+  shields its king, its player has to see to that before it goes.
+* **Kings and royal queens** don't fade.
+* **With Quantum,** halves don't fade, and only a capture that turns out to have happened counts.
+* **With the Inferno,** a piece that vanishes doesn't go there: it was never there. The one you took does.
+* **With The Crumbling and Treachery,** pieces vanish first, then the ground falls, and then those left hanging turn.
+
+Once you've made all the timelines you may, you can't go back to take anything. So the more timelines
+a game allows, the more paradoxes there are.
+
+The move list says what's gone: `a7-a6, rook on d5 vanishes`. Online, both of you need a version newer
+than 2.2.0 for a game with Paradox.
+
+## Amnesia
+
+Switch on **Amnesia** under **Singleplayer** or **Multiplayer** before starting a game, with or without
+the other modes. You only see your own pieces and the squares they can reach, on every board. The rest is grey,
+and whatever stands there isn't shown:
+
+* **The past too.** You see a square on an earlier board only if one of your pieces can go there now.
+* **It's settled as your turn begins,** so trying a move and taking it back shows nothing new.
+* **You're told your king is in danger,** and which king, but not from where, unless you can see the attacker.
+* **The move list** forgets the other side's moves, and an AI's remarks are left out.
+* **Nothing else changes.** Moves, check and checkmate are about the whole position, and a turn that
+  leaves your king to be captured is refused as always. Once the game is over, you see everything.
+* **In pass and play,** the board is covered while you pass the device on.
+
+The computer sees the whole board, and so does an AI. Online, both devices have the whole position, and each
+app hides the other side's: somebody with a changed app could see everything, so play with a friend you trust.
+New timelines can't be hidden either. Online, both of you need a version newer than 2.2.0 for a game with Amnesia.
+
 ## Variants
 
 Pick a variant under **Singleplayer** or **Multiplayer** in the menu before starting a game. Fairy pieces are drawn as discs with their
@@ -572,7 +703,7 @@ flowchart TD
 
 * **`:engine`** is plain Kotlin on the JVM, with no Android dependencies. Every rule is there:
   boards and timelines, move generation, the turn search, check and checkmate, the computer
-  player, puzzles, sessions and undo, Inferno progress, quantum halves, possession, and online events. Its states are
+  player, puzzles, sessions and undo, Inferno progress, quantum halves, possession, looking glass, the crumbling, treachery, paradox, amnesia, and online events. Its states are
   immutable, so undo, replays and parallel search share them safely.
 * **`:shared`** draws the multiverse, keeps games on the device, runs searches off the main thread,
   and connects the engine to the relay and to language models. It depends on `:engine`, never the
@@ -695,7 +826,7 @@ on your computer for debug builds, see [relay/README.md](relay/README.md).
 The code is released under the [MIT License](LICENSE). Also in the Android app, with their licenses in
 `app/src/main/assets/licenses/`:
 
-* the Anybody and Archivo typefaces (SIL Open Font License);
+* the Anybody, Archivo, Cedarville Cursive and Reenie Beanie typefaces (SIL Open Font License);
 * Google's [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM) runtime for on-device models
   (Apache License 2.0, with its third-party notices), and [OkHttp](https://square.github.io/okhttp/)
   (Apache License 2.0).

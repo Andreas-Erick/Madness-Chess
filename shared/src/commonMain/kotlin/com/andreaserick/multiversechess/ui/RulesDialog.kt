@@ -28,15 +28,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.andreaserick.multiversechess.engine.GameMode
+import com.andreaserick.multiversechess.engine.Mode
 
+/** How to play, beginning with what's special about the [game] being played, if it's opened from one. */
 @Composable
-fun RulesDialog(onDismiss: () -> Unit, onShowTipsAgain: (() -> Unit)? = null) {
+fun RulesDialog(onDismiss: () -> Unit, onShowTipsAgain: (() -> Unit)? = null, game: GameMode? = null) {
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("Got it") } },
         title = { Text("How to play") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (game != null) ThisGame(game)
                 for ((heading, body) in RULES) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(heading, style = MaterialTheme.typography.titleSmall, color = Palette.accent)
@@ -56,6 +60,25 @@ fun RulesDialog(onDismiss: () -> Unit, onShowTipsAgain: (() -> Unit)? = null) {
             }
         },
     )
+}
+
+/** The madness, the variant and the modes of [game]. */
+@Composable
+private fun ThisGame(game: GameMode) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("This game", style = MaterialTheme.typography.titleSmall, color = Palette.accent)
+        MadnessLine(game)
+        Text("${game.variant.displayName}: ${game.variant.description}", style = MaterialTheme.typography.bodyMedium)
+        for (mode in Mode.entries.filter { it in game.modes }) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.padding(top = 3.dp).size(14.dp).background(mode.colour, RoundedCornerShape(1.dp)))
+                Column {
+                    Text(mode.label, style = MaterialTheme.typography.labelLarge)
+                    Text(mode.summary, style = MaterialTheme.typography.bodySmall, color = Palette.inkSoft)
+                }
+            }
+        }
+    }
 }
 
 /** One button explained in How to play: an [icon], or a labelled one reading [label]. */
@@ -180,8 +203,9 @@ private val RULES = listOf(
         "Undo only takes back moves you haven't submitted. If either of you leaves, the game " +
         "waits: Continue game with a friend picks it up again.",
     "Madness" to
-        "Chess with time travel is madness 1: Strange. Each mode you switch on, the Inferno, Quantum or " +
-        "Possession, adds one: with one the game is Unhinged, with two it's Raving mad, and with all three it's Possessed.",
+        "Chess with time travel is madness 1: Strange. Each mode you switch on, the Inferno, Quantum, " +
+        "Possession, Looking Glass, The Crumbling, Treachery, Paradox or Amnesia, adds one: with one the game is Unhinged, with two it's Raving mad, " +
+        "with three it's Possessed, with four it's Crumbling, with five it's Paradoxical, with six you're Beside yourself, with seven there's Nobody home, and with all eight it's Forgotten.",
     "The Inferno" to
         "If you start a game with the Inferno switched on, a piece that's taken goes to the Inferno. " +
         "Tap Descend to go after it (with several taken, a scroll asks which one you seek): there you " +
@@ -214,8 +238,54 @@ private val RULES = listOf(
         "measured first, at the end of the turn. If the square was empty after all, the piece stays what it was, " +
         "but a pawn on the last rank becomes a queen. If the half that captured wasn't really there, it vanishes, " +
         "and the other half becomes whole and stays what it was.",
+    "Looking Glass" to
+        "If you start a game with Looking Glass switched on, a piece that moves to another board, in the past or on " +
+        "another timeline, comes out as its reflection. A knight becomes a unicorn, and a unicorn a knight; a rook " +
+        "becomes a dragon, and a dragon a rook. It happens at every crossing, there and back alike. All other pieces stay what " +
+        "they are, and moves on a piece's own board change nothing. Unicorns and dragons can only move by leaving their " +
+        "board, so they always come out as knights and rooks; how they move is under Fairy pieces. A swapped piece counts as " +
+        "having moved, so a new rook can't castle. With Possession, a piece that captures as it crosses becomes what it took " +
+        "instead. With Quantum, a half that crosses is measured, and swapped only if it was really there: if not, the " +
+        "other half stays what it was.",
+    "The Crumbling" to
+        "If you start a game with The Crumbling switched on, boards lose squares as turns go by. From turn 11 the outermost " +
+        "ring is gone, and from turn 21 the next one too; the 4 by 4 squares in the middle always stay. Squares are cracked " +
+        "on the two turns before they go. It goes by each board's own turn, so all timelines crumble alike and boards in the past " +
+        "keep the squares they had. A piece on a square that goes falls, and is gone for good: it hasn't been taken, so it " +
+        "doesn't go to the Inferno. The ground holds under a king or royal queen until it moves away, and it can be captured there " +
+        "as anywhere else. Nothing can cross a missing square or land on one, nor move to a square that will be gone by the " +
+        "time it arrives, half a move later. Pawns become queens on the last rank that's still there, also when the rank beyond theirs " +
+        "falls. There's no castling once the back rank is going. With Quantum, if one half falls, the other becomes whole. With " +
+        "Possession, a piece that takes a pawn on the last rank becomes a queen.",
+    "Treachery" to
+        "If you start a game with Treachery switched on, a piece you neglect goes over to the other side. It wavers, with a broken ring " +
+        "around it, while an enemy piece attacks it and none of yours defends it, both counted on its own board only. If it wavers " +
+        "when you play that board and still does afterwards, it turns, and is your opponent's from then on. So you always have a move to save it: move " +
+        "it, defend it, or stop the attack. All pieces are judged at once, before any turns. The same goes for a board in the past when " +
+        "you move there: pieces of yours that wavered on it turn on the new timeline. Kings and royal queens never turn. A piece that turns can attack your " +
+        "king straight away: if it would, you're in check, and have to do something about it. A piece that turned counts as having moved, " +
+        "and if it's captured with the Inferno switched on, it goes there as a piece of the side it was on. With Quantum, halves never turn. With The Crumbling, " +
+        "pieces fall first, and then the rest are judged.",
+    "Paradox" to
+        "If you start a game with Paradox switched on, a piece taken in the past can't have a future. Take a piece on a board in the past, " +
+        "and if it has stood on the same square ever since on that timeline, it starts to fade on the timeline's latest board, when your turn ends. Its owner " +
+        "has one chance to save it: the piece that moves is safe. If they play that board with any other piece, " +
+        "it vanishes. Until then a fading piece is as good as any: it blocks, takes, can be taken and gives check. " +
+        "Kings and royal queens don't fade. A piece that vanishes was never there, so it doesn't go to the Inferno. " +
+        "With Quantum, halves don't fade, and a capture only counts if it turns out to have happened. " +
+        "Once you've made all the timelines you may, you can't go back to take anything, so the " +
+        "more timelines a game allows, the more paradoxes there are.",
+    "Amnesia" to
+        "If you start a game with Amnesia switched on, you only see your own pieces and the squares they can reach, on every board. " +
+        "The rest is grey, and whatever stands there isn't shown: not even on boards in the past, which you've forgotten. If a pawn can't move, " +
+        "the square in front of it is grey, and something is on it. What you see is settled as your turn begins: trying a move and taking it back " +
+        "shows nothing new. If your king is in danger, you're told so, and it's marked. If you can't see the attacker, you're not told where it is. " +
+        "A turn that leaves your king to be captured is refused, as always. The move list forgets the other side's moves. " +
+        "Nothing else changes, and once the game is over you see everything. " +
+        "In pass and play the board is covered while you pass the device on. The computer sees the whole board, and so does an AI. " +
+        "Online, your friend's app hides your pieces from them, but it does have them: play with a friend you trust.",
     "Fairy pieces" to
-        "Some variants add pieces drawn as lettered discs. S, princess: a rook or bishop move. " +
+        "Some variants, and Looking Glass, add pieces drawn as lettered discs. S, princess: a rook or bishop move. " +
         "U, unicorn: equal distance along exactly three dimensions. D, dragon: equal distance " +
         "along all four. W, brawn: a pawn that can capture one step along any diagonal that " +
         "includes a forward step (rank or timeline) and no backward one. Y, royal queen: moves " +

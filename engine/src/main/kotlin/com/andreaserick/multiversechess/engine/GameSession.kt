@@ -105,6 +105,19 @@ data class GameSession(
      */
     val isExploring: Boolean get() = outcome is Outcome.Checkmate || outcome == Outcome.Stalemate
 
+    /** What the player at this device sees, or null for everything: without Amnesia, and once the game is over. */
+    val sight: Sight?
+        get() = if (Mode.AMNESIA in mode.modes && outcome == Outcome.Ongoing) Sight(playerSide, turnStart(), state) else null
+
+    /**
+     * The threats to show ([GameState.shownThreats]): all, or with [sight], those against a king
+     * that's seen. Where one comes from may still be a square that isn't.
+     */
+    fun threatsSeen(sight: Sight?): List<Move> = state.shownThreats().filter { sight == null || sight.sees(it.to) }
+
+    /** The [log] as the player with [sight] remembers it: null for each line about what the other side did, and for what was measured. */
+    fun remembered(sight: Sight?): List<String?> = log.map { line -> line.takeIf { sight == null || it.startsWith("${sight.side.displayName}: ") } }
+
     /** Whether this game can be continued later from the menu: saved on the device, and unfinished. */
     val isResumable: Boolean get() = mode.savedOnDevice && outcome == Outcome.Ongoing
 
@@ -535,7 +548,9 @@ data class GameSession(
     }
 
     private fun logLine(before: GameState, move: Move): String =
-        "${before.sideToMove.displayName}: ${Notation.describe(before, move)}"
+        "${before.sideToMove.displayName}: ${Notation.describe(before, move)}" + before.betrayedBy(move).joinToString("") { (pos, piece) ->
+            ", ${piece.type.displayName.lowercase()} on ${pos.square} turns"
+        } + before.vanishingBy(move).joinToString("") { (pos, piece) -> ", ${piece.type.displayName.lowercase()} on ${pos.square} vanishes" }
 
     /** Caps retained undo frames at turn boundaries while keeping every move of the current turn. */
     private fun boundedHistory(): GameSession {

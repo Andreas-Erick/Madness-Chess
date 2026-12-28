@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.sp
  * Colours of the multiverse view and the app chrome: soft greys with a breath of violet, light or
  * [dark] as the player likes ([Appearance]). The game's own colours mean something: red is the
  * Inferno, violet is Quantum, travel through time and the boards that must be played, teal is
- * Possession, blue is where the selected piece can go, and green the last move. The app around the
+ * Possession, blue is Looking Glass and where the selected piece can go, and green the last move. The app around the
  * boards has no colour of its own, so a game gets more colourful as it gets madder. Nothing is pure
  * black or white, and nothing large has strong contrast, so it's easy on the eyes.
  *
@@ -91,7 +91,11 @@ internal object Palette {
 
     // Boards: white and grey squares (ash and red in the Inferno); the frame says whose move it is.
     val lightSquare get() = mix(0xFFF0EDF4, 0xFFC8C2D4, 0xFFEBCFC4)
+    /** Cracks in squares about to go. */
+    val crack get() = mix(0x704A4458, 0x802A2733, 0x803A120A)
     val darkSquare get() = mix(0xFFB4ADC5, 0xFF8780A0, 0xFFC95535)
+    /** Squares that Amnesia hides. */
+    val forgotten get() = mix(0xFF8D8A99, 0xFF4A4756, 0xFF66261A)
     val whiteBoardFrame get() = mix(0xFFF8F6FA, 0xFFDCD8E4, 0xFFF0DDD6)
     val blackBoardFrame get() = mix(0xFF454052, 0xFF0F0E13, 0xFF0A0202)
 
@@ -126,10 +130,19 @@ internal object Palette {
     /** A piece just back from the Inferno. */
     val returned get() = mix(0xB3FF8A66, 0xB3FF8A66, 0xB3FFC7B0)
 
-    /** The colour each mode brings: the Inferno's red, Quantum's violet and Possession's teal. */
+    /** The colour each mode brings: the Inferno's red, Quantum's violet, Possession's teal, Looking Glass's blue, The Crumbling's clay, Treachery's magenta, the Paradox's green and Amnesia's grey. */
     val inferno = Color(0xFFD9583C)
     val quantum = Color(0xFF7A5CD0)
     val possession = Color(0xFF3F8F8A)
+    val lookingGlass = Color(0xFF4F86C0)
+    val crumbling = Color(0xFFA8674F)
+    val treachery = Color(0xFFB3487E)
+    val paradox = Color(0xFF5C8F5A)
+    val amnesia = Color(0xFF8D8A99)
+
+    /** The notes on the menu's wallpaper: the scientist's, and those of the other hand. */
+    val note get() = mix(0xFF5B5570, 0xFFA8A2B6, 0xFFE0A493)
+    val otherNote get() = mix(0xFFA8402F, 0xFFE58A76, 0xFFFF8A5C)
 
     /** The Inferno's red for text and icons on a card. */
     val infernoText get() = mix(0xFFB8402A, 0xFFF08A6E, 0xFFFF8A5C)
@@ -159,6 +172,14 @@ private fun archivo(weight: FontWeight) =
 
 /** Everything else: a plain sans, so rules, news and coordinates are easy to read. */
 internal val TextFamily = FontFamily(archivo(FontWeight.Normal), archivo(FontWeight.Medium), archivo(FontWeight.SemiBold), archivo(FontWeight.Bold))
+
+/** The two hands in the scientist's notebook. */
+internal val ScientistFamily = hand("cedarville")
+internal val OtherFamily = hand("reenie")
+
+/** A handwritten typeface, which comes in one weight and width. */
+@OptIn(ExperimentalTextApi::class)
+private fun hand(name: String) = FontFamily(gameFont(name, FontWeight.Normal, FontVariation.Settings()))
 
 private fun Typography.madness(): Typography {
     // The heading font is heavy as it is: asking for bold too would thicken it artificially.

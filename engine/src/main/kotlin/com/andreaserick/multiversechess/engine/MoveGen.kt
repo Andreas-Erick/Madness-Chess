@@ -170,9 +170,11 @@ private fun GameState.addRays(
             val board = boardAt(to.l, to.t) ?: break
             val occupant = board[x, y]
             if (occupant == null) {
-                if (!capturesOnly) out += Move(from, to)
+                // A piece can't cross a square that's gone.
+                if (!isThere(x, y, to.t)) break
+                if (!capturesOnly && canLand(to, occupant)) out += Move(from, to)
             } else {
-                if (occupant.side != side) out += Move(from, to)
+                if (occupant.side != side && canLand(to, occupant)) out += Move(from, to)
                 break
             }
             if (!slide) break
@@ -181,34 +183,42 @@ private fun GameState.addRays(
     }
 }
 
+/**
+ * Whether the ground lets a piece land on [to], where [occupant] stands: the square must be there
+ * on the board the move makes. A royal piece can be captured wherever it stands, so that danger to
+ * one is always a capture.
+ */
+private fun GameState.canLand(to: Pos, occupant: Piece?): Boolean = isThere(to.x, to.y, to.t + 1) || occupant?.type?.isRoyal == true
+
 private fun GameState.addPawnMoves(from: Pos, board: Board, piece: Piece, capturesOnly: Boolean, out: MutableList<Move>) {
     val side = piece.side
     val dy = side.rankForward
     val dl = side.timelineForward
-    fun step(to: Pos) = Move(from, to, promotion = if (to.y == side.promotionRank) PieceType.QUEEN else null)
-    fun isEmpty(p: Pos): Boolean = boardAt(p.l, p.t)?.let { Square.isOnBoard(p.x, p.y) && it[p.x, p.y] == null } == true
+    fun step(to: Pos) = Move(from, to, promotion = if (to.y == lastRank(side, to.t + 1)) PieceType.QUEEN else null)
+    fun isEmpty(p: Pos): Boolean =
+        boardAt(p.l, p.t)?.let { Square.isOnBoard(p.x, p.y) && it[p.x, p.y] == null && isThere(p.x, p.y, p.t) } == true
 
     if (!capturesOnly) {
         // Forward along the rank axis, or along the timeline axis onto the same square of a
         // neighbouring timeline. An unmoved pawn may go two steps either way.
         val one = from.copy(y = from.y + dy)
         if (isEmpty(one)) {
-            out += step(one)
+            if (canLand(one, null)) out += step(one)
             val two = from.copy(y = from.y + 2 * dy)
-            if (!piece.moved && isEmpty(two)) out += Move(from, two, doubleStep = true)
+            if (!piece.moved && isEmpty(two) && canLand(two, null)) out += Move(from, two, doubleStep = true)
         }
         val across = from.copy(l = from.l + dl)
         if (isEmpty(across)) {
-            out += step(across)
+            if (canLand(across, null)) out += step(across)
             val twoAcross = from.copy(l = from.l + 2 * dl)
-            if (!piece.moved && isEmpty(twoAcross)) out += step(twoAcross)
+            if (!piece.moved && isEmpty(twoAcross) && canLand(twoAcross, null)) out += step(twoAcross)
         }
     }
 
     fun capture(to: Pos) {
         if (!Square.isOnBoard(to.x, to.y)) return
         val occupant = boardAt(to.l, to.t)?.get(to.x, to.y) ?: return
-        if (occupant.side != side) out += step(to)
+        if (occupant.side != side && canLand(to, occupant)) out += step(to)
     }
 
     // Spatial diagonal captures, including en passant.
@@ -220,7 +230,7 @@ private fun GameState.addPawnMoves(from: Pos, board: Board, piece: Piece, captur
         } else if (board.enPassant == to.square) {
             val victim = Square(to.x, from.y)
             val victimPiece = board[victim]
-            if (victimPiece != null && victimPiece.type.isPawnLike && victimPiece.side != side) {
+            if (victimPiece != null && victimPiece.type.isPawnLike && victimPiece.side != side && canLand(to, null)) {
                 out += Move(from, to, enPassantCapture = victim)
             }
         }
@@ -241,9 +251,11 @@ private fun GameState.addPawnMoves(from: Pos, board: Board, piece: Piece, captur
     }
 }
 
-private fun addCastling(from: Pos, board: Board, king: Piece, out: MutableList<Move>) {
+private fun GameState.addCastling(from: Pos, board: Board, king: Piece, out: MutableList<Move>) {
     val y = king.side.homeRank
     if (king.moved || from.x != 4 || from.y != y) return
+    // Nothing can go to a back rank that will be gone.
+    if (!isThere(from.x, y, from.t + 1)) return
     val enemy = king.side.opponent
     if (board.isAttackedSpatially(Square(4, y), enemy)) return
 

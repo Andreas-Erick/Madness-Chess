@@ -28,20 +28,22 @@ object Inferno {
      * Where [piece], of the side to move, returns to the board: an empty square on a board that
      * side plays now, in the present if possible, where the opponent couldn't take it if the
      * turn were passed, and from which it doesn't already attack an enemy royal piece. Squares
-     * nearest the side's home ranks, then the middle files, come first. Null if there's none.
+     * nearest the side's home ranks, then the middle files, come first. Null if there's none. With
+     * The Crumbling, only squares that will still be there on the side's next turn count.
      */
     fun returnSquare(state: GameState, piece: Piece): Pos? {
         val side = piece.side
         if (state.sideToMove != side) return null
         val boards = (state.mandatoryTimelines + state.playableTimelines(side).map { it.index }).distinct()
         val squares = (0 until BOARD_SIZE).flatMap { x -> (0 until BOARD_SIZE).map { y -> Square(x, y) } }
-            .filter { !piece.type.isPawnLike || (it.y != 0 && it.y != BOARD_SIZE - 1) }
             .sortedWith(compareBy({ abs(it.y - side.homeRank) }, { abs(it.x * 2 - (BOARD_SIZE - 1)) }, { it.x }))
         for (l in boards) {
             val t = state.timelines.getValue(l).end
             val board = state.timelines.getValue(l).last
             for (square in squares) {
-                if (board[square] != null) continue
+                if (board[square] != null || !state.isThere(square.x, square.y, t + 2)) continue
+                // A pawn has no place on the first or last rank.
+                if (piece.type.isPawnLike && Side.entries.any { square.y == state.lastRank(it, t + 2) }) continue
                 val pos = Pos(l, t, square.x, square.y)
                 if (isSafe(state.withPiece(pos, piece), pos)) return pos
             }
@@ -55,7 +57,7 @@ object Inferno {
         if (attacksRoyal) return false
         // The side's boards as they'd be if it passed, so the opponent's reply can be seen.
         val passed = placed.timelines.toMutableMap()
-        for (timeline in placed.playableTimelines(side)) passed[timeline.index] = timeline.appended(timeline.last.with(emptyList()))
+        for (timeline in placed.playableTimelines(side)) passed[timeline.index] = placed.passed(timeline)
         val after = placed.copy(timelines = passed, measurements = emptyList())
         val target = Pos(pos.l, pos.t + 1, pos.x, pos.y)
         return after.captures(side.opponent).none { it.to == target }

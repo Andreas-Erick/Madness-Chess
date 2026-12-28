@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -60,8 +61,10 @@ import androidx.compose.ui.unit.sp
 import com.andreaserick.multiversechess.engine.BOARD_SIZE
 import com.andreaserick.multiversechess.engine.Board
 import com.andreaserick.multiversechess.engine.BoardId
+import com.andreaserick.multiversechess.engine.Crumbling
 import com.andreaserick.multiversechess.engine.GameSession
 import com.andreaserick.multiversechess.engine.GameState
+import com.andreaserick.multiversechess.engine.Mode
 import com.andreaserick.multiversechess.engine.Move
 import com.andreaserick.multiversechess.engine.Notation
 import com.andreaserick.multiversechess.engine.Outcome
@@ -69,9 +72,14 @@ import com.andreaserick.multiversechess.engine.Piece
 import com.andreaserick.multiversechess.engine.PieceType
 import com.andreaserick.multiversechess.engine.Pos
 import com.andreaserick.multiversechess.engine.Side
+import com.andreaserick.multiversechess.engine.Sight
+import com.andreaserick.multiversechess.engine.Square
 import com.andreaserick.multiversechess.engine.Timeline
+import com.andreaserick.multiversechess.engine.isThere
+import com.andreaserick.multiversechess.engine.waverers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -92,7 +100,16 @@ private class HighlightSets(
     val marks: Map<BoardId, IntArray>,
     val mandatory: Set<Int>,
     val timelinesInOrder: List<Timeline>,
-)
+    /** With Treachery, the pieces about to turn on the latest boards. */
+    val wavering: Map<BoardId, List<Square>>,
+    /** With Amnesia, what the player sees. */
+    val sight: Sight?,
+) {
+    private val seen = HashMap<BoardId, Board>()
+
+    /** The [board] at [id] as the player sees it. */
+    fun seen(id: BoardId, board: Board): Board = if (sight == null) board else seen.getOrPut(id) { sight.board(id) ?: board }
+}
 
 /** What a square is highlighted for, most important first. */
 private object SquareMark {
@@ -104,11 +121,12 @@ private object SquareMark {
     const val RECENT = 5
 }
 
-private fun highlightSets(session: GameSession, targets: List<Move>, threats: List<Move>): HighlightSets {
+private fun highlightSets(session: GameSession, targets: List<Move>, threats: List<Move>, sight: Sight?): HighlightSets {
     val moves = session.lastTurn + session.state.turnMoves
+    fun sees(pos: Pos) = sight == null || sight.sees(pos)
     val marks = HashMap<BoardId, IntArray>()
     fun mark(pos: Pos?, kind: Int) {
-        if (pos == null) return
+        if (pos == null || !sees(pos)) return
         val squares = marks.getOrPut(pos.boardId) { IntArray(BOARD_SIZE * BOARD_SIZE) }
         val i = pos.x * BOARD_SIZE + pos.y
         if (squares[i] == SquareMark.NONE || kind < squares[i]) squares[i] = kind
@@ -128,12 +146,17 @@ private fun highlightSets(session: GameSession, targets: List<Move>, threats: Li
     mark(session.selected, SquareMark.SELECTED)
     session.splitting?.let { split -> split.first?.let { mark(split.from.copy(x = it.x, y = it.y), SquareMark.SELECTED) } }
     return HighlightSets(
-        turnMoves = moves,
+        turnMoves = moves.filter { sees(it.from) && sees(it.to) },
         targetSquares = targets.mapTo(HashSet()) { it.to },
-        checkedTimelines = threats.mapTo(HashSet()) { it.from.l },
+        checkedTimelines = threats.mapTo(HashSet()) { if (sees(it.from)) it.from.l else it.to.l },
         marks = marks,
         mandatory = session.state.mandatoryTimelines.toSet(),
         timelinesInOrder = session.state.timelines.values.sortedBy { it.index },
+        wavering = session.state.timelines.values.associate { timeline ->
+            val waverers = session.state.waverers(timeline.last, timeline.end)
+            BoardId(timeline.index, timeline.end) to waverers.filter { sees(Pos(timeline.index, timeline.end, it.x, it.y)) }
+        },
+        sight = sight,
     )
 }
 
@@ -172,14 +195,15 @@ fun MultiverseView(
     val currentSlice by rememberUpdatedState(slice)
     camera.reducedMotion = LocalReducedMotion.current
     val targets = remember(session) { session.targets }
-    val threats = remember(session) { session.state.shownThreats() }
-    val highlights = remember(session, targets, threats) { highlightSets(session, targets, threats) }
+    val sight = remember(session) { session.sight }
+    val threats = remember(session) { session.threatsSeen(sight) }
+    val highlights = remember(session, targets, threats) { highlightSets(session, targets, threats, sight) }
     val glyphs = remember(textMeasurer, density) { measurePieceGlyphs(textMeasurer, density) }
     // Label colours follow the palette into the Inferno and back.
     val hot = Palette.heat > 0.5f
     val labels = remember(textMeasurer, density, hot) { LabelStyles(density) }
     val texts = remember(textMeasurer, labels) { TextCache(textMeasurer) }
-    val spoken = remember(session) { describeForScreenReaders(session) }
+    val spoken = remember(session) { describeForScreenReaders(session, sight) }
     val rail = remember { TimelineRail() }
     val scratchA = remember { Path() }
     val scratchB = remember { Path() }
@@ -251,7 +275,7 @@ fun MultiverseView(
             scale(camera.scale, camera.scale, pivot = Offset.Zero)
         }) {
             drawMultiverse(session, highlights, threats, glyphs, labels, texts, visible, camera.scale, slice, scratchA, scratchB)
-            if (shimmer.value < 1f) drawShimmer(session, shimmer.value, slice)
+            if (shimmer.value < 1f) drawShimmer(session, shimmer.value, slice, sight)
         }
         drawTimelineRail(
             session.state, highlights, camera, rail, texts, labels.rail, slice, session.sliceAnchor(),
@@ -263,11 +287,11 @@ fun MultiverseView(
 private const val SHIMMER_MILLIS = 900
 
 /** Rings spreading from the squares of the halves just measured, [progress] of the way through. */
-private fun DrawScope.drawShimmer(session: GameSession, progress: Float, slice: SliceView?) {
+private fun DrawScope.drawShimmer(session: GameSession, progress: Float, slice: SliceView?, sight: Sight?) {
     val anchor = session.sliceAnchor()
     val columns = slice?.columns(anchor) ?: Columns.STANDARD
     for (collapse in session.collapses) for (pos in collapse.shown) {
-        if (slice?.shows(anchor, pos.l, pos.t) == false) continue
+        if (slice?.shows(anchor, pos.l, pos.t) == false || sight?.sees(pos) == false) continue
         val center = Layout.squareCenter(pos, columns)
         for (delay in floatArrayOf(0f, 0.25f)) {
             val spread = ((progress - delay) / (1f - delay)).coerceIn(0f, 1f)
@@ -289,11 +313,12 @@ internal val ROOMY_SQUARE = 72.dp
 /** What the board says to a screen reader, and the actions it offers: each a label and the square it taps. */
 private class Spoken(val description: String, val actions: List<Pair<String, Pos>>)
 
-private val Piece.spokenName: String get() = (if (isHalf) "half " else "") + type.displayName.lowercase()
+private val Piece.spokenName: String get() = (if (isHalf) "half " else if (fading) "fading " else "") + type.displayName.lowercase()
 
-private fun describeForScreenReaders(session: GameSession): Spoken {
+private fun describeForScreenReaders(session: GameSession, sight: Sight?): Spoken {
     val state = session.state
     val side = state.sideToMove
+    fun sees(pos: Pos) = sight == null || sight.sees(pos)
     fun at(pos: Pos) = "${Notation.boardLabel(pos.l, pos.t)} ${pos.square}"
     val description = buildString {
         append("Multiverse: ${state.timelines.size} ${if (state.timelines.size == 1) "timeline" else "timelines"}, present turn ${Notation.turnNumber(state.present)}. ")
@@ -303,7 +328,11 @@ private fun describeForScreenReaders(session: GameSession): Spoken {
         append('.')
         session.selected?.let { pos -> state.pieceAt(pos)?.let { append(" Selected: ${it.spokenName} on ${at(pos)}.") } }
         session.splitting?.let { append(if (it.first == null) " Splitting it: pick a square for the first half." else " The first half goes to ${it.first}: pick a square for the second.") }
-        if (state.threats().isNotEmpty() && session.outcome == Outcome.Ongoing) append(" Check.")
+        if (session.threatsSeen(sight).isNotEmpty() && session.outcome == Outcome.Ongoing) append(" Check.")
+        val fading = state.timelines.values.flatMap { timeline -> timeline.last.pieces().filter { (square, piece) -> piece.fading && sees(Pos(timeline.index, timeline.end, square.x, square.y)) }.map { (square, piece) -> "${piece.side.displayName}'s ${piece.type.displayName.lowercase()} on ${at(Pos(timeline.index, timeline.end, square.x, square.y))}" } }
+        if (fading.isNotEmpty() && session.outcome == Outcome.Ongoing) append(" Fading: ${fading.joinToString()}.")
+        val wavering = state.playableTimelines(side).flatMap { timeline -> state.waverers(timeline.last, timeline.end).map { Pos(timeline.index, timeline.end, it.x, it.y) } }.filter(::sees)
+        if (wavering.isNotEmpty() && session.outcome == Outcome.Ongoing) append(" About to turn: ${wavering.joinToString { "${state.pieceAt(it)!!.spokenName} on ${at(it)}" }}.")
     }
     if ((session.outcome != Outcome.Ongoing && !session.isExploring) || session.isOpponentsTurn) return Spoken(description, emptyList())
     val actions = ArrayList<Pair<String, Pos>>()
@@ -584,6 +613,7 @@ private fun DrawScope.drawMultiverse(
     val hairline = 1f / scale
     val ongoing = session.outcome == Outcome.Ongoing
     val canMove = ongoing || session.isExploring
+    val crumbles = Mode.CRUMBLING in state.modes
 
     // Alternate a faint band behind every other timeline row to make rows easy to follow.
     val firstRow = floor(visible.top / Layout.ROW).toInt() - 1
@@ -650,12 +680,25 @@ private fun DrawScope.drawMultiverse(
         for (t in firstT..lastT) {
             if (!shown(timeline.index, t)) continue
             val rect = Layout.boardRect(timeline.index, t, columns)
-            val board = timeline.boardAt(t)!!
+            val board = highlights.seen(BoardId(timeline.index, t), timeline.boardAt(t)!!)
             val playable = canMove && t == timeline.end && Side.toMoveAt(t) == side
             drawBoardCard(rect, Side.toMoveAt(t), playable, must = timeline.index in mandatory)
 
             val marks = highlights.marks[BoardId(timeline.index, t)]
-            drawBoard(board, rect.topLeft, glyphs, detailed, tiny) { x, y ->
+            val ground: (Int, Int) -> Ground = if (!crumbles) {
+                { _, _ -> Ground.WHOLE }
+            } else {
+                { x, y ->
+                    when {
+                        state.isThere(x, y, t) -> if (Crumbling.isCracked(x, y, t)) Ground.CRACKED else Ground.WHOLE
+                        // It only holds under a royal piece.
+                        board[x, y] != null -> Ground.CRACKED
+                        else -> Ground.GONE
+                    }
+                }
+            }
+            val forgotten: (Int, Int) -> Boolean = highlights.sight?.let { sight -> { x, y -> !sight.sees(Pos(timeline.index, t, x, y)) } } ?: { _, _ -> false }
+            drawBoard(board, rect.topLeft, glyphs, detailed, tiny, ground, forgotten) { x, y ->
                 when (marks?.get(x * BOARD_SIZE + y) ?: SquareMark.NONE) {
                     SquareMark.SELECTED -> Palette.selection
                     SquareMark.TARGET -> Palette.target
@@ -682,6 +725,7 @@ private fun DrawScope.drawMultiverse(
                 drawCircle(Palette.slab, Layout.SQ * 0.14f, corner)
                 drawCircle(Palette.inferno, Layout.SQ * 0.1f, corner)
             }
+            if (detailed) highlights.wavering[BoardId(timeline.index, t)]?.forEach { drawWavering(Layout.squareCenter(Pos(timeline.index, t, it.x, it.y), columns)) }
             for (pos in targetSquares) {
                 if (pos.l != timeline.index || pos.t != t) continue
                 val center = Layout.squareCenter(pos, columns)
@@ -749,6 +793,7 @@ private fun DrawScope.drawMultiverse(
         }
     }
     for (threat in threats) {
+        if (highlights.sight?.sees(threat.from) == false) continue
         if (slice != null && (!shown(threat.from.l, threat.from.t) || !shown(threat.to.l, threat.to.t))) continue
         drawCurvedArrow(Layout.squareCenter(threat.from, columns), Layout.squareCenter(threat.to, columns), Palette.threat, scratchA, scratchB)
     }
@@ -863,7 +908,7 @@ private val RING_CHECKS = Stroke(
 
 /**
  * Squares and pieces of [board] with its top-left corner at [topLeft], in world units. Unless
- * [detailed], pieces are plain discs. [highlight] gives an optional overlay colour for each square
+ * [detailed], pieces are plain discs. [ground] says which squares are there. [highlight] gives an optional overlay colour for each square
  * (file [x], rank [y]).
  */
 internal fun DrawScope.drawBoard(
@@ -873,23 +918,41 @@ internal fun DrawScope.drawBoard(
     detailed: Boolean = true,
     /** Squares only a few pixels across: the board is drawn as one tile, with its pieces as dots. */
     tiny: Boolean = false,
+    ground: (x: Int, y: Int) -> Ground = { _, _ -> Ground.WHOLE },
+    /** With Amnesia, whether a square isn't seen. */
+    forgotten: (x: Int, y: Int) -> Boolean = { _, _ -> false },
     highlight: (x: Int, y: Int) -> Color? = { _, _ -> null },
 ) {
     val squareSize = Size(Layout.SQ, Layout.SQ)
+    // Rings go whole, all but the ground under a royal piece.
+    var gone = 0
+    while (gone < BOARD_SIZE / 2 && (gone until BOARD_SIZE - gone).any { ground(it, gone) == Ground.GONE }) gone++
+    if (gone > 0) {
+        // The floor shows through where squares are missing, and what's left stands on it like the board did.
+        drawRect(Palette.floor, topLeft, Size(Layout.BOARD, Layout.BOARD))
+        if (!tiny) {
+            val left = Layout.BOARD - 2 * gone * Layout.SQ
+            drawRect(Palette.slab, topLeft + Offset(gone * Layout.SQ, gone * Layout.SQ) + Layout.SLAB * 0.5f, Size(left, left))
+        }
+    }
     if (tiny) {
-        drawRect(lerp(Palette.lightSquare, Palette.darkSquare, 0.5f), topLeft, Size(Layout.BOARD, Layout.BOARD))
+        val left = Layout.BOARD - 2 * gone * Layout.SQ
+        drawRect(lerp(Palette.lightSquare, Palette.darkSquare, 0.5f), topLeft + Offset(gone * Layout.SQ, gone * Layout.SQ), Size(left, left))
     } else {
         for (x in 0 until BOARD_SIZE) for (y in 0 until BOARD_SIZE) {
+            val stands = ground(x, y)
+            if (stands == Ground.GONE) continue
             val square = topLeft + Offset(x * Layout.SQ, (BOARD_SIZE - 1 - y) * Layout.SQ)
-            drawRect(if ((x + y) % 2 == 0) Palette.darkSquare else Palette.lightSquare, square, squareSize)
+            drawRect(if (forgotten(x, y)) Palette.forgotten else if ((x + y) % 2 == 0) Palette.darkSquare else Palette.lightSquare, square, squareSize)
             highlight(x, y)?.let { drawRect(it, square, squareSize) }
+            if (stands == Ground.CRACKED) drawCrack(square, turn = (x * 3 + y * 5) % 4, colour = Palette.crack)
         }
     }
     board.forEachPiece { x, y, piece ->
         val center = topLeft + Offset((x + 0.5f) * Layout.SQ, (BOARD_SIZE - y - 0.5f) * Layout.SQ)
         if (detailed) {
             val glyph = glyphs.getValue(piece.type)
-            drawPiece(glyph, piece.side, center, if (piece.isHalf) HALF_ALPHA else 1f)
+            if (piece.fading) drawFading(center) { alpha -> drawPiece(glyph, piece.side, center, alpha) } else drawPiece(glyph, piece.side, center, if (piece.isHalf) HALF_ALPHA else 1f)
             if (piece.isHalf) {
                 val corner = center + Offset(Layout.SQ * 0.3f, Layout.SQ * 0.28f)
                 drawCircle(Palette.travelArrow, Layout.SQ * 0.2f, corner)
@@ -897,11 +960,48 @@ internal fun DrawScope.drawBoard(
             }
         } else {
             // Too small to read a glyph: a disc in the piece's colour keeps the position legible.
-            val alpha = if (piece.isHalf) HALF_ALPHA else 1f
+            val alpha = if (piece.isHalf || piece.fading) HALF_ALPHA else 1f
             drawCircle((if (piece.side == Side.WHITE) Color.White else Palette.pieceDark).copy(alpha = alpha), Layout.SQ * 0.32f, center)
         }
     }
 }
+
+/** The broken ring around a piece that's about to change sides, with its middle at [center]. */
+internal fun DrawScope.drawWavering(center: Offset, square: Float = Layout.SQ) {
+    val radius = square * 0.44f
+    // Eight dashes that meet where they began.
+    val dash = (2 * PI * radius / 16).toFloat()
+    drawCircle(Palette.treachery, radius, center, style = Stroke(square * 0.07f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash))))
+}
+
+/** A piece with its middle at [center], drawn by [piece] as solid as it's told: in bands, every other one of which has almost gone. */
+internal fun DrawScope.drawFading(center: Offset, square: Float = Layout.SQ, piece: (alpha: Float) -> Unit) {
+    val band = square / FADING_BANDS
+    for (i in 0 until FADING_BANDS) {
+        val top = center.y - square / 2 + i * band
+        clipRect(center.x - square / 2, top, center.x + square / 2, top + band) { piece(if (i % 2 == 0) 0.15f else 0.85f) }
+    }
+}
+
+private const val FADING_BANDS = 9
+
+/** Whether a square is there: with The Crumbling it can be about to go, or gone. */
+internal enum class Ground { WHOLE, CRACKED, GONE }
+
+/** A crack from side to side of the square at [topLeft], with a branch, in one of four directions ([turn]). */
+internal fun DrawScope.drawCrack(topLeft: Offset, turn: Int, colour: Color, size: Float = Layout.SQ) {
+    fun at(x: Float, y: Float) = topLeft + when (turn) {
+        0 -> Offset(x, y)
+        1 -> Offset(1 - y, x)
+        2 -> Offset(1 - x, 1 - y)
+        else -> Offset(y, 1 - x)
+    } * size
+    val width = size * 0.035f
+    for (i in 0 until CRACK.size - 1) drawLine(colour, at(CRACK[i].x, CRACK[i].y), at(CRACK[i + 1].x, CRACK[i + 1].y), width, StrokeCap.Round)
+    drawLine(colour, at(CRACK[2].x, CRACK[2].y), at(0.86f, 0.24f), width * 0.8f, StrokeCap.Round)
+}
+
+private val CRACK = listOf(Offset(0f, 0.3f), Offset(0.24f, 0.42f), Offset(0.4f, 0.3f), Offset(0.62f, 0.62f), Offset(0.78f, 0.6f), Offset(0.9f, 1f))
 
 /** How solid a half of a split piece looks. */
 private const val HALF_ALPHA = 0.5f

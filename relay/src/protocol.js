@@ -44,12 +44,26 @@ export function validSettings(body) {
   const quantum = body.quantum === true;
   // The Possession rule (a capturing piece becomes what it took); likewise.
   const possession = body.possession === true;
-  return { variant, limit, side, name, inferno, quantum, possession };
+  // The Looking Glass rule (a piece that lands on another board is swapped for its reflection); likewise.
+  const looking_glass = body.looking_glass === true;
+  // The Crumbling rule (boards lose their outer squares as turns go by); likewise.
+  const crumbling = body.crumbling === true;
+  // The Treachery rule (a piece left attacked and undefended changes sides); likewise.
+  const treachery = body.treachery === true;
+  // The Paradox rule (a piece taken in the past fades from the present); likewise.
+  const paradox = body.paradox === true;
+  // The Amnesia rule (a player sees only what their pieces reach; the apps hide the rest); likewise.
+  const amnesia = body.amnesia === true;
+  return { variant, limit, side, name, inferno, quantum, possession, looking_glass, crumbling, treachery, paradox, amnesia };
 }
 
 /** What a game is played by, for its players and whoever is invited; rules from after a game was made are off in it. */
 export function rules(meta) {
-  return { variant: meta.variant, limit: meta.limit, inferno: meta.inferno === true, quantum: meta.quantum === true, possession: meta.possession === true };
+  return {
+    variant: meta.variant, limit: meta.limit,
+    inferno: meta.inferno === true, quantum: meta.quantum === true, possession: meta.possession === true, looking_glass: meta.looking_glass === true,
+    crumbling: meta.crumbling === true, treachery: meta.treachery === true, paradox: meta.paradox === true, amnesia: meta.amnesia === true,
+  };
 }
 
 /**

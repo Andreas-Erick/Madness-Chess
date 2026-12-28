@@ -25,6 +25,29 @@ object AiText {
         "stays on its own side. A pawn that takes a queen is a queen; a queen that takes a pawn is a pawn. Kings and royal " +
         "queens never change. A pawn that captures on the last rank becomes what it took instead of promoting."
 
+    /** Added to the position in a game with Looking Glass. */
+    private const val LOOKING_GLASS_RULES = "This game has a looking glass: a piece that lands on another board, in the past or on another " +
+        "timeline, is swapped for its reflection. A knight becomes a unicorn and a unicorn a knight; a rook becomes a dragon and " +
+        "a dragon a rook. Other pieces stay what they are. A unicorn (U) goes any distance along exactly three dimensions at " +
+        "once, a dragon (D) along all four, so neither can move without leaving its board."
+
+    /** Added to the position in a game with The Crumbling. */
+    private const val CRUMBLING_RULES = "This game crumbles: from turn 11, boards have lost their outermost ring of squares, and from turn 21 " +
+        "the next ring too; the 4 by 4 squares in the middle always stay. It goes by each board's own turn, so boards in the past " +
+        "still have the squares they had. Missing squares are shown as #; nothing can cross or land on them. A piece on a " +
+        "square that goes is lost, so bring yours toward the middle in time. The ground holds under a king or royal queen until " +
+        "it moves away. Pawns promote on the last rank that is still there."
+
+    /** Added to the position in a game with Treachery. */
+    private const val TREACHERY_RULES = "This game has treachery: a piece that is attacked and not defended by its own side, both counted on its " +
+        "own board only, wavers. If it wavers when you play its board and still does afterwards, it goes over to your opponent. Save it by moving it, " +
+        "defending it, or stopping the attack. Kings and royal queens never turn. A piece that turns can attack your king at once."
+
+    /** Added to the position in a game with the Paradox. */
+    private const val PARADOX_RULES = "This game has paradoxes: when a piece is taken on a board in the past, and it has stood on the same square " +
+        "ever since on that timeline, it starts to fade on the timeline's latest board. A fading piece still blocks, captures and gives check, but it " +
+        "vanishes once its own side plays that board, unless it is the piece that moves."
+
     const val PLAYER_SYSTEM = "You are a chess player with a distinct, friendly personality, playing a game of multiverse chess " +
         "on a phone. $RULES\n\nEach turn you get the position and a numbered list of legal turns that a chess engine found. " +
         "Choose one of them. Answer with the number of your choice on the first line, then one short sentence " +
@@ -46,6 +69,23 @@ object AiText {
         if (Mode.POSSESSION in state.modes) {
             appendLine()
             appendLine(POSSESSION_RULES)
+        }
+        if (Mode.LOOKING_GLASS in state.modes) {
+            appendLine()
+            appendLine(LOOKING_GLASS_RULES)
+            if (Mode.POSSESSION in state.modes) appendLine("A piece that captures as it lands there becomes what it took instead.")
+        }
+        if (Mode.CRUMBLING in state.modes) {
+            appendLine()
+            appendLine(CRUMBLING_RULES)
+        }
+        if (Mode.TREACHERY in state.modes) {
+            appendLine()
+            appendLine(TREACHERY_RULES)
+        }
+        if (Mode.PARADOX in state.modes) {
+            appendLine()
+            appendLine(PARADOX_RULES)
         }
         appendLine()
         appendLine("Legal turns you can play (the engine lists the ones it likes best first):")
@@ -138,16 +178,20 @@ object AiText {
             val inactive = if (state.isActive(timeline.index)) "" else ", inactive timeline"
             appendLine()
             appendLine("Board $label (latest of timeline L${Notation.timelineLabel(timeline.index)}; $status$inactive):")
-            append(boardText(timeline.last))
+            append(boardText(timeline.last) { x, y -> state.isThere(x, y, t) })
+            val wavering = if (Side.toMoveAt(t) == side) state.waverers(timeline.last, t) else emptyList()
+            val fading = timeline.last.pieces().filter { it.second.fading }
+            if (fading.isNotEmpty()) appendLine("  Fading: ${fading.joinToString { (square, piece) -> "${piece.side.displayName}'s ${piece.type.letter}$square" }}")
+            if (wavering.isNotEmpty()) appendLine("  Wavering: ${wavering.joinToString { "${timeline.last[it]!!.type.letter}$it" }}")
         }
     }
 
-    private fun boardText(board: Board): String = buildString {
+    private fun boardText(board: Board, isThere: (x: Int, y: Int) -> Boolean): String = buildString {
         for (y in BOARD_SIZE - 1 downTo 0) {
             append("${y + 1} ")
             for (x in 0 until BOARD_SIZE) {
                 val piece = board[x, y]
-                append(if (piece == null) '.' else if (piece.side == Side.WHITE) piece.type.letter else piece.type.letter.lowercaseChar())
+                append(if (piece == null) (if (isThere(x, y)) '.' else '#') else if (piece.side == Side.WHITE) piece.type.letter else piece.type.letter.lowercaseChar())
             }
             appendLine()
         }
