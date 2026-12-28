@@ -40,6 +40,7 @@ import com.andreaserick.multiversechess.ui.AiSettingsState
 import com.andreaserick.multiversechess.ui.BackHandler
 import com.andreaserick.multiversechess.ui.ConnectingScreen
 import com.andreaserick.multiversechess.ui.GameScreen
+import com.andreaserick.multiversechess.ui.HandOverScreen
 import com.andreaserick.multiversechess.ui.InfernoScreen
 import com.andreaserick.multiversechess.ui.InvitationScreen
 import com.andreaserick.multiversechess.ui.LobbyScreen
@@ -48,6 +49,7 @@ import com.andreaserick.multiversechess.ui.MenuScreen
 import com.andreaserick.multiversechess.ui.MultiverseChessTheme
 import com.andreaserick.multiversechess.ui.Palette
 import com.andreaserick.multiversechess.ui.PuzzleListScreen
+import com.andreaserick.multiversechess.ui.changesHands
 import com.andreaserick.multiversechess.ui.portal
 import kotlin.math.min
 
@@ -97,12 +99,19 @@ private fun GameBoard(
     modifier: Modifier,
     covered: Boolean,
 ) {
+    // Two players with one device: whose eyes are on it. As a game begins there's nothing to hide yet.
+    var ready by remember { mutableStateOf(session.state.sideToMove.takeIf { session.log.isEmpty() }) }
+    if (changesHands(session, ready)) {
+        HandOverScreen(session.state.sideToMove, onReady = { ready = session.state.sideToMove }, onExit = viewModel::back, modifier = modifier)
+        return
+    }
     GameScreen(
         session = session,
         thinking = viewModel.thinking,
         online = viewModel.online,
         aiName = viewModel.ai.model?.name?.takeIf { session.mode.aiOpponent },
-        aiRemark = viewModel.aiRemark,
+        // With Amnesia it could give away what the player can't see.
+        aiRemark = viewModel.aiRemark.takeIf { session.sight == null },
         nextPuzzle = viewModel.nextPuzzle,
         onTap = viewModel::tap,
         onDeselect = viewModel::deselect,

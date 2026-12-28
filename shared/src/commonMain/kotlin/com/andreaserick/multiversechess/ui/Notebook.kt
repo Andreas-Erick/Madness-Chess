@@ -110,7 +110,7 @@ internal fun DrawScope.notes(level: Int, room: Rect, middle: Float, eye: Offset,
                 pen.write("I did, before you", right - 8 * unit, top + 215 * unit, 18f, Align.RIGHT, lean = -3f)
             }
         }
-        else -> {
+        8 -> {
             // Somebody has been rubbed out, and what they wrote is going with them.
             pen.write(KNIGHT, middle, top + 22 * unit, 17f, Align.MIDDLE, erased = KNIGHT.removeSuffix("= 5"))
             if (room.height >= 160 * unit) {
@@ -121,6 +121,12 @@ internal fun DrawScope.notes(level: Int, room: Rect, middle: Float, eye: Offset,
                 pen.write("Then whose notes are these?", left, top + 182 * unit, 17f, Align.LEFT, lean = 1f, erased = "whose notes")
                 pen.write("nobody's", right - 8 * unit, top + 215 * unit, 27f, Align.RIGHT, Hand.OTHER, lean = -3f)
             }
+        }
+        else -> {
+            // A new page. He writes as he did on the first, and doesn't know that there was one.
+            pen.write("Page 1", left, top + 22 * unit, 17f, Align.LEFT, underlines = 1)
+            if (room.height >= 160 * unit) pen.write("What was I working on?", left, top + 100 * unit, 18f, Align.LEFT)
+            if (room.height >= 236 * unit) pen.write("it will come back", right - 8 * unit, top + 215 * unit, 27f, Align.RIGHT, Hand.OTHER, lean = -3f)
         }
     }
 }

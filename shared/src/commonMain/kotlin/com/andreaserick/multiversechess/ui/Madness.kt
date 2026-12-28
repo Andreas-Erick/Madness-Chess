@@ -49,16 +49,18 @@ internal fun madnessName(level: Int): String = when (level) {
     5 -> "Crumbling"
     6 -> "Paradoxical"
     7 -> "Beside yourself"
-    else -> "Nobody home"
+    8 -> "Nobody home"
+    else -> "Forgotten"
 }
 
-/** The line under the title. From level 4, the queen isn't alone in there, from level 6 she's out of step with the rest, and at level 7 she has changed sides. At level 8 there never was a queen. */
-internal fun tagline(level: Int): String = "Time travel, parallel worlds,\nand a queen who" + when {
-    level < TRACED -> "'s losing it."
-    level < ECHOED -> " isn't herself."
-    level < SWAPPED -> " hasn't arrived yet."
-    level < HOLLOW -> "'s on the other side."
-    else -> " never was."
+/** The line under the title. From level 4, the queen isn't alone in there, from level 6 she's out of step with the rest, and at level 7 she has changed sides. At level 8 there never was a queen, and at level 9 nobody remembers one. */
+internal fun tagline(level: Int): String = "Time travel, parallel worlds,\nand a queen" + when {
+    level < TRACED -> " who's losing it."
+    level < ECHOED -> " who isn't herself."
+    level < SWAPPED -> " who hasn't arrived yet."
+    level < HOLLOW -> " who's on the other side."
+    level < BLANK -> " who never was."
+    else -> ". What queen?"
 }
 
 /** How each letter of MADNESS stands at a level: its width (percent), its lean (degrees) and its drop (hundredths of its size). */
@@ -78,6 +80,8 @@ private val LETTERING = listOf(
     Lettering(intArrayOf(120, 75, 150, 50, 125, 70, 140), intArrayOf(-6, 7, -7, 8, -6, 7, -7), intArrayOf(4, -6, 7, -8, 6, -5, 3)),
     // Drifting apart, with nothing in them.
     Lettering(intArrayOf(110, 90, 125, 70, 120, 85, 110), intArrayOf(-2, 3, -3, 2, 4, -3, 2), intArrayOf(5, -9, 3, -12, 8, -6, 10)),
+    // As if nothing had happened.
+    Lettering(IntArray(7) { 100 }, IntArray(7), IntArray(7)),
 )
 
 /** The level from which somebody else has gone over the title in their own hand. */
@@ -91,6 +95,9 @@ private const val SWAPPED = 7
 
 /** The level at which only the outlines of the title are left, and nobody goes over them. */
 private const val HOLLOW = 8
+
+/** The level at which everything before is forgotten. */
+private const val BLANK = 9
 
 /** The game's name. MADNESS comes apart as [madness] rises, and is traced over in red, over a CHESS that never changes. */
 @Composable

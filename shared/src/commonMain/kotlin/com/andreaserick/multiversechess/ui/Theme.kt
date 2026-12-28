@@ -94,6 +94,8 @@ internal object Palette {
     /** Cracks in squares about to go. */
     val crack get() = mix(0x704A4458, 0x802A2733, 0x803A120A)
     val darkSquare get() = mix(0xFFB4ADC5, 0xFF8780A0, 0xFFC95535)
+    /** Squares that Amnesia hides. */
+    val forgotten get() = mix(0xFF8D8A99, 0xFF4A4756, 0xFF66261A)
     val whiteBoardFrame get() = mix(0xFFF8F6FA, 0xFFDCD8E4, 0xFFF0DDD6)
     val blackBoardFrame get() = mix(0xFF454052, 0xFF0F0E13, 0xFF0A0202)
 
@@ -128,7 +130,7 @@ internal object Palette {
     /** A piece just back from the Inferno. */
     val returned get() = mix(0xB3FF8A66, 0xB3FF8A66, 0xB3FFC7B0)
 
-    /** The colour each mode brings: the Inferno's red, Quantum's violet, Possession's teal, Looking Glass's blue, The Crumbling's clay, Treachery's magenta and the Paradox's green. */
+    /** The colour each mode brings: the Inferno's red, Quantum's violet, Possession's teal, Looking Glass's blue, The Crumbling's clay, Treachery's magenta, the Paradox's green and Amnesia's grey. */
     val inferno = Color(0xFFD9583C)
     val quantum = Color(0xFF7A5CD0)
     val possession = Color(0xFF3F8F8A)
@@ -136,6 +138,7 @@ internal object Palette {
     val crumbling = Color(0xFFA8674F)
     val treachery = Color(0xFFB3487E)
     val paradox = Color(0xFF5C8F5A)
+    val amnesia = Color(0xFF8D8A99)
 
     /** The notes on the menu's wallpaper: the scientist's, and those of the other hand. */
     val note get() = mix(0xFF5B5570, 0xFFA8A2B6, 0xFFE0A493)

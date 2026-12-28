@@ -13,6 +13,7 @@ internal val Mode.label: String
         Mode.CRUMBLING -> "The Crumbling"
         Mode.TREACHERY -> "Treachery"
         Mode.PARADOX -> "Paradox"
+        Mode.AMNESIA -> "Amnesia"
     }
 
 /** What the menu says a mode does. */
@@ -25,6 +26,7 @@ internal val Mode.summary: String
         Mode.CRUMBLING -> "Boards lose their outer squares at turns 11 and 21, and what stands there falls. The past stays whole, and the ground holds under a king."
         Mode.TREACHERY -> "A piece you leave attacked and undefended goes over to the other side. Kings are loyal."
         Mode.PARADOX -> "Take a piece in the past and it fades from the present too, unless it's moved on the next turn."
+        Mode.AMNESIA -> "You only see the squares your pieces can reach. You're told your king is in danger, but not from where."
     }
 
 internal val Mode.colour: Color
@@ -36,6 +38,7 @@ internal val Mode.colour: Color
         Mode.CRUMBLING -> Palette.crumbling
         Mode.TREACHERY -> Palette.treachery
         Mode.PARADOX -> Palette.paradox
+        Mode.AMNESIA -> Palette.amnesia
     }
 
 /** The modes of a game as they follow its other settings in a line, such as " · Inferno · Quantum". */
@@ -55,7 +58,7 @@ internal fun namesInSentence(modes: Set<Mode>): String {
 
 /** What a friend needs to play with [modes] that not every version of the app knows, or null if any will do. */
 internal fun friendNeeds(modes: Set<Mode>): String? =
-    (modes intersect setOf(Mode.POSSESSION, Mode.LOOKING_GLASS, Mode.CRUMBLING, Mode.TREACHERY, Mode.PARADOX)).ifEmpty { null }?.let { "For ${namesInSentence(it)}, your friend needs the latest version of the app." }
+    (modes intersect setOf(Mode.POSSESSION, Mode.LOOKING_GLASS, Mode.CRUMBLING, Mode.TREACHERY, Mode.PARADOX, Mode.AMNESIA)).ifEmpty { null }?.let { "For ${namesInSentence(it)}, your friend needs the latest version of the app." }
 
 /** Why a game with a friend can't start when the relay doesn't know [modes]. */
 internal fun unknownToServer(modes: Set<Mode>): String =

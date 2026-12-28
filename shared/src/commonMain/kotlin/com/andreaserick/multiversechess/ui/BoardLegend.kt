@@ -126,6 +126,12 @@ fun BoardLegend() {
                 drawFading(center(1), size.width / 2) { alpha -> drawCircle(Color.White.copy(alpha = alpha), size.width * 0.16f, center(1)) }
             }
         }
+        LegendRow("Grey squares", "With Amnesia: squares your pieces can't reach. Whatever stands there isn't shown.") {
+            Squares {
+                square(0, Palette.lightSquare, null)
+                square(1, Palette.forgotten, null)
+            }
+        }
         LegendRow("Timeline labels", "On the left edge: a violet outline where you still have to move, a red one where a king is in danger.") {
             Box(
                 Modifier

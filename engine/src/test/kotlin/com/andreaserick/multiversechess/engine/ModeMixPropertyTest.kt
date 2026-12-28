@@ -273,7 +273,8 @@ class ModeMixPropertyTest {
     }
 
     private companion object {
-        val MIXES = Mode.entries.fold(listOf(emptySet<Mode>())) { sets, mode -> sets + sets.map { it + mode } }
+        /** All but Amnesia, which changes nothing but what's shown (see [AmnesiaTest]). */
+        val MIXES = (Mode.entries - Mode.AMNESIA).fold(listOf(emptySet<Mode>())) { sets, mode -> sets + sets.map { it + mode } }
 
         /** Games in each mix of modes, position and limit. */
         const val GAMES_EACH = 2

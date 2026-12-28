@@ -638,8 +638,8 @@ class GameViewModel(private val platform: Platform) : ViewModel() {
             }
             val at = next.returned
             if (returned != null && at != null) {
-                infernoNotice = "${opponentName(next)}'s ${next.souls[returned].type.displayName.lowercase()} has returned from the Inferno: " +
-                    "${Notation.boardLabel(at.l, at.t)} ${at.square}."
+                infernoNotice = "${opponentName(next)}'s ${next.souls[returned].type.displayName.lowercase()} has returned from the Inferno" +
+                    if (next.sight?.sees(at) == false) "." else ": ${Notation.boardLabel(at.l, at.t)} ${at.square}."
             }
         }
         if (progress.waiting(next).isNotEmpty()) forge()

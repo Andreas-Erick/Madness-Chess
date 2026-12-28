@@ -12,8 +12,8 @@
 // Each player gives a name for the game (1 to 20 characters), shown to the other player.
 //
 // HTTP:
-//   POST /api/rooms           {variant, limit, side, name, inferno, quantum, possession, looking_glass, crumbling, treachery, paradox} -> {code, token, side, variant, limit, inferno, quantum, possession, looking_glass, crumbling, treachery, paradox}
-//   GET  /api/rooms/CODE      -> {hostName, side, variant, limit, inferno, quantum, possession, looking_glass, crumbling, treachery, paradox, full}: the invitation, side being the host's
+//   POST /api/rooms           {variant, limit, side, name, inferno, quantum, possession, looking_glass, crumbling, treachery, paradox, amnesia} -> {code, token, side, variant, limit, inferno, quantum, possession, looking_glass, crumbling, treachery, paradox, amnesia}
+//   GET  /api/rooms/CODE      -> {hostName, side, variant, limit, inferno, quantum, possession, looking_glass, crumbling, treachery, paradox, amnesia, full}: the invitation, side being the host's
 //   POST /api/rooms/CODE/join {name, key}                  -> the same as creating, for the other seat
 //     key: a secret the app makes up for this game (optional). The answer can get lost on its way; asking
 //     again with the same key gives the same seat, and with another, or none, that the game is full.
@@ -22,7 +22,7 @@
 //   GET  /.well-known/assetlinks.json                      -> lets /join/ links open the app
 //
 // WebSocket, server to client:
-//   {type: "hello", side, variant, limit, inferno, quantum, possession, looking_glass, crumbling, treachery, paradox, joined, opponent, names: {WHITE, BLACK}, events: [{side, event, roll}, ...]}
+//   {type: "hello", side, variant, limit, inferno, quantum, possession, looking_glass, crumbling, treachery, paradox, amnesia, joined, opponent, names: {WHITE, BLACK}, events: [{side, event, roll}, ...]}
 //   {type: "event", index, side, event, roll} an event was added (also the sender's own, as its receipt)
 //   roll: only in a game with the Quantum rule, a random number for what the event's turn measures
 //   {type: "joined", name}              the second player took their seat

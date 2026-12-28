@@ -204,8 +204,8 @@ private val RULES = listOf(
         "waits: Continue game with a friend picks it up again.",
     "Madness" to
         "Chess with time travel is madness 1: Strange. Each mode you switch on, the Inferno, Quantum, " +
-        "Possession, Looking Glass, The Crumbling, Treachery or Paradox, adds one: with one the game is Unhinged, with two it's Raving mad, " +
-        "with three it's Possessed, with four it's Crumbling, with five it's Paradoxical, with six you're Beside yourself, and with all seven there's Nobody home.",
+        "Possession, Looking Glass, The Crumbling, Treachery, Paradox or Amnesia, adds one: with one the game is Unhinged, with two it's Raving mad, " +
+        "with three it's Possessed, with four it's Crumbling, with five it's Paradoxical, with six you're Beside yourself, with seven there's Nobody home, and with all eight it's Forgotten.",
     "The Inferno" to
         "If you start a game with the Inferno switched on, a piece that's taken goes to the Inferno. " +
         "Tap Descend to go after it (with several taken, a scroll asks which one you seek): there you " +
@@ -275,6 +275,15 @@ private val RULES = listOf(
         "With Quantum, halves don't fade, and a capture only counts if it turns out to have happened. " +
         "Once you've made all the timelines you may, you can't go back to take anything, so the " +
         "more timelines a game allows, the more paradoxes there are.",
+    "Amnesia" to
+        "If you start a game with Amnesia switched on, you only see your own pieces and the squares they can reach, on every board. " +
+        "The rest is grey, and whatever stands there isn't shown: not even on boards in the past, which you've forgotten. If a pawn can't move, " +
+        "the square in front of it is grey, and something is on it. What you see is settled as your turn begins: trying a move and taking it back " +
+        "shows nothing new. If your king is in danger, you're told so, and it's marked. If you can't see the attacker, you're not told where it is. " +
+        "A turn that leaves your king to be captured is refused, as always. The move list forgets the other side's moves. " +
+        "Nothing else changes, and once the game is over you see everything. " +
+        "In pass and play the board is covered while you pass the device on. The computer sees the whole board, and so does an AI. " +
+        "Online, your friend's app hides your pieces from them, but it does have them: play with a friend you trust.",
     "Fairy pieces" to
         "Some variants, and Looking Glass, add pieces drawn as lettered discs. S, princess: a rook or bishop move. " +
         "U, unicorn: equal distance along exactly three dimensions. D, dragon: equal distance " +

@@ -21,7 +21,10 @@ enum class Mode {
     TREACHERY,
 
     /** A piece taken in the past fades from the present (see [paradoxes]). */
-    PARADOX;
+    PARADOX,
+
+    /** Each player sees only what their pieces can reach (see [Sight]). It changes nothing but that. */
+    AMNESIA;
 
     val key: String get() = name.lowercase()
 }

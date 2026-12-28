@@ -76,6 +76,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.andreaserick.multiversechess.engine.Collapse
 import com.andreaserick.multiversechess.engine.GameKind
 import com.andreaserick.multiversechess.engine.GameSession
 import com.andreaserick.multiversechess.engine.Notation
@@ -83,6 +84,7 @@ import com.andreaserick.multiversechess.engine.Outcome
 import com.andreaserick.multiversechess.engine.Pos
 import com.andreaserick.multiversechess.engine.Puzzle
 import com.andreaserick.multiversechess.engine.Side
+import com.andreaserick.multiversechess.engine.Sight
 import com.andreaserick.multiversechess.engine.Variant
 import com.andreaserick.multiversechess.engine.WaitingSoul
 import com.andreaserick.multiversechess.engine.winnerOrNull
@@ -150,6 +152,7 @@ fun GameScreen(
     var soulChosen by remember { mutableStateOf(false) }
     val puzzle = session.mode.puzzle
     val state = session.state
+    val sight = remember(session) { session.sight }
     val ongoing = session.outcome == Outcome.Ongoing
     // Online, this player's submitted turn is still on its way.
     val sending = online?.sending == true
@@ -473,7 +476,7 @@ fun GameScreen(
                                 if (infernoSouls.count { !it.free } > 1) choosingSoul = true else onEnterInferno(null, null)
                             }
                         }
-                        val measured = measuredNews(session)
+                        val measured = measuredNews(session, sight)
                         LingeringText(measured, messages.announce(measured)) {
                             Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Palette.travelArrow)
                         }
@@ -566,7 +569,7 @@ fun GameScreen(
                         state = rememberLazyListState(initialFirstVisibleItemIndex = session.log.lastIndex.coerceAtLeast(0)),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        itemsIndexed(session.log) { i, line ->
+                        itemsIndexed(session.remembered(sight)) { i, line ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     "${i + 1}",
@@ -574,7 +577,11 @@ fun GameScreen(
                                     color = Palette.inkSoft,
                                     modifier = Modifier.width(28.dp),
                                 )
-                                Text(line, style = MaterialTheme.typography.bodyMedium)
+                                if (line != null) {
+                                    Text(line, style = MaterialTheme.typography.bodyMedium)
+                                } else {
+                                    Text("Forgotten", style = MaterialTheme.typography.bodyMedium, color = Palette.inkSoft)
+                                }
                             }
                         }
                     }
@@ -669,7 +676,7 @@ private fun StatusLine(session: GameSession, thinking: Boolean, online: OnlineSt
                 modifier = Modifier.padding(start = 8.dp),
             )
         }
-        if (session.outcome == Outcome.Ongoing && state.threats().isNotEmpty()) {
+        if (session.outcome == Outcome.Ongoing && remember(session) { session.threatsSeen(session.sight) }.isNotEmpty()) {
             Text(
                 "CHECK",
                 style = MaterialTheme.typography.labelMedium,
@@ -784,11 +791,14 @@ private fun InfernoBar(souls: List<WaitingSoul>, closed: String?, onPlaced: (Off
 }
 
 /** What the last turn's measurements found, until the next move, or null if it made none. */
-private fun measuredNews(session: GameSession): String? {
+private fun measuredNews(session: GameSession, sight: Sight?): String? {
     if (session.state.turnMoves.isNotEmpty()) return null
-    return session.collapses.joinToString(" ") { collapse ->
+    // With Amnesia, of the other side's halves only those this player tried to take, and not where they turned out to be.
+    fun isOwn(collapse: Collapse) = sight == null || collapse.piece.side == sight.side
+    val known = session.collapses.filter { isOwn(it) || session.state.sideToMove != sight?.side }
+    return known.joinToString(" ") { collapse ->
         val piece = "${collapse.piece.side.displayName}'s ${collapse.piece.type.displayName.lowercase()}"
-        if (collapse.found) "$piece really was on ${collapse.tested.square}." else "$piece wasn't on ${collapse.tested.square}: it's on ${collapse.twin}."
+        if (collapse.found) "$piece really was on ${collapse.tested.square}." else "$piece wasn't on ${collapse.tested.square}${if (isOwn(collapse)) ": it's on ${collapse.twin}" else ""}."
     }.ifEmpty { null }
 }
 

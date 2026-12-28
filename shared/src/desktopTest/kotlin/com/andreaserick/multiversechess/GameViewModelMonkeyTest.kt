@@ -67,7 +67,8 @@ class GameViewModelMonkeyTest {
         Thread.setDefaultUncaughtExceptionHandler { _, e -> escaped += e }
         withContext(Dispatchers.Main) {
             for (seed in 0 until RUNS) {
-                val modes = Mode.entries.filterIndexedTo(mutableSetOf()) { i, _ -> seed shr i and 1 == 0 }
+                // Spread over all the mixes, so each mode is on in some of the runs and off in others.
+                val modes = Mode.entries.filterIndexedTo(mutableSetOf()) { i, _ -> seed * 13 shr i and 1 == 0 }
                 InvitingRelay(modes, rolls = Random(seed)).use { Monkey(seed, it, modes).run() }
             }
         }
@@ -441,7 +442,7 @@ class GameViewModelMonkeyTest {
     }
 
     private companion object {
-        const val RUNS = 20
+        const val RUNS = 30
         const val ACTIONS = 100
         const val TURNS_BEFORE = 16
         const val LONGEST_WAIT_MILLIS = 20_000L

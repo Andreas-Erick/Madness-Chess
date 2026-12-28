@@ -210,7 +210,7 @@ class ScreensTest {
             assertTrue("Pass and play · ${variant.displayName}" in texts, "$texts")
             assertTrue(texts.none { text -> Mode.entries.any { " · ${it.label}" in text } }, "$texts")
         }) { MadnessChess(viewModel, systemDark = false, onDark = {}) }
-        Phone("this-game", 412, 915, right = 0, bottom = 24, dark = false).use { phone ->
+        Phone("this-game", 412, 915, right = 0, bottom = 24, dark = false, modes = Mode.entries.toSet()).use { phone ->
             phone.settle()
             phone.press("How to play")
             for (mode in Mode.entries) phone.assertSeen(mode.summary)
@@ -289,6 +289,29 @@ class ScreensTest {
         drawSaved("paradox", game)
         // The board it fades on, by itself.
         drawSaved("paradox-fading", GameSession(game.mode, GameState(mapOf(0 to game.state.timelines.getValue(0)), Side.BLACK, modes = modes)))
+    }
+
+    /** White's king is in danger, from a bishop on a5 that White can't see. */
+    @Test
+    fun amnesia() = onMain {
+        val board = Board.parse("r...k..r", "ppp..ppp", "..n.....", "b...p...", "...P....", "........", "PP...PPP", "RNBQK..R")
+        val modes = setOf(Mode.AMNESIA)
+        val mode = GameMode(modes = modes, computerSide = Side.BLACK)
+        val game = GameSession(mode, GameState(mapOf(0 to Timeline(0, 8, listOf(board, board, board))), Side.WHITE, modes = modes))
+        drawSaved("amnesia", game)
+        // Two players with one device: the board is covered until the next one is ready.
+        val shared = GameSession(GameMode(modes = modes)).tap(Pos.of(0, 0, "e2")).tap(Pos.of(0, 0, "e4")).submit()
+        val folder = File(dir, "handover").apply { mkdirs() }
+        folder.resolve("game.txt").writeText(SavedGame.encode(shared))
+        val viewModel = games.open(FakePlatform(folder))
+        withTimeout(10_000) { while (viewModel.resumable == null) delay(5) }
+        viewModel.continueGame()
+        draw("amnesia-handover", 480, 800, read = { texts ->
+            assertTrue("Pass the device to Black" in texts && "End turn" !in texts, "$texts")
+        }) { MadnessChess(viewModel, systemDark = false, onDark = {}) }
+        draw("amnesia-handed", 480, 800, listOf("I'm Black"), read = { texts ->
+            assertTrue("Black to move" in texts && texts.none { it.startsWith("Pass the") }, "$texts")
+        }) { MadnessChess(viewModel, systemDark = true, onDark = {}) }
     }
 
     /** Draws [game] as it's continued from the menu, on a phone and a PC, in light and dark. */
@@ -383,7 +406,7 @@ class ScreensTest {
                 read = { texts ->
                     val needs = when (modes) {
                         possession -> "For Possession, your friend needs the latest version"
-                        every -> "For Possession, Looking Glass, the Crumbling, Treachery and Paradox, your friend needs the latest version"
+                        every -> "For Possession, Looking Glass, the Crumbling, Treachery, Paradox and Amnesia, your friend needs the latest version"
                         else -> null
                     }
                     assertEquals(needs != null, texts.any { "needs the latest version" in it }, "$modes: $texts")
@@ -805,8 +828,10 @@ class ScreensTest {
         fontScale: Float = 1f,
         /** How many pieces wait in the Inferno, if not the game's own. */
         private val souls: Int? = null,
-        /** The language model to play against, rather than pass and play with every mode on. */
+        /** The language model to play against, rather than pass and play with [modes]. */
         model: FakeDeviceModel? = null,
+        /** Every one but Amnesia, which hides the squares that [board] looks for and adds nothing to the card. */
+        modes: Set<Mode> = Mode.entries.toSet() - Mode.AMNESIA,
         /** The friend whose turn it is on the board, in the Inferno's screen. */
         private val friend: String? = null,
     ) : AutoCloseable {
@@ -817,7 +842,7 @@ class ScreensTest {
         private var notice by mutableStateOf<String?>(null)
         private var checking by mutableStateOf(false)
         private val viewModel = games.open(FakePlatform(File(dir, name).apply { mkdirs() }, deviceModels = model).also { model?.chosenOn(it) }).apply {
-            startGame(if (model != null) GameMode(computerSide = Side.BLACK, aiOpponent = true) else GameMode(modes = Mode.entries.toSet()))
+            startGame(if (model != null) GameMode(computerSide = Side.BLACK, aiOpponent = true) else GameMode(modes = modes))
         }.also { Palette.dark = dark }
         private var time = 0L
         private var size = IntSize(width, height)
