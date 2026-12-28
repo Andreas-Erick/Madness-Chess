@@ -36,7 +36,7 @@ android {
         applicationId = "com.andreaserick.multiversechess"
         minSdk = 24
         targetSdk = 37
-        versionCode = 21
+        versionCode = 22
         versionName = providers.gradleProperty("app.version").get()
         relay(relayUrl)
     }
