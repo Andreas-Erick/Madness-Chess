@@ -204,6 +204,7 @@ fun MultiverseView(
     val labels = remember(textMeasurer, density, hot) { LabelStyles(density) }
     val texts = remember(textMeasurer, labels) { TextCache(textMeasurer) }
     val spoken = remember(session) { describeForScreenReaders(session, sight) }
+    var spokenPage by remember(session) { mutableIntStateOf(0) }
     val rail = remember { TimelineRail() }
     val scratchA = remember { Path() }
     val scratchB = remember { Path() }
@@ -231,7 +232,11 @@ fun MultiverseView(
             // The board for screen readers: what's on it, and actions to pick a piece and move it.
             .semantics {
                 contentDescription = spoken.description
-                customActions = spoken.actions.map { (label, pos) -> CustomAccessibilityAction(label) { currentOnTap(pos); true } }
+                val shown = spoken.pages.getOrElse(spokenPage) { emptyList() }.map { (label, pos) -> CustomAccessibilityAction(label) { currentOnTap(pos); true } }
+                customActions = if (spoken.pages.size <= 1) shown else {
+                    val next = (spokenPage + 1) % spoken.pages.size
+                    shown + CustomAccessibilityAction("More actions, ${next + 1} of ${spoken.pages.size}") { spokenPage = next; true }
+                }
             }
             .pointerInput(camera) { detectCameraGestures(camera) }
             .pointerInput(camera) { detectWheelZoom(camera) }
@@ -311,7 +316,13 @@ internal val COMFORTABLE_SQUARE = 28.dp
 internal val ROOMY_SQUARE = 72.dp
 
 /** What the board says to a screen reader, and the actions it offers: each a label and the square it taps. */
-private class Spoken(val description: String, val actions: List<Pair<String, Pos>>)
+private class Spoken(val description: String, actions: List<Pair<String, Pos>>) {
+    /** The actions as they're offered: all at once if they fit, or else in parts that leave room for one to go on to the next. */
+    val pages: List<List<Pair<String, Pos>>> = actions.chunked(if (actions.size <= MAX_ACTIONS) MAX_ACTIONS else MAX_ACTIONS - 1)
+}
+
+/** Android takes no more custom actions than this on one view: with more, the app stops as soon as a screen reader looks. */
+private const val MAX_ACTIONS = 32
 
 private val Piece.spokenName: String get() = (if (isHalf) "half " else if (fading) "fading " else "") + type.displayName.lowercase()
 
