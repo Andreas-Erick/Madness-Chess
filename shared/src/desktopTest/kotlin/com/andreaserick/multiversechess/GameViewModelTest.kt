@@ -305,9 +305,11 @@ class GameViewModelTest {
         game.finishSaving()
         for (mode in listOf(GameMode(), GameMode(puzzle = Puzzles.all.first()))) {
             game.startGame(mode)
-            val check = game.jobOf { claimNoLegalTurn() }
-            game.back()
-            assertTrue(check.isCancelled, "$mode")
+            beforeSearching {
+                val check = game.jobOf { claimNoLegalTurn() }
+                game.back()
+                assertTrue(check.isCancelled, "$mode")
+            }
             assertFalse(game.thinking)
             assertNull(game.session)
         }
