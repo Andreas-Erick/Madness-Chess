@@ -369,9 +369,12 @@ class GameViewModelTest {
         File(dir, "game.txt").writeText(SavedGame.encode(saved, InfernoProgress(mapOf(0 to 1))))
         val game = games.open(FakePlatform(dir))
         until { game.resumable != null }
-        game.continueGame()
-        game.claimNoLegalTurn()
-        assertTrue(game.thinking)
+        // The check is asked for before the piece is back.
+        beforeSearching {
+            game.continueGame()
+            game.claimNoLegalTurn()
+            assertTrue(game.thinking)
+        }
         until { game.session!!.souls.single().freed }
         assertFalse(game.thinking)
     }
