@@ -57,6 +57,16 @@ class GameViewModelTest {
         while (!condition()) delay(10)
     }
 
+    /** Does [action] while every search it starts has yet to begin. */
+    private fun beforeSearching(action: () -> Unit) {
+        val searches = holdSearches()
+        try {
+            action()
+        } finally {
+            searches.countDown()
+        }
+    }
+
     private fun square(name: String, t: Int) = Pos.of(0, t, name)
 
     @Test
@@ -167,13 +177,15 @@ class GameViewModelTest {
         game.startGame(GameMode(modes = setOf(Mode.QUANTUM)))
         game.tap(square("b1", 0))
         val checked = game.session
-        game.claimNoLegalTurn()
-        game.tap(square("e2", 0))
-        assertSame(checked, game.session)
-        game.toggleSplit()
-        assertSame(checked, game.session)
-        game.deselect()
-        assertSame(checked, game.session)
+        beforeSearching {
+            game.claimNoLegalTurn()
+            game.tap(square("e2", 0))
+            assertSame(checked, game.session)
+            game.toggleSplit()
+            assertSame(checked, game.session)
+            game.deselect()
+            assertSame(checked, game.session)
+        }
         until { !game.thinking }
         assertTrue(game.session!!.message!!.startsWith("There is a legal turn"), "${game.session!!.message}")
         // And then it's the player's again.
@@ -199,12 +211,14 @@ class GameViewModelTest {
         val start = game.session!!.state
         game.tap(square("e2", 0))
         game.tap(square("e4", 0))
-        game.submit()
-        game.undo()
-        assertFalse(game.thinking)
-        assertEquals(start, game.session!!.state)
-        game.claimNoLegalTurn()
-        assertTrue(game.thinking)
+        beforeSearching {
+            game.submit()
+            game.undo()
+            assertFalse(game.thinking)
+            assertEquals(start, game.session!!.state)
+            game.claimNoLegalTurn()
+            assertTrue(game.thinking)
+        }
         until { !game.thinking }
         assertEquals(start, game.session!!.state)
         assertTrue(game.session!!.message!!.startsWith("There is a legal turn"), "${game.session!!.message}")

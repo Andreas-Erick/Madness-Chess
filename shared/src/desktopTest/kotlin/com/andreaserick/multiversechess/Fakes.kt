@@ -19,12 +19,16 @@ import com.andreaserick.multiversechess.engine.Variant
 import com.andreaserick.multiversechess.online.Ticket
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import kotlin.random.Random
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import mockwebserver3.Dispatcher
@@ -91,6 +95,17 @@ internal fun GameViewModel.jobOf(start: GameViewModel.() -> Unit): Job {
     val before = jobs.toSet()
     start()
     return jobs.single { it !in before }
+}
+
+/**
+ * Keeps every search from starting until the latch this gives back is counted down. One that's over before anyone can
+ * wait for it counts at once, and on a slow machine, which ones are is chance. Whatever starts them queues behind what
+ * holds the threads.
+ */
+internal fun holdSearches(): CountDownLatch {
+    val held = CountDownLatch(1)
+    repeat(Runtime.getRuntime().availableProcessors().coerceAtLeast(2)) { CoroutineScope(Dispatchers.Default).launch { held.await() } }
+    return held
 }
 
 /** Closes the app this view model belongs to, whatever it's doing. */

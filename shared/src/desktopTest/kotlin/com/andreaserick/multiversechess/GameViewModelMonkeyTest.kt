@@ -26,15 +26,14 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import org.junit.jupiter.api.io.TempDir
 
 /**
@@ -140,7 +139,8 @@ class GameViewModelMonkeyTest {
             val (name, action) = offered[random.nextInt(offered.size)]
             steps += name
             count(name)
-            holdSearches()
+            // They wait until the next [settle], as they're only looked at then.
+            if (searches.count == 0L) searches = holdSearches()
             action()
             checkNow()
         }
@@ -312,16 +312,6 @@ class GameViewModelMonkeyTest {
             do game = games.open(platform) while (game.resumable != null)
         }
 
-        /**
-         * Searches wait until the next [settle]: they're only looked at then, but one that's over before anyone can wait
-         * for it would count at once, and which ones are is chance. Whatever starts them queues behind what holds the threads.
-         */
-        private fun holdSearches() {
-            if (searches.count > 0) return
-            val held = CountDownLatch(1).also { searches = it }
-            repeat(Runtime.getRuntime().availableProcessors().coerceAtLeast(2)) { CoroutineScope(Dispatchers.Default).launch { held.await() } }
-        }
-
         /** The model answers the first of its questions that is still open: with a puzzle, which passes for a remark too, or not at all. */
         private fun answer() {
             val open = model.asked.first { !it.isCompleted }
@@ -362,6 +352,8 @@ class GameViewModelMonkeyTest {
                     } while (busy())
                 } ?: fail("${at()}: still busy: ${state()}")
                 game.finishSaving()
+                // If that was over at once, what was read from the device just before is still waiting for its turn here.
+                yield()
             } while (busy())
             computersTurn?.let {
                 assertTrue(game.session!!.log.size > it.log.size, "${at()}: the computer's turn")
