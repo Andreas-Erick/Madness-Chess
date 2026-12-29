@@ -238,23 +238,27 @@ class GameViewModelTest {
     @Test
     fun `resigning during the computer's turn stops its search`() = onMain {
         val game = games.open(FakePlatform(dir))
-        game.startGame(GameMode(computerSide = Side.WHITE))
-        assertTrue(game.thinking)
-        game.resign()
-        assertEquals(Outcome.Resignation(Side.WHITE), game.session!!.outcome)
-        assertFalse(game.thinking)
+        beforeSearching {
+            game.startGame(GameMode(computerSide = Side.WHITE))
+            assertTrue(game.thinking)
+            game.resign()
+            assertEquals(Outcome.Resignation(Side.WHITE), game.session!!.outcome)
+            assertFalse(game.thinking)
+        }
     }
 
     @Test
     fun `an invitation declined during the opponent's turn leaves them to play it`() = onMain {
         InvitingRelay().use { relay ->
             val computer = games.open(FakePlatform(File(dir, "computer").apply { mkdirs() }, relay.url))
-            computer.startGame(GameMode(computerSide = Side.WHITE))
-            // Left while it's still being looked up.
-            computer.joinFriend("ABCDEFGHJK")
-            computer.back()
-            assertNull(computer.connecting)
-            assertTrue(computer.thinking)
+            beforeSearching {
+                computer.startGame(GameMode(computerSide = Side.WHITE))
+                // Left while it's still being looked up.
+                computer.joinFriend("ABCDEFGHJK")
+                computer.back()
+                assertNull(computer.connecting)
+                assertTrue(computer.thinking)
+            }
             until { computer.session!!.state.sideToMove == Side.BLACK }
             assertFalse(computer.thinking)
 
@@ -543,6 +547,8 @@ class GameViewModelTest {
             next.joinFriend("ABCDEFGHJK")
             assertNotNull(next.online)
             next.finishSaving()
+            // If that was over at once, what was read from the device just before is still waiting for its turn here.
+            yield()
             next.back()
             assertNull(next.session)
             assertEquals(1, assertNotNull(next.resumable).state.turnMoves.size)
